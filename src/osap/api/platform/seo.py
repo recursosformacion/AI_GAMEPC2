@@ -133,7 +133,9 @@ class SeoMixin(PlatformApiCore):
                 if isinstance(data, dict) and data.get("items"):
                     return cast("dict[str, object]", data)
         try:
-            return self.composers().composer_works(person_id, limit, offset)
+            return self.composers().composer_works(
+                person_id, limit, offset, enrich_tags=False
+            )
         except StorageComposerError:
             return {"items": [], "total": 0}
 

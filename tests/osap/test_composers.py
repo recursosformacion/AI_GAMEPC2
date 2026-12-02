@@ -52,7 +52,14 @@ class _FakeComposerClient(StorageComposerClient):
             ],
         }
 
-    def composer_works(self, person_id: str, limit: int, offset: int) -> dict[str, object]:
+    def composer_works(
+        self,
+        person_id: str,
+        limit: int,
+        offset: int,
+        *,
+        enrich_tags: bool = True,
+    ) -> dict[str, object]:
         return {"items": [{"work_id": 264, "title": "Ave verum", "person_id": "comp-a"}], "total": 1}
 
     def merge_composers(self, target_id: str, source_ids: list[str]) -> tuple[int, dict[str, object]]:
@@ -267,3 +274,19 @@ def test_admin_overview_incluye_stats_de_storage() -> None:
     assert data["storage"]["entries"] == 340
     assert data["storage"]["materialized"] == 300
     assert data["storage"]["bytes"] == 1_000_000_000
+
+def test_composer_works_seo_no_pide_tags_por_obra(monkeypatch) -> None:
+    client = StorageComposerClient(base_url="http://127.0.0.1:1")
+    tag_calls: list[int] = []
+
+    def fake_call(method, path, payload=None, scope="storage:read", provider=None):
+        assert "/works" in path
+        return 200, {"items": [{"work_id": 7, "title": "Ave verum"}], "total": 1}
+
+    monkeypatch.setattr(client, "_call_persons_first", fake_call)
+    monkeypatch.setattr(client, "_work_tags", lambda work_id: tag_calls.append(work_id))
+
+    result = client.composer_works("person-1", 300, 0, enrich_tags=False)
+
+    assert result["items"] == [{"work_id": 7, "title": "Ave verum"}]
+    assert tag_calls == []

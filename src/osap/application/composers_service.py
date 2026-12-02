@@ -81,8 +81,17 @@ class ComposersService:
     def get_composer_biography(self, person_id: str) -> dict[str, object] | None:
         return self._client.get_composer_biography(person_id)
 
-    def composer_works(self, person_id: str, limit: int, offset: int) -> dict[str, object]:
-        return self._client.composer_works(person_id, limit, offset)
+    def composer_works(
+        self,
+        person_id: str,
+        limit: int,
+        offset: int,
+        *,
+        enrich_tags: bool = True,
+    ) -> dict[str, object]:
+        return self._client.composer_works(
+            person_id, limit, offset, enrich_tags=enrich_tags
+        )
 
     def get_work(self, work_id: str) -> dict[str, object] | None:
         return self._client.get_work(work_id)

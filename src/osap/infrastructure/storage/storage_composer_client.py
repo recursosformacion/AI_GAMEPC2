@@ -150,13 +150,24 @@ class StorageComposerClient:
             return doc
         return None
 
-    def composer_works(self, person_id: str, limit: int, offset: int) -> dict[str, object]:
+    def composer_works(
+        self,
+        person_id: str,
+        limit: int,
+        offset: int,
+        *,
+        enrich_tags: bool = True,
+    ) -> dict[str, object]:
         path = f"/api/admin/persons/{_q(person_id)}/works?limit={limit}&offset={offset}"
         status, doc = self._call_persons_first(
             "GET", path, scope="storage:admin", provider=self._admin_token_provider
         )
         if not 200 <= status < 300 or not isinstance(doc, dict):
             return {"items": [], "total": 0}
+        if not enrich_tags:
+            # Las fichas SEO solo necesitan id/título/catálogo. Evitar una petición
+            # HTTP por obra (hasta 300) mantiene la página en milisegundos.
+            return {"items": list(doc.get("items") or []), "total": _as_int(doc.get("total"))}
         items = doc.get("items")
         enriched: list[dict[str, object]] = []
         for item in items if isinstance(items, list) else []:
