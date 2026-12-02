@@ -374,6 +374,7 @@ export interface ComposerSummary {
   birth_year?: string | null;
   death_year?: string | null;
   biography_nationality?: string | null;
+  roles?: string[];
 }
 
 export interface ComposerList {

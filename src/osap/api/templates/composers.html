@@ -1,23 +1,33 @@
 {% extends "base.html" %}
 {% set active = "/composers" %}
-{% block title %}Compositores — OpenMusicRepository{% endblock %}
-{% block description %}Listado de compositores con obras y partituras disponibles en OpenMusicRepository.{% endblock %}
+{% block title %}Buscar compositores — OpenMusicRepository{% endblock %}
+{% block description %}Busca un compositor por nombre y consulta su biografía, sus obras y las partituras disponibles en OpenMusicRepository.{% endblock %}
 {% block content %}
 <div class="page-head">
-  <p class="eyebrow">Índice de compositores</p>
-  <h1>Compositores</h1>
-  <p>Compositores con obras y partituras disponibles en el catálogo. Busca por nombre y abre la ficha para ver su biografía y sus obras.</p>
+  <p class="eyebrow">Autores del catálogo</p>
+  <h1>Busca un compositor</h1>
+  <p>Escribe un nombre para encontrar su ficha, su biografía y sus obras. También puedes buscar arreglistas, transcriptores y otros autores del catálogo.</p>
 </div>
 
+<form class="searchbox" action="/composers" method="get" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Nombre del compositor…" aria-label="Buscar compositor por nombre" autofocus />
+  <button type="submit">Buscar</button>
+</form>
+
+{% if not q %}
+<div class="panel" style="margin-top:1.25rem">
+  <h2>¿No sabes por dónde empezar?</h2>
+  <p>Busca por apellido o nombre completo. Si la ficha todavía no existe, puedes proponerla para que el equipo la revise.</p>
+  <p class="muted" style="margin-bottom:0">
+    <a href="/epochs">Explorar por época</a> ·
+    <a href="/genres">Explorar por género</a> ·
+    <a href="/instruments">Explorar por instrumento</a>
+  </p>
+</div>
+{% elif items %}
 <div class="toolbar">
-  <form class="searchbox" action="/composers" method="get" role="search">
-    <input type="search" name="q" value="{{ q }}" placeholder="Buscar compositor…" aria-label="Buscar compositor" />
-    <button type="submit">Buscar</button>
-  </form>
-  <span class="muted" style="font-size:0.875rem">{{ total }} compositores</span>
+  <span class="muted" style="font-size:0.875rem">{{ total }} resultado{% if total != 1 %}s{% endif %} para «{{ q }}»</span>
 </div>
-
-{% if items %}
 <ul class="list-card">
   {% for c in items %}
   <li>
@@ -25,27 +35,34 @@
     <div class="row-main">
       <a class="row-name" href="/composers/{{ c.id }}/{{ c.slug }}">{{ c.name }}</a>
       {% if c.meta %}<p class="row-meta">{{ c.meta }}</p>{% endif %}
+      {% if c.roles_label %}<p class="row-meta">{{ c.roles_label }}</p>{% endif %}
     </div>
-    <span class="row-count">{{ c.works_count }} obras</span>
+    <span class="row-count">{% if c.works_count %}{{ c.works_count }} obras{% else %}Sin obras{% endif %}</span>
     <a class="chev" href="/composers/{{ c.id }}/{{ c.slug }}" aria-label="Abrir ficha de {{ c.name }}">›</a>
   </li>
   {% endfor %}
 </ul>
 {% else %}
-<p class="muted">No hay compositores que coincidan con la búsqueda.</p>
+<div class="panel" style="margin-top:1.25rem">
+  <h2>No encontramos «{{ q }}»</h2>
+  <p>Prueba con el apellido, sin tildes o con otra grafía. Si conoces a esta persona, puedes proponer su ficha para que la revisemos.</p>
+  <p style="margin-bottom:0"><a class="btn" href="/corrections?kind=contact">Proponer una ficha</a></p>
+</div>
 {% endif %}
 
+{% if q and pages > 1 %}
 <nav class="pager-bar" aria-label="paginación">
   <span>
     {% if page > 1 %}
-    <a class="btn" href="/composers?page={{ page - 1 }}{% if q %}&q={{ q|urlencode }}{% endif %}">← Anterior</a>
+    <a class="btn" href="/composers?page={{ page - 1 }}&q={{ q|urlencode }}">← Anterior</a>
     {% endif %}
   </span>
-  <span class="muted">Página {{ page }} de {{ pages }} · {{ total }} compositores</span>
+  <span class="muted">Página {{ page }} de {{ pages }} · {{ total }} resultados</span>
   <span>
     {% if page < pages %}
-    <a class="btn" href="/composers?page={{ page + 1 }}{% if q %}&q={{ q|urlencode }}{% endif %}">Siguiente →</a>
+    <a class="btn" href="/composers?page={{ page + 1 }}&q={{ q|urlencode }}">Siguiente →</a>
     {% endif %}
   </span>
 </nav>
+{% endif %}
 {% endblock %}

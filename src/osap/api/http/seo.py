@@ -201,40 +201,63 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
         per_page = 30
         current = max(1, page)
         term = (q or "").strip() or None
-        data = ctx.api.list_composers(term, per_page, (current - 1) * per_page, None, public=True)
-        items = data.get("items") if isinstance(data, dict) else None
         rows: list[dict[str, object]] = []
-        if isinstance(items, list):
-            ids = [str(i.get("id")) for i in items if isinstance(i, dict) and i.get("id")]
-            counts = ctx.api.index_works_counts(ids)
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                name = str(item.get("name") or "").strip()
-                if not name:
-                    continue
-                birth = str(item.get("birth_year") or "").strip()
-                death = str(item.get("death_year") or "").strip()
-                years = f"{birth}–{death}" if birth and death else (birth or death)
-                nationality = str(
-                    item.get("nationality") or item.get("biography_nationality") or ""
-                ).strip()
-                meta = " · ".join(part for part in (nationality, years) if part)
-                words = name.split()
-                initials = (words[0][0] + (words[-1][0] if len(words) > 1 else "")).upper()
-                wid = str(item.get("id") or "")
-                rows.append(
-                    {
-                        "id": wid,
-                        "name": name,
-                        "slug": person_slug(name),
-                        "years": years or None,
-                        "meta": meta or None,
-                        "initials": initials,
-                        "works_count": counts.get(wid, item.get("works_count", 0)),
+        total = 0
+        if term:
+            data = ctx.api.list_composers(
+                term, per_page, (current - 1) * per_page, None, public=True
+            )
+            items = data.get("items") if isinstance(data, dict) else None
+            if isinstance(items, list):
+                ids = [str(i.get("id")) for i in items if isinstance(i, dict) and i.get("id")]
+                counts = ctx.api.index_works_counts(ids)
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    name = str(item.get("name") or "").strip()
+                    if not name:
+                        continue
+                    birth = str(item.get("birth_year") or "").strip()
+                    death = str(item.get("death_year") or "").strip()
+                    years = f"{birth}–{death}" if birth and death else (birth or death)
+                    nationality = str(
+                        item.get("nationality") or item.get("biography_nationality") or ""
+                    ).strip()
+                    meta = " · ".join(part for part in (nationality, years) if part)
+                    words = name.split()
+                    initials = (words[0][0] + (words[-1][0] if len(words) > 1 else "")).upper()
+                    wid = str(item.get("id") or "")
+                    raw_roles = item.get("roles")
+                    roles = (
+                        [str(role) for role in raw_roles if str(role).strip()]
+                        if isinstance(raw_roles, list)
+                        else []
+                    )
+                    role_labels = {
+                        "composer": "Compositor",
+                        "arranger": "Arreglista",
+                        "transcriber": "Transcriptor",
+                        "editor": "Editor",
+                        "translator": "Traductor",
+                        "performer": "Intérprete",
                     }
-                )
-        total = int(str(data.get("total") or 0)) if isinstance(data, dict) else 0
+                    rows.append(
+                        {
+                            "id": wid,
+                            "name": name,
+                            "slug": person_slug(name),
+                            "years": years or None,
+                            "meta": meta or None,
+                            "initials": initials,
+                            "roles_label": " · ".join(
+                                role_labels.get(role, role.replace("_", " ").title())
+                                for role in roles
+                            )
+                            or None,
+                            "works_count": counts.get(wid, item.get("works_count", 0)),
+                        }
+                    )
+            total = int(str(data.get("total") or 0)) if isinstance(data, dict) else 0
         pages = max(1, (total + per_page - 1) // per_page)
         params: list[str] = []
         if current > 1:

@@ -93,6 +93,32 @@ class _FakeApi:
     def seo_person(self, person_id: str) -> dict[str, object] | None:
         return self._person if person_id == self._person.get("id") else None
 
+    def list_composers(
+        self,
+        q: str | None,
+        limit: int,
+        offset: int,
+        review: str | None = None,
+        public: bool = False,
+    ) -> dict[str, object]:
+        return {
+            "items": [
+                {
+                    "id": "person-1",
+                    "name": "Wolfgang Amadeus Mozart",
+                    "birth_year": "1756",
+                    "death_year": "1791",
+                    "biography_nationality": "Austria",
+                    "roles": ["composer", "arranger"],
+                    "works_count": 0,
+                }
+            ],
+            "total": 1,
+        }
+
+    def index_works_counts(self, person_ids: list[str]) -> dict[str, int]:
+        return {person_id: 0 for person_id in person_ids}
+
     def seo_person_works(self, person_id: str, limit: int, offset: int) -> dict[str, object]:
         return self._works if person_id == self._person.get("id") else {"items": [], "total": 0}
 
@@ -141,6 +167,22 @@ def _json_ld(html: str) -> dict[str, object]:
     match = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
     assert match is not None, "no se encontró JSON-LD"
     return json.loads(match.group(1))
+
+
+def test_composers_sin_busqueda_no_lista_todo_el_catalogo(client: TestClient) -> None:
+    resp = client.get("/composers")
+    assert resp.status_code == 200
+    assert "Busca un compositor" in resp.text
+    assert '<ul class="list-card">' not in resp.text
+    assert "Explorar por época" in resp.text
+
+
+def test_composers_busqueda_incluye_personas_sin_obras(client: TestClient) -> None:
+    resp = client.get("/composers?q=Mozart")
+    assert resp.status_code == 200
+    assert "Wolfgang Amadeus Mozart" in resp.text
+    assert "Sin obras" in resp.text
+    assert "Arreglista" in resp.text
 
 
 def test_obra_sin_slug_redirige_al_canonico(client: TestClient) -> None:

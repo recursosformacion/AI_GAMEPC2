@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Envelope } from "../components/Envelope";
 import { AdSlot } from "../components/AdSlot";
@@ -44,13 +44,9 @@ export function ComposersPage() {
   const [offset, setOffset] = useState(0);
   const [openWorks, setOpenWorks] = useState<string | null>(null);
 
-  // Con SSR, la lista ya viene cargada: no repetir la petición en el primer efecto.
-  const preloaded = useRef(list !== null);
+  // La página es de búsqueda: sin término no se carga el listado completo.
   useEffect(() => {
-    if (preloaded.current) {
-      preloaded.current = false;
-      return;
-    }
+    if (!q.trim()) return;
     void fetchList(q, LIMIT, offset, review);
   }, [fetchList, q, offset, review]);
 
@@ -114,12 +110,42 @@ export function ComposersPage() {
         )}
       </div>
 
+      {!q.trim() ? (
+        <div className="rounded border border-osap-border bg-osap-surface p-5">
+          <h2 className="font-display text-lg font-semibold text-osap-ink">
+            Busca por nombre, apellido o variante
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-osap-muted">
+            Encontrarás la ficha con biografía, roles y obras. Si la persona no existe,
+            puedes proponer su alta para que la revise el equipo.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2 text-sm">
+            <Link to="/epochs" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
+              Explorar por época
+            </Link>
+            <Link to="/genres" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
+              Explorar por género
+            </Link>
+            <Link to="/instruments" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
+              Explorar por instrumento
+            </Link>
+            <Link to="/corrections?kind=contact" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
+              Proponer una ficha
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
       <Envelope loading={loading} error={error} data={list} emptyMessage={t("states.empty")}>
         {(data) => (
           <>
             <ul className="divide-y divide-osap-border overflow-hidden rounded-card border border-osap-border bg-osap-surface shadow-card">
               {data.items.map((c) => {
-                const meta = [c.biography_nationality, lifespan(c.birth_year, c.death_year)]
+                const meta = [
+                  c.biography_nationality,
+                  lifespan(c.birth_year, c.death_year),
+                  (c.roles ?? []).join(" · "),
+                ]
                   .filter(Boolean)
                   .join(" · ");
                 return (
@@ -187,6 +213,25 @@ export function ComposersPage() {
           </>
         )}
       </Envelope>
+      {list && !loading && list.items.length === 0 ? (
+        <div className="rounded border border-osap-border bg-osap-surface p-5">
+          <h2 className="font-display text-lg font-semibold text-osap-ink">
+            No encontramos «{q}»
+          </h2>
+          <p className="mt-1 text-sm text-osap-muted">
+            Prueba con el apellido, sin tildes o con otra grafía. Si conoces a esta
+            persona, puedes proponer su ficha para que la revisemos.
+          </p>
+          <Link
+            to="/corrections?kind=contact"
+            className="mt-3 inline-block rounded border border-osap-border px-3 py-1.5 text-sm text-osap-accent hover:bg-osap-bg"
+          >
+            Proponer una ficha
+          </Link>
+        </div>
+      ) : null}
+        </>
+      )}
       <AdSlot placement="content_inline" pageType="search_results" fallbackPlacement="composers" minHeight={220} />
     </div>
   );
