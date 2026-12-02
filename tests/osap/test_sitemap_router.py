@@ -78,6 +78,7 @@ def test_sitemap_index_referencia_las_paginas(client: TestClient) -> None:
     assert f"<loc>{_BASE}/sitemaps/works-1.xml</loc>" in resp.text
     assert f"<loc>{_BASE}/sitemaps/persons-1.xml</loc>" in resp.text
     assert f"<loc>{_BASE}/sitemaps/static-1.xml</loc>" in resp.text
+    assert f"<loc>{_BASE}/sitemaps/priority-1.xml</loc>" in resp.text
 
 
 def test_sitemap_static_landings(client: TestClient) -> None:
@@ -110,6 +111,16 @@ def test_sitemap_persons_urls_canonicas(client: TestClient) -> None:
     assert resp.status_code == 200
     assert f"<loc>{_BASE}/composers/person-1/wolfgang-amadeus-mozart</loc>" in resp.text
     assert "<lastmod>2026-11-26</lastmod>" in resp.text
+
+
+def test_sitemap_priority_publica_obras_con_trafico_historico(client: TestClient) -> None:
+    resp = client.get("/sitemaps/priority-1.xml")
+    assert resp.status_code == 200
+    assert "<urlset" in resp.text
+    assert f"<loc>{_BASE}/obras/index-394249/salus-et-gloria</loc>" in resp.text
+    assert f"<loc>{_BASE}/obras/index-2526/intenerite-voi-angelo-notari</loc>" in resp.text
+    assert "<lastmod>2026-12-02</lastmod>" in resp.text
+    assert client.get("/sitemaps/priority-2.xml").status_code == 404
 
 
 def test_pagina_fuera_de_rango_404(client: TestClient) -> None:

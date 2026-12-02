@@ -40,7 +40,7 @@ _DEFAULT_PERSONS_PAGE_SIZE = 500
 _MAX_PERSONS_PAGE_SIZE = 500
 _FILE_CACHE_TTL = 3600
 _INDEX_CACHE_TTL = 600
-_NAME_RE = re.compile(r"^(works|persons|static|amigos)-(\d{1,6})\.xml$")
+_NAME_RE = re.compile(r"^(works|persons|static|amigos|priority)-(\d{1,6})\.xml$")
 _LASTMOD_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 # Landings públicas indexables de la SPA (menú de contenido). Se excluyen las rutas
@@ -74,6 +74,25 @@ _STATIC_PATHS: tuple[str, ...] = (
     "/manual/en/",
     "/manual/de/",
 )
+
+# Obras con tráfico histórico que no entran en el sitemap curado por no alcanzar
+# el umbral de campos ricos. Se publican en un sub-sitemap pequeño y explícito para
+# que Google tenga una vía directa sin abrir el sitemap a todo el catálogo.
+_PRIORITY_WORK_PATHS: tuple[str, ...] = (
+    "/obras/index-394249/salus-et-gloria",
+    "/obras/index-761/pas-de-deux-from-the-nutcracker-cello-and-piano",
+    "/obras/index-15881/pai-nosso",
+    "/obras/index-489171/verlorene-jugend-op-104-no-4-johannes-brahms",
+    "/obras/index-173636/i-can-t-be-talkin-of-love",
+    "/obras/index-174808/in-pace-in-idipsum",
+    "/obras/index-386873/ave-verum",
+    "/obras/index-286090/guitar-quartet-no-4-6-op-5-ms-31-33",
+    "/obras/index-5639/the-lord-is-king-and-hath-put-on-glorious-apparel",
+    "/obras/index-17057/mein-g-muth-ist-mir-verwirret",
+    "/obras/index-26383/einsteins-f-t-julian-alles-ist-relativ",
+    "/obras/index-2526/intenerite-voi-angelo-notari",
+)
+_PRIORITY_LASTMOD = "2026-12-02"
 
 _CACHE: dict[str, tuple[float, str]] = {}
 
@@ -131,6 +150,8 @@ def _sitemap_index(ctx: HttpContext) -> str:
         refs.append(f"{base}/sitemaps/static-1.xml")
     if ctx.api.sitemap_amigos_groups() or ctx.api.sitemap_amigos_articles():
         refs.append(f"{base}/sitemaps/amigos-1.xml")
+    if _PRIORITY_WORK_PATHS:
+        refs.append(f"{base}/sitemaps/priority-1.xml")
     return render_sitemap_index(refs)
 
 
@@ -204,6 +225,14 @@ def _amigos_urlset(ctx: HttpContext, page: int) -> str:
     return render_sitemap_urlset(urls)
 
 
+def _priority_urlset(ctx: HttpContext, page: int) -> str:
+    if page != 1:
+        return ""
+    base = public_base_url().rstrip("/")
+    urls = [(f"{base}{path}", _PRIORITY_LASTMOD) for path in _PRIORITY_WORK_PATHS]
+    return render_sitemap_urlset(urls)
+
+
 def build_sitemap_router(ctx: HttpContext) -> APIRouter:
     router: APIRouter = APIRouter()
 
@@ -234,6 +263,8 @@ def build_sitemap_router(ctx: HttpContext) -> APIRouter:
                 return _persons_urlset(ctx, page)
             if kind == "amigos":
                 return _amigos_urlset(ctx, page)
+            if kind == "priority":
+                return _priority_urlset(ctx, page)
             return _static_urlset(ctx, page)
 
         body = _cached(key, _FILE_CACHE_TTL, build)
