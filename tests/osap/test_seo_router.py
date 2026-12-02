@@ -100,6 +100,10 @@ class _FakeApi:
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
         return {
             "items": [
@@ -109,6 +113,7 @@ class _FakeApi:
                     "birth_year": "1756",
                     "death_year": "1791",
                     "biography_nationality": "Austria",
+                    "biography_summary": "Compositor austriaco.",
                     "roles": ["composer", "arranger"],
                     "works_count": 0,
                 }
@@ -118,6 +123,15 @@ class _FakeApi:
 
     def index_works_counts(self, person_ids: list[str]) -> dict[str, int]:
         return {person_id: 0 for person_id in person_ids}
+
+    def list_epochs(self) -> list[dict[str, object]]:
+        return [{"id": 4, "title": "Barroco"}]
+
+    def list_genres(self) -> list[dict[str, object]]:
+        return [{"id": 7, "name": "Música sacra"}]
+
+    def list_instruments(self) -> list[dict[str, object]]:
+        return [{"id": 12, "name_es": "Órgano"}]
 
     def seo_person_works(self, person_id: str, limit: int, offset: int) -> dict[str, object]:
         return self._works if person_id == self._person.get("id") else {"items": [], "total": 0}
@@ -174,7 +188,7 @@ def test_composers_sin_busqueda_no_lista_todo_el_catalogo(client: TestClient) ->
     assert resp.status_code == 200
     assert "Busca un compositor" in resp.text
     assert '<ul class="list-card">' not in resp.text
-    assert "Explorar por época" in resp.text
+    assert "Combina los filtros" in resp.text
 
 
 def test_composers_busqueda_incluye_personas_sin_obras(client: TestClient) -> None:
@@ -183,6 +197,17 @@ def test_composers_busqueda_incluye_personas_sin_obras(client: TestClient) -> No
     assert "Wolfgang Amadeus Mozart" in resp.text
     assert "Sin obras" in resp.text
     assert "Arreglista" in resp.text
+    assert "Compositor austriaco." in resp.text
+
+
+def test_composers_filtros_epoca_genero_e_instrumento(client: TestClient) -> None:
+    resp = client.get("/composers?epoch=4&genre=7&instrument=12")
+    assert resp.status_code == 200
+    assert "Wolfgang Amadeus Mozart" in resp.text
+    assert "Sin obras" in resp.text
+    assert 'value="4" selected' in resp.text
+    assert 'value="7" selected' in resp.text
+    assert 'value="12" selected' in resp.text
 
 
 def test_obra_sin_slug_redirige_al_canonico(client: TestClient) -> None:

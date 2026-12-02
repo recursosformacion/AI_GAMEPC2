@@ -41,8 +41,21 @@ class ComposersService:
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
-        return self._client.list_composers(q, limit, offset, review, public)
+        return self._client.list_composers(
+            q,
+            limit,
+            offset,
+            review,
+            public,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+        )
 
     def list_persons(
         self,
@@ -52,9 +65,23 @@ class ComposersService:
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
         """Personas por rol (modelo nuevo `persons`); `/composers` es `role=composer`."""
-        return self._client.list_persons(roles, q, limit, offset, review, public)
+        return self._client.list_persons(
+            roles,
+            q,
+            limit,
+            offset,
+            review,
+            public,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+        )
 
     def list_epochs(self) -> list[dict[str, object]]:
         """Catálogo de épocas históricas (osap-storage)."""

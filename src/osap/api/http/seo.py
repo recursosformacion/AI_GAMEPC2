@@ -197,15 +197,29 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
         return _html(render_representation(payload))
 
     @router.get("/composers", include_in_schema=False)
-    def composers_list(page: int = 1, q: str | None = None) -> Response:
+    def composers_list(
+        page: int = 1,
+        q: str | None = None,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
+    ) -> Response:
         per_page = 30
         current = max(1, page)
         term = (q or "").strip() or None
+        has_filters = any(value is not None for value in (epoch, genre, instrument))
         rows: list[dict[str, object]] = []
         total = 0
-        if term:
+        if term or has_filters:
             data = ctx.api.list_composers(
-                term, per_page, (current - 1) * per_page, None, public=True
+                term,
+                per_page,
+                (current - 1) * per_page,
+                None,
+                public=True,
+                epoch=epoch,
+                genre=genre,
+                instrument=instrument,
             )
             items = data.get("items") if isinstance(data, dict) else None
             if isinstance(items, list):
@@ -233,6 +247,7 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
                         if isinstance(raw_roles, list)
                         else []
                     )
+                    biography = str(item.get("biography_summary") or "").strip()
                     role_labels = {
                         "composer": "Compositor",
                         "arranger": "Arreglista",
@@ -248,6 +263,7 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
                             "slug": person_slug(name),
                             "years": years or None,
                             "meta": meta or None,
+                            "bio": (biography[:220] + "…") if len(biography) > 220 else (biography or None),
                             "initials": initials,
                             "roles_label": " · ".join(
                                 role_labels.get(role, role.replace("_", " ").title())
@@ -264,11 +280,27 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
             params.append(f"page={current}")
         if term:
             params.append(f"q={urllib.parse.quote(term)}")
+        for key, value in (("epoch", epoch), ("genre", genre), ("instrument", instrument)):
+            if value is not None:
+                params.append(f"{key}={value}")
         canonical = f"{public_base_url()}/composers" + (f"?{'&'.join(params)}" if params else "")
         # Pagination must never be served from a browser/CDN cache: after visiting a
         # composer and going back, a cached page would make "Siguiente" repeat old pages.
         return _html(
-            render_composers(rows, current, pages, total, canonical, term),
+            render_composers(
+                rows,
+                current,
+                pages,
+                total,
+                canonical,
+                term,
+                epochs=ctx.api.list_epochs(),
+                genres=ctx.api.list_genres(),
+                instruments=ctx.api.list_instruments(),
+                selected_epoch=epoch,
+                selected_genre=genre,
+                selected_instrument=instrument,
+            ),
             no_store=True,
         )
 

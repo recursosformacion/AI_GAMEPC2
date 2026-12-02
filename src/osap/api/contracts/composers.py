@@ -16,6 +16,7 @@ class ComposerSummaryResponse(_Frozen):
     birth_year: str | None = None
     death_year: str | None = None
     biography_nationality: str | None = None
+    biography_summary: str | None = None
     # Modelo nuevo (`persons` + `works_person_roles`): roles de la persona.
     roles: list[str] = []
 

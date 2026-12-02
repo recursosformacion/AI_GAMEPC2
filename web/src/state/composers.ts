@@ -28,7 +28,14 @@ interface ComposersState {
   setQuery: (q: string) => void;
   setReview: (review: string | null) => void;
   setVisible: (visible: string) => void;
-  fetchList: (q: string, limit: number, offset: number, review: string | null, visible?: string) => Promise<void>;
+  fetchList: (
+    q: string,
+    limit: number,
+    offset: number,
+    review: string | null,
+    visible?: string,
+    filters?: { epoch?: string; genre?: string; instrument?: string },
+  ) => Promise<void>;
   fetchDetail: (id: string) => Promise<void>;
   fetchBiography: (id: string) => Promise<void>;
   fetchWorks: (id: string, limit: number, offset: number) => Promise<void>;
@@ -62,10 +69,17 @@ export const useComposers = createSsrStore<ComposersState>((set, get) => ({
   setQuery: (q) => set({ q }),
   setReview: (review) => set({ review }),
   setVisible: (visible) => set({ visible }),
-  fetchList: async (q, limit, offset, review, visible = "visible") => {
+  fetchList: async (q, limit, offset, review, visible = "visible", filters) => {
     set({ loading: true, error: null });
     try {
-      const list = await apiClient.getComposers(q, limit, offset, review ?? undefined, visible);
+      const list = await apiClient.getComposers(
+        q,
+        limit,
+        offset,
+        review ?? undefined,
+        visible,
+        filters,
+      );
       set({ list, loading: false, error: null, lastQuery: q, lastOffset: offset });
     } catch (e) {
       set({ loading: false, error: e instanceof ApiError ? e : new ApiError("UNKNOWN", String(e)) });

@@ -570,6 +570,7 @@ def _composer_summary_dto(d: dict[str, object]) -> ComposerSummaryResponse:
         birth_year=cast("str | None", d.get("birth_year")),
         death_year=cast("str | None", d.get("death_year")),
         biography_nationality=cast("str | None", d.get("biography_nationality")),
+        biography_summary=cast("str | None", d.get("biography_summary")),
         roles=_str_list(d.get("roles")) or [],
     )
 

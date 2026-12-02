@@ -48,6 +48,9 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
     def list_composers(
         response: Response,
         q: str | None = Query(default=None),
+        epoch: int | None = Query(default=None, ge=1),
+        genre: int | None = Query(default=None, ge=1),
+        instrument: int | None = Query(default=None, ge=1),
         limit: int = Query(50, ge=1, le=500),
         offset: int = Query(0, ge=0),
         review: str | None = Query(
@@ -65,10 +68,23 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
                 ctx.api._require_admin(authorization)
             data, public = _shared._list_public_or_maintenance(
                 lambda page_limit, page_offset: ctx.api.list_composers(
-                    q, page_limit, page_offset, None, public=True
+                    q,
+                    page_limit,
+                    page_offset,
+                    None,
+                    public=True,
+                    epoch=epoch,
+                    genre=genre,
+                    instrument=instrument,
                 ),
                 lambda page_limit, page_offset: ctx.api.list_composers(
-                    q, page_limit, page_offset, review
+                    q,
+                    page_limit,
+                    page_offset,
+                    review,
+                    epoch=epoch,
+                    genre=genre,
+                    instrument=instrument,
                 ),
                 review,
                 limit,

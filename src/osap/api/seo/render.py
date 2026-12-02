@@ -61,6 +61,13 @@ def render_composers(
     total: int,
     canonical_url: str,
     query: str | None = None,
+    *,
+    epochs: list[dict[str, object]] | None = None,
+    genres: list[dict[str, object]] | None = None,
+    instruments: list[dict[str, object]] | None = None,
+    selected_epoch: int | None = None,
+    selected_genre: int | None = None,
+    selected_instrument: int | None = None,
 ) -> str:
     return _env().get_template("composers.html").render(
         items=items,
@@ -69,6 +76,12 @@ def render_composers(
         total=total,
         canonical_url=canonical_url,
         q=query or "",
+        epochs=epochs or [],
+        genres=genres or [],
+        instruments=instruments or [],
+        selected_epoch=selected_epoch,
+        selected_genre=selected_genre,
+        selected_instrument=selected_instrument,
     )
 
 

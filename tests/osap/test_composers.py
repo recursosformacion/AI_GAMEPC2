@@ -25,6 +25,10 @@ class _FakeComposerClient(StorageComposerClient):
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
         return {
             "items": [{"id": "comp-a", "name": "Mozart", "status": "active", "aliases_count": 3, "works_count": 264}],

@@ -55,8 +55,22 @@ class StorageComposerClient:
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
-        return self.list_persons(("composer",), q, limit, offset, review, public)
+        return self.list_persons(
+            ("composer",),
+            q,
+            limit,
+            offset,
+            review,
+            public,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+        )
 
     def list_persons(
         self,
@@ -66,6 +80,10 @@ class StorageComposerClient:
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
         """Personas por rol (`role=composer,arranger`) con la forma v1 (`items`/`total`).
 
@@ -80,7 +98,15 @@ class StorageComposerClient:
             query["q"] = q
         if review:
             query["review"] = review
-        legacy_query = {k: v for k, v in query.items() if k != "role"}
+        if epoch is not None:
+            query["epoch"] = str(epoch)
+        if genre is not None:
+            query["genre"] = str(genre)
+        if instrument is not None:
+            query["instrument"] = str(instrument)
+        legacy_query = {
+            k: v for k, v in query.items() if k not in {"role", "epoch", "genre", "instrument"}
+        }
         if public:
             status, doc = self._perform(
                 "GET",

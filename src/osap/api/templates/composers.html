@@ -1,32 +1,53 @@
 {% extends "base.html" %}
 {% set active = "/composers" %}
+{% set has_search = q or selected_epoch or selected_genre or selected_instrument %}
 {% block title %}Buscar compositores — OpenMusicRepository{% endblock %}
-{% block description %}Busca un compositor por nombre y consulta su biografía, sus obras y las partituras disponibles en OpenMusicRepository.{% endblock %}
+{% block description %}Busca un compositor por nombre y combina época, género e instrumento para encontrar su biografía y sus obras en OpenMusicRepository.{% endblock %}
 {% block content %}
 <div class="page-head">
   <p class="eyebrow">Autores del catálogo</p>
   <h1>Busca un compositor</h1>
-  <p>Escribe un nombre para encontrar su ficha, su biografía y sus obras. También puedes buscar arreglistas, transcriptores y otros autores del catálogo.</p>
+  <p>Encuentra una ficha por nombre o combina época, género e instrumento. Los resultados incluyen compositores, arreglistas y otros autores del catálogo.</p>
 </div>
 
-<form class="searchbox" action="/composers" method="get" role="search">
-  <input type="search" name="q" value="{{ q }}" placeholder="Nombre del compositor…" aria-label="Buscar compositor por nombre" autofocus />
-  <button type="submit">Buscar</button>
+<form action="/composers" method="get" role="search">
+  <div class="searchbox">
+    <input type="search" name="q" value="{{ q }}" placeholder="Nombre del compositor…" aria-label="Buscar compositor por nombre" autofocus />
+    <button type="submit">Buscar</button>
+  </div>
+  <div class="toolbar">
+    <label class="muted" for="filter-epoch">Época</label>
+    <select id="filter-epoch" name="epoch">
+      <option value="">Todas</option>
+      {% for epoch in epochs %}
+      <option value="{{ epoch.id }}" {% if selected_epoch is not none and epoch.id == selected_epoch %}selected{% endif %}>{{ epoch.title }}</option>
+      {% endfor %}
+    </select>
+    <label class="muted" for="filter-genre">Género</label>
+    <select id="filter-genre" name="genre">
+      <option value="">Todos</option>
+      {% for genre in genres %}
+      <option value="{{ genre.id }}" {% if selected_genre is not none and genre.id == selected_genre %}selected{% endif %}>{{ genre.name }}</option>
+      {% endfor %}
+    </select>
+    <label class="muted" for="filter-instrument">Instrumento</label>
+    <select id="filter-instrument" name="instrument">
+      <option value="">Todos</option>
+      {% for instrument in instruments %}
+      <option value="{{ instrument.id }}" {% if selected_instrument is not none and instrument.id == selected_instrument %}selected{% endif %}>{{ instrument.name_es }}</option>
+      {% endfor %}
+    </select>
+  </div>
 </form>
 
-{% if not q %}
+{% if not has_search %}
 <div class="panel" style="margin-top:1.25rem">
-  <h2>¿No sabes por dónde empezar?</h2>
-  <p>Busca por apellido o nombre completo. Si la ficha todavía no existe, puedes proponerla para que el equipo la revise.</p>
-  <p class="muted" style="margin-bottom:0">
-    <a href="/epochs">Explorar por época</a> ·
-    <a href="/genres">Explorar por género</a> ·
-    <a href="/instruments">Explorar por instrumento</a>
-  </p>
+  <h2>Combina los filtros</h2>
+  <p>Puedes buscar solo por época, solo por instrumento o combinar ambos con el nombre. Los compositores sin obras todavía no aparecen en el listado general, pero sí en la búsqueda por nombre.</p>
 </div>
 {% elif items %}
 <div class="toolbar">
-  <span class="muted" style="font-size:0.875rem">{{ total }} resultado{% if total != 1 %}s{% endif %} para «{{ q }}»</span>
+  <span class="muted" style="font-size:0.875rem">{{ total }} resultado{% if total != 1 %}s{% endif %}{% if q %} para «{{ q }}»{% endif %}</span>
 </div>
 <ul class="list-card">
   {% for c in items %}
@@ -36,6 +57,7 @@
       <a class="row-name" href="/composers/{{ c.id }}/{{ c.slug }}">{{ c.name }}</a>
       {% if c.meta %}<p class="row-meta">{{ c.meta }}</p>{% endif %}
       {% if c.roles_label %}<p class="row-meta">{{ c.roles_label }}</p>{% endif %}
+      {% if c.bio %}<p class="row-meta">{{ c.bio }}</p>{% endif %}
     </div>
     <span class="row-count">{% if c.works_count %}{{ c.works_count }} obras{% else %}Sin obras{% endif %}</span>
     <a class="chev" href="/composers/{{ c.id }}/{{ c.slug }}" aria-label="Abrir ficha de {{ c.name }}">›</a>
@@ -44,23 +66,22 @@
 </ul>
 {% else %}
 <div class="panel" style="margin-top:1.25rem">
-  <h2>No encontramos «{{ q }}»</h2>
-  <p>Prueba con el apellido, sin tildes o con otra grafía. Si conoces a esta persona, puedes proponer su ficha para que la revisemos.</p>
-  <p style="margin-bottom:0"><a class="btn" href="/corrections?kind=contact">Proponer una ficha</a></p>
+  <h2>Sin resultados</h2>
+  <p>Prueba con otro nombre, sin tildes, o quita alguno de los filtros.</p>
 </div>
 {% endif %}
 
-{% if q and pages > 1 %}
+{% if has_search and pages > 1 %}
 <nav class="pager-bar" aria-label="paginación">
   <span>
     {% if page > 1 %}
-    <a class="btn" href="/composers?page={{ page - 1 }}&q={{ q|urlencode }}">← Anterior</a>
+    <a class="btn" href="/composers?page={{ page - 1 }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if selected_epoch is not none %}&epoch={{ selected_epoch }}{% endif %}{% if selected_genre is not none %}&genre={{ selected_genre }}{% endif %}{% if selected_instrument is not none %}&instrument={{ selected_instrument }}{% endif %}">← Anterior</a>
     {% endif %}
   </span>
   <span class="muted">Página {{ page }} de {{ pages }} · {{ total }} resultados</span>
   <span>
     {% if page < pages %}
-    <a class="btn" href="/composers?page={{ page + 1 }}&q={{ q|urlencode }}">Siguiente →</a>
+    <a class="btn" href="/composers?page={{ page + 1 }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if selected_epoch is not none %}&epoch={{ selected_epoch }}{% endif %}{% if selected_genre is not none %}&genre={{ selected_genre }}{% endif %}{% if selected_instrument is not none %}&instrument={{ selected_instrument }}{% endif %}">Siguiente →</a>
     {% endif %}
   </span>
 </nav>

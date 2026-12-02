@@ -6,7 +6,9 @@ import { WorksListModule, groupWorks } from "../components/WorksListModule";
 import { useI18n } from "../i18n/I18n";
 import type { TKey } from "../i18n/translations";
 import { useAuth } from "../state/auth";
+import { useGenres, useInstruments } from "../state/classification";
 import { useComposers } from "../state/composers";
+import { useEpochs } from "../state/epochs";
 import { useSearches } from "../state/searches";
 
 const LIMIT = 30;
@@ -40,19 +42,37 @@ export function ComposersPage() {
   const { t } = useI18n();
   const { list, loading, error, q, setQuery, fetchList, review, setReview } = useComposers();
   const isAdmin = useAuth((s) => s.isAdmin());
+  const epochs = useEpochs((s) => s.data);
+  const loadEpochs = useEpochs((s) => s.list);
+  const genres = useGenres();
+  const instruments = useInstruments();
   const [input, setInput] = useState(q);
+  const [epoch, setEpoch] = useState("");
+  const [genre, setGenre] = useState("");
+  const [instrument, setInstrument] = useState("");
   const [offset, setOffset] = useState(0);
   const [openWorks, setOpenWorks] = useState<string | null>(null);
+  const hasSearch = Boolean(q.trim() || epoch || genre || instrument);
 
-  // La página es de búsqueda: sin término no se carga el listado completo.
   useEffect(() => {
-    if (!q.trim()) return;
-    void fetchList(q, LIMIT, offset, review);
-  }, [fetchList, q, offset, review]);
+    void loadEpochs();
+    void genres.list();
+    void instruments.list();
+  }, [loadEpochs, genres.list, instruments.list]);
+
+  // La página es de búsqueda: sin término ni filtros no se carga el listado completo.
+  useEffect(() => {
+    if (!hasSearch) return;
+    void fetchList(q, LIMIT, offset, review, "visible", {
+      epoch: epoch || undefined,
+      genre: genre || undefined,
+      instrument: instrument || undefined,
+    });
+  }, [fetchList, q, offset, review, epoch, genre, instrument, hasSearch]);
 
   const search = () => {
     setOffset(0);
-    setQuery(input);
+    setQuery(input.trim());
   };
 
   const onReviewChange = (value: string) => {
@@ -110,29 +130,76 @@ export function ComposersPage() {
         )}
       </div>
 
-      {!q.trim() ? (
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-xs text-osap-muted">
+          Época
+          <select
+            aria-label="Época"
+            value={epoch}
+            onChange={(e) => {
+              setOffset(0);
+              setEpoch(e.target.value);
+            }}
+            className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
+          >
+            <option value="">Todas</option>
+            {(epochs ?? []).map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-osap-muted">
+          Género
+          <select
+            aria-label="Género"
+            value={genre}
+            onChange={(e) => {
+              setOffset(0);
+              setGenre(e.target.value);
+            }}
+            className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
+          >
+            <option value="">Todos</option>
+            {(genres.data ?? []).map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-osap-muted">
+          Instrumento
+          <select
+            aria-label="Instrumento"
+            value={instrument}
+            onChange={(e) => {
+              setOffset(0);
+              setInstrument(e.target.value);
+            }}
+            className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
+          >
+            <option value="">Todos</option>
+            {(instruments.data ?? []).map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.name_es}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {!hasSearch ? (
         <div className="rounded border border-osap-border bg-osap-surface p-5">
           <h2 className="font-display text-lg font-semibold text-osap-ink">
-            Busca por nombre, apellido o variante
+            Busca por nombre o combina los filtros
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-osap-muted">
-            Encontrarás la ficha con biografía, roles y obras. Si la persona no existe,
-            puedes proponer su alta para que la revise el equipo.
+            Puedes buscar solo por época, solo por instrumento o combinar ambos con el
+            nombre. Los autores sin obras todavía no aparecen en el listado general, pero
+            sí en la búsqueda por nombre.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2 text-sm">
-            <Link to="/epochs" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
-              Explorar por época
-            </Link>
-            <Link to="/genres" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
-              Explorar por género
-            </Link>
-            <Link to="/instruments" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
-              Explorar por instrumento
-            </Link>
-            <Link to="/corrections?kind=contact" className="rounded border border-osap-border px-3 py-1.5 text-osap-accent hover:bg-osap-bg">
-              Proponer una ficha
-            </Link>
-          </div>
         </div>
       ) : (
         <>
@@ -168,6 +235,13 @@ export function ComposersPage() {
                         </Link>
                       </div>
                       {meta ? <p className="mt-0.5 text-xs text-osap-muted">{meta}</p> : null}
+                      {c.biography_summary ? (
+                        <p className="mt-1 text-xs leading-relaxed text-osap-muted">
+                          {c.biography_summary.length > 220
+                            ? `${c.biography_summary.slice(0, 220)}…`
+                            : c.biography_summary}
+                        </p>
+                      ) : null}
                     </div>
                     <span className="shrink-0 text-xs text-osap-muted">
                       {c.works_count} {t("composers.works")}
@@ -216,18 +290,11 @@ export function ComposersPage() {
       {list && !loading && list.items.length === 0 ? (
         <div className="rounded border border-osap-border bg-osap-surface p-5">
           <h2 className="font-display text-lg font-semibold text-osap-ink">
-            No encontramos «{q}»
+            Sin resultados
           </h2>
           <p className="mt-1 text-sm text-osap-muted">
-            Prueba con el apellido, sin tildes o con otra grafía. Si conoces a esta
-            persona, puedes proponer su ficha para que la revisemos.
+            Prueba con otro nombre, sin tildes, o quita alguno de los filtros.
           </p>
-          <Link
-            to="/corrections?kind=contact"
-            className="mt-3 inline-block rounded border border-osap-border px-3 py-1.5 text-sm text-osap-accent hover:bg-osap-bg"
-          >
-            Proponer una ficha
-          </Link>
         </div>
       ) : null}
         </>

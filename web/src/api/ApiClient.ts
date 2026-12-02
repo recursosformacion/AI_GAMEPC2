@@ -211,6 +211,7 @@ export class ApiClient {
     offset: number,
     review?: string,
     visible?: string,
+    filters?: { epoch?: string; genre?: string; instrument?: string },
   ): Promise<ComposerList> {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (q) {
@@ -222,6 +223,9 @@ export class ApiClient {
     if (visible) {
       params.set("visible", visible);
     }
+    if (filters?.epoch) params.set("epoch", filters.epoch);
+    if (filters?.genre) params.set("genre", filters.genre);
+    if (filters?.instrument) params.set("instrument", filters.instrument);
     return this.get<ComposerList>(`/composers?${params.toString()}`);
   }
 

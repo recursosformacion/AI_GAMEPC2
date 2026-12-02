@@ -48,8 +48,21 @@ class ComposersMixin(PlatformApiCore):
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
-        return self.composers().list_composers(q, limit, offset, review, public)
+        return self.composers().list_composers(
+            q,
+            limit,
+            offset,
+            review,
+            public,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+        )
 
     def list_persons(
         self,
@@ -59,9 +72,23 @@ class ComposersMixin(PlatformApiCore):
         offset: int,
         review: str | None = None,
         public: bool = False,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
     ) -> dict[str, object]:
         """Personas por rol (contrato nuevo: `GET /api/v1/persons?role=…`)."""
-        return self.composers().list_persons(roles, q, limit, offset, review, public)
+        return self.composers().list_persons(
+            roles,
+            q,
+            limit,
+            offset,
+            review,
+            public,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+        )
 
     def index_works_counts(self, person_ids: list[str]) -> dict[str, int]:
         """Recuento real de obras en el índice local (lo que el usuario puede consultar)."""
