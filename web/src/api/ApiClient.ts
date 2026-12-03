@@ -67,6 +67,7 @@ import type {
   AnalyticsMe,
   FunnelMetrics,
   WorkDetail,
+  WorkSearchResponse,
   WorkStatistics,
   WorkAiProposal,
   WorkAiProposalPage,
@@ -203,6 +204,24 @@ export class ApiClient {
 
   async put<T>(path: string, body?: unknown): Promise<T> {
     return this.request<T>("PUT", path, body);
+  }
+
+  async searchWorksCatalog(params: {
+    q?: string;
+    epoch?: string;
+    genre?: string;
+    instrument?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<WorkSearchResponse> {
+    const search = new URLSearchParams();
+    if (params.q?.trim()) search.set("q", params.q.trim());
+    if (params.epoch) search.set("epoch", params.epoch);
+    if (params.genre) search.set("genre", params.genre);
+    if (params.instrument) search.set("instrument", params.instrument);
+    search.set("limit", String(params.limit ?? 30));
+    search.set("offset", String(params.offset ?? 0));
+    return this.request<WorkSearchResponse>("GET", `/works/search?${search.toString()}`);
   }
 
   async getComposers(

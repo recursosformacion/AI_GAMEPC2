@@ -1,0 +1,254 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { apiClient } from "../api/ApiClient";
+import type { WorkSearchItem } from "../api/types";
+import { AdSlot } from "../components/AdSlot";
+import { useGenres, useInstruments } from "../state/classification";
+import { useEpochs } from "../state/epochs";
+
+const LIMIT = 30;
+
+export function WorksPage() {
+  const epochs = useEpochs((s) => s.data);
+  const loadEpochs = useEpochs((s) => s.list);
+  const genres = useGenres();
+  const instruments = useInstruments();
+
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [epoch, setEpoch] = useState("");
+  const [genre, setGenre] = useState("");
+  const [instrument, setInstrument] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [items, setItems] = useState<WorkSearchItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const hasSearch = Boolean(query.trim() || epoch || genre || instrument);
+
+  useEffect(() => {
+    void loadEpochs();
+    void genres.list();
+    void instruments.list();
+  }, [loadEpochs, genres.list, instruments.list]);
+
+  useEffect(() => {
+    if (!hasSearch) {
+      setItems([]);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    apiClient
+      .searchWorksCatalog({
+        q: query,
+        epoch: epoch || undefined,
+        genre: genre || undefined,
+        instrument: instrument || undefined,
+        limit: LIMIT,
+        offset,
+      })
+      .then((data) => {
+        if (!cancelled) setItems(data.items ?? []);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasSearch, query, epoch, genre, instrument, offset]);
+
+  const search = () => {
+    setOffset(0);
+    setQuery(input.trim());
+  };
+
+  const epochOptions = (epochs ?? []).filter((item) => (item.works_count ?? 1) > 0);
+  const genreOptions = (genres.data ?? []).filter((item) => (item.works_count ?? 1) > 0);
+  const instrumentOptions = [...(instruments.data ?? [])]
+    .filter((item) => (item.works_count ?? 1) > 0)
+    .sort(
+      (a, b) =>
+        (b.works_count ?? 0) - (a.works_count ?? 0) ||
+        a.name_es.localeCompare(b.name_es),
+    );
+
+  return (
+    <div className="space-y-6">
+      <header className="border-b border-osap-border pb-5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-accent">
+          Catálogo de obras
+        </p>
+        <h1 className="mt-2 text-3xl font-semibold text-osap-ink">Obras</h1>
+        <p className="mt-2 max-w-2xl text-sm text-osap-muted">
+          Busca por título o compositor y combina época, género e instrumento. Los
+          comodines <code>*</code> y <code>?</code> funcionan como en compositores.
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-1 gap-2">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") search();
+            }}
+            placeholder="Título o compositor: Bach*, *requiem*, J?hn…"
+            aria-label="Buscar obras por título o compositor"
+            className="w-full rounded-md border border-osap-border bg-osap-surface px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            onClick={search}
+            className="rounded-md bg-osap-accent px-4 py-2 text-sm text-white"
+          >
+            Buscar
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-xs text-osap-muted">
+          Época
+          <select
+            aria-label="Época"
+            value={epoch}
+            onChange={(e) => {
+              setOffset(0);
+              setEpoch(e.target.value);
+            }}
+            className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
+          >
+            <option value="">Todas</option>
+            {epochOptions.map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-osap-muted">
+          Género
+          <select
+            aria-label="Género"
+            value={genre}
+            onChange={(e) => {
+              setOffset(0);
+              setGenre(e.target.value);
+            }}
+            className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
+          >
+            <option value="">Todos</option>
+            {genreOptions.map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-osap-muted">
+          Instrumento
+          <select
+            aria-label="Instrumento"
+            value={instrument}
+            onChange={(e) => {
+              setOffset(0);
+              setInstrument(e.target.value);
+            }}
+            className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
+          >
+            <option value="">Todos</option>
+            {instrumentOptions.map((item) => (
+              <option key={item.id} value={String(item.id)}>
+                {item.name_es}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <p className="text-xs text-osap-muted">
+        Los filtros se aplican sobre la misma obra. Puedes buscar solo con filtros, sin
+        título. La base de datos aún tiene obras sin época, género o instrumento.
+      </p>
+
+      {!hasSearch ? (
+        <div className="rounded border border-osap-border bg-osap-surface p-5">
+          <h2 className="font-display text-lg font-semibold text-osap-ink">
+            Busca una obra o combina los filtros
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-osap-muted">
+            Puedes dejar el título vacío y usar solo época, género o instrumento; con{" "}
+            <code>*</code> se muestran todas las obras que cumplan los filtros.
+          </p>
+        </div>
+      ) : error ? (
+        <div className="rounded border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+          {error}
+        </div>
+      ) : loading ? (
+        <p className="py-8 text-center text-sm text-osap-muted">Buscando obras…</p>
+      ) : items.length === 0 ? (
+        <div className="rounded border border-osap-border bg-osap-surface p-5">
+          <h2 className="font-display text-lg font-semibold text-osap-ink">Sin resultados</h2>
+          <p className="mt-1 text-sm text-osap-muted">
+            Prueba con otro título, sin tildes, o quita algún filtro.
+          </p>
+        </div>
+      ) : (
+        <>
+          <ul className="divide-y divide-osap-border rounded border border-osap-border bg-osap-surface">
+            {items.map((item) => (
+              <li key={item.public_id} className="p-4">
+                <Link
+                  to={`/obras/${encodeURIComponent(item.public_id)}/${item.slug}`}
+                  className="font-display text-base font-semibold text-osap-accent hover:underline"
+                >
+                  {item.title}
+                </Link>
+                <p className="mt-1 text-sm text-osap-muted">
+                  {[item.composer, item.year ?? null, item.catalogue]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {item.instrumentation ? (
+                  <p className="mt-1 line-clamp-2 text-xs text-osap-muted">
+                    {item.instrumentation}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center justify-between text-sm">
+            <button
+              type="button"
+              disabled={offset === 0 || loading}
+              onClick={() => setOffset(Math.max(0, offset - LIMIT))}
+              className="rounded border border-osap-border px-3 py-1.5 disabled:opacity-40"
+            >
+              ← Anterior
+            </button>
+            <span className="text-osap-muted">Resultados {offset + 1}–{offset + items.length}</span>
+            <button
+              type="button"
+              disabled={items.length < LIMIT || loading}
+              onClick={() => setOffset(offset + LIMIT)}
+              className="rounded border border-osap-border px-3 py-1.5 disabled:opacity-40"
+            >
+              Siguiente →
+            </button>
+          </div>
+        </>
+      )}
+
+      <AdSlot placement="content_inline" pageType="search_results" fallbackPlacement="works" minHeight={220} />
+    </div>
+  );
+}

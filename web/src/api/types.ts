@@ -115,6 +115,22 @@ export interface WorkInfo {
   collection?: string | null;
 }
 
+export interface WorkSearchItem {
+  id: number;
+  title: string;
+  composer?: string | null;
+  catalogue?: string | null;
+  year?: number | null;
+  genre?: string | null;
+  instrumentation?: string | null;
+  public_id: string;
+  slug: string;
+}
+
+export interface WorkSearchResponse {
+  items: WorkSearchItem[];
+}
+
 export interface RepresentationInfo {
   id: string;
   provider: string;

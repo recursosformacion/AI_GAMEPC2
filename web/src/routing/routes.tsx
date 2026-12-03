@@ -58,6 +58,7 @@ const ComposerDetailPage = lazy(() =>
 const ComposersPage = lazy(() =>
   import("../pages/ComposersPage").then((m) => ({ default: m.ComposersPage })),
 );
+const WorksPage = lazy(() => import("../pages/WorksPage").then((m) => ({ default: m.WorksPage })));
 const WorkPage = lazy(() => import("../pages/WorkPage").then((m) => ({ default: m.WorkPage })));
 const CataloguesPage = lazy(() => import("../pages/CataloguesPage").then((m) => ({ default: m.CataloguesPage })));
 const DiscoverPage = lazy(() => import("../pages/DiscoverPage").then((m) => ({ default: m.DiscoverPage })));
@@ -133,6 +134,7 @@ export function AppRoutes() {
           <Route path="/viewer" element={<ViewerPage />} />
           <Route path="/collaborators" element={<CollaboratorsPage />} />
           <Route path="/candidates" element={<CandidatesPage />} />
+          <Route path="/obras" element={<WorksPage />} />
           <Route path="/obras/:id/:slug?" element={<WorkPage />} />
           <Route path="/app/obras/:id" element={<AppAlias base="obras" />} />
           <Route path="/app/composers/:id" element={<AppAlias base="composers" />} />

@@ -6,7 +6,7 @@ import re
 import threading
 from typing import TYPE_CHECKING, cast
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from src.osap.api.contracts import (
     ErrorEnvelope,
@@ -14,6 +14,7 @@ from src.osap.api.contracts import (
     ResolutionSessionCreateRequest,
     SuccessEnvelope,
 )
+from src.osap.api.seo.slug import work_slug
 from src.osap.infrastructure.persistence.storage_vote_store import StorageUnavailableError
 
 if TYPE_CHECKING:
@@ -74,6 +75,50 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
     from src.osap.api.http import shared as _shared
 
     router: APIRouter = APIRouter()
+
+    @router.get(
+        "/api/v1/works/search",
+        tags=["Works"],
+        summary="Buscar obras por título/compositor y filtros",
+        description="Búsqueda paginada sobre el catálogo de storage. Acepta comodines "
+        "`*`/`?` en `q` y filtros de época, género e instrumento sobre la misma obra.",
+        response_model=SuccessEnvelope[object] | ErrorEnvelope,
+        responses=_shared._standard_errors(),
+    )
+    def search_works_catalog(
+        response: Response,
+        q: str = Query(default=""),
+        epoch: int | None = Query(default=None, ge=1),
+        genre: int | None = Query(default=None, ge=1),
+        instrument: int | None = Query(default=None, ge=1),
+        limit: int = Query(default=30, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        try:
+            items = ctx.api.search_works_catalog(
+                q,
+                limit,
+                offset,
+                epoch=epoch,
+                genre=genre,
+                instrument=instrument,
+            )
+        except Exception:  # noqa: BLE001 — storage no disponible
+            return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Works service is not configured")
+        out: list[dict[str, object]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            work_id = item.get("id")
+            title = str(item.get("title") or "")
+            out.append(
+                {
+                    **item,
+                    "public_id": f"index-{work_id}",
+                    "slug": work_slug(title),
+                }
+            )
+        return ctx.ok({"items": out})
 
     @router.get(
         "/api/v1/works/recent",

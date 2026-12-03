@@ -199,6 +199,7 @@ const CONTENT_ENTRIES: readonly NavEntry[] = [
   { to: "/", key: "nav.home", icon: "home" },
   { to: "/explore", key: "nav.explore", icon: "discover" },
   { to: "/composers", key: "nav.composers", icon: "person" },
+  { to: "/obras", key: "nav.works", icon: "catalog" },
   {
     group: true,
     key: "nav.sectionClassification",

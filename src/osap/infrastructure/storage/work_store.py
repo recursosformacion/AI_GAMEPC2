@@ -55,16 +55,36 @@ class StorageWorkStore(IWorkStore):
         return None
 
 
-    def search_works(self, query: str, limit: int = 10) -> list[dict[str, object]]:
-        """Busca obras en OSAP (Storage) por título/compositor. Sin JOIN ni mapeo previo.
+    def search_works(
+        self,
+        query: str,
+        limit: int = 10,
+        *,
+        offset: int = 0,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
+    ) -> list[dict[str, object]]:
+        """Busca obras en OSAP (Storage) por título/compositor y filtros.
 
         Devuelve la lista tal cual la entrega el contrato HTTP de Storage; el llamador
         decide si hay una coincidencia exacta.
         """
-        if not query.strip():
+        if not query.strip() and not any((epoch, genre, instrument)):
             return []
-        params = urllib.parse.urlencode({"q": query.strip(), "limit": max(1, min(limit, 50))})
-        url = f"{self._base_url}/api/v1/works?{params}"
+        values: dict[str, object] = {
+            "q": query.strip(),
+            "limit": max(1, min(limit, 50)),
+            "offset": max(0, offset),
+        }
+        if epoch is not None:
+            values["epoch"] = epoch
+        if genre is not None:
+            values["genre"] = genre
+        if instrument is not None:
+            values["instrument"] = instrument
+        params = urllib.parse.urlencode(values)
+        url = f"{self._base_url}/api/v1/works/search?{params}"
         headers: dict[str, str] = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
         if self._token_provider is not None:
             headers["Authorization"] = f"Bearer {self._token_provider.token(('storage:read',))}"

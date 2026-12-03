@@ -106,6 +106,27 @@ class SearchMixin(PlatformApiCore):
                 return None
         return None
 
+    def search_works_catalog(
+        self,
+        query: str,
+        limit: int,
+        offset: int,
+        *,
+        epoch: int | None = None,
+        genre: int | None = None,
+        instrument: int | None = None,
+    ) -> list[dict[str, object]]:
+        """Obras del catálogo desde el contrato HTTP de storage (título/compositor+filtros)."""
+        store = self._container.work_store()
+        return store.search_works(
+            query,
+            limit,
+            offset=offset,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+        )
+
     def _storage_file_info(self, file_id: str) -> dict[str, object] | None:
         """Representación OMR a partir del id de fichero del storage (id numérico)."""
         try:

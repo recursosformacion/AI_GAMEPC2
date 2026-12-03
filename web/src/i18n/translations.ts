@@ -177,6 +177,7 @@ const en = {
   "search.progress": "Progress",
   "states.empty": "Nothing here yet",
   "nav.composers": "Composers",
+  "nav.works": "Works",
   "composers.title": "Composers",
   "composers.indexLabel": "Index of authors",
   "composers.subtitle": "Discover authors, their works and the available representations.",
@@ -1001,6 +1002,7 @@ const es: Record<keyof typeof en, string> = {
   "search.progress": "Progreso",
   "states.empty": "Nada por aquí todavía",
   "nav.composers": "Compositores",
+  "nav.works": "Obras",
   "composers.title": "Compositores",
   "composers.indexLabel": "Índice de autores",
   "composers.subtitle": "Descubre autores, sus obras y las distintas representaciones disponibles.",
@@ -1825,6 +1827,7 @@ const ca: Record<keyof typeof en, string> = {
   "search.progress": "Progrés",
   "states.empty": "Res per aquí encara",
   "nav.composers": "Compositors",
+  "nav.works": "Obres",
   "composers.title": "Compositors",
   "composers.indexLabel": "Índex d'autors",
   "composers.subtitle": "Descobreix autors, les seves obres i les representacions disponibles.",
@@ -2649,6 +2652,7 @@ const fr: Record<keyof typeof en, string> = {
   "search.progress": "Progression",
   "states.empty": "Rien ici pour l'instant",
   "nav.composers": "Compositeurs",
+  "nav.works": "Œuvres",
   "composers.title": "Compositeurs",
   "composers.indexLabel": "Index des auteurs",
   "composers.subtitle": "Découvrez des auteurs, leurs œuvres et les représentations disponibles.",
@@ -3473,6 +3477,7 @@ const de: Record<keyof typeof en, string> = {
   "search.progress": "Fortschritt",
   "states.empty": "Noch nichts hier",
   "nav.composers": "Komponisten",
+  "nav.works": "Werke",
   "composers.title": "Komponisten",
   "composers.indexLabel": "Autorenindex",
   "composers.subtitle": "Entdecke Autoren, ihre Werke und die verfügbaren Darstellungen.",
@@ -4137,4 +4142,5 @@ export type TKey = keyof typeof en;
 export function translate(lang: Language, key: TKey): string {
   return translations[lang][key];
 }
+
 
