@@ -201,8 +201,8 @@ export function ComposersPage() {
       </div>
 
       <p className="text-xs text-osap-muted">
-        La base de datos todavía tiene obras sin época, género o instrumento. Los filtros
-        solo encuentran las obras ya clasificadas, así que pueden faltar resultados.
+        Los filtros se aplican sobre una misma obra. La base de datos todavía tiene obras
+        sin época, género o instrumento, así que pueden faltar resultados.
       </p>
 
       {!hasSearch ? (
