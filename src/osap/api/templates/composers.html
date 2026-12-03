@@ -12,7 +12,7 @@
 
 <form action="/composers" method="get" role="search">
   <div class="searchbox">
-    <input type="search" name="q" value="{{ q }}" placeholder="Nombre del compositor…" aria-label="Buscar compositor por nombre" autofocus />
+    <input type="search" name="q" value="{{ q }}" placeholder="Nombre o patrón: Bach*, *mozart*, J?hn…" aria-label="Buscar compositor por nombre o patrón" autofocus />
     <button type="submit">Buscar</button>
   </div>
   <div class="toolbar">
@@ -39,7 +39,11 @@
     </select>
   </div>
 </form>
-<p class="muted" style="font-size:0.8rem">Los filtros se aplican sobre una misma obra. La base de datos todavía tiene obras sin época, género o instrumento, así que pueden faltar resultados.</p>
+<p class="muted" style="font-size:0.8rem">
+  Comodines: <code>*</code> cualquier texto y <code>?</code> un carácter. Sin comodines se busca en cualquier parte del nombre.
+  Puedes dejar el nombre vacío y usar solo los filtros; <code>*</code> muestra todo.
+  Los filtros se aplican sobre una misma obra; aún hay obras sin época, género o instrumento, así que pueden faltar resultados.
+</p>
 
 {% if not has_search %}
 <div class="panel" style="margin-top:1.25rem">

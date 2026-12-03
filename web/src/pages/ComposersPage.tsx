@@ -111,7 +111,7 @@ export function ComposersPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && search()}
-            placeholder={t("composers.searchPlaceholder")}
+            placeholder="Nombre o patrón: Bach*, *mozart*, J?hn…"
             className="w-full rounded-md border border-osap-border bg-osap-surface px-3 py-2 text-sm"
           />
           <button onClick={search} className="rounded-md bg-osap-accent px-4 py-2 text-sm text-white">
@@ -200,6 +200,11 @@ export function ComposersPage() {
         </label>
       </div>
 
+      <p className="text-xs text-osap-muted">
+        Comodines: <code>*</code> cualquier texto y <code>?</code> un carácter. Sin
+        comodines se busca en cualquier parte del nombre. Puedes dejar el nombre vacío y
+        usar solo los filtros; <code>*</code> muestra todo.
+      </p>
       <p className="text-xs text-osap-muted">
         Los filtros se aplican sobre una misma obra. La base de datos todavía tiene obras
         sin época, género o instrumento, así que pueden faltar resultados.
