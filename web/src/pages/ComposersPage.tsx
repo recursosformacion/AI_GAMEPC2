@@ -85,6 +85,16 @@ export function ComposersPage() {
     setOpenWorks((current) => (current === personId ? null : personId));
   };
 
+  const epochOptions = (epochs ?? []).filter((item) => (item.works_count ?? 1) > 0);
+  const genreOptions = (genres.data ?? []).filter((item) => (item.works_count ?? 1) > 0);
+  const instrumentOptions = [...(instruments.data ?? [])]
+    .filter((item) => (item.works_count ?? 1) > 0)
+    .sort(
+      (a, b) =>
+        (b.works_count ?? 0) - (a.works_count ?? 0) ||
+        a.name_es.localeCompare(b.name_es),
+    );
+
   return (
     <div className="space-y-6">
       <header className="border-b border-osap-border pb-5">
@@ -143,7 +153,7 @@ export function ComposersPage() {
             className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
           >
             <option value="">Todas</option>
-            {(epochs ?? []).map((item) => (
+            {epochOptions.map((item) => (
               <option key={item.id} value={String(item.id)}>
                 {item.title}
               </option>
@@ -162,7 +172,7 @@ export function ComposersPage() {
             className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
           >
             <option value="">Todos</option>
-            {(genres.data ?? []).map((item) => (
+            {genreOptions.map((item) => (
               <option key={item.id} value={String(item.id)}>
                 {item.name}
               </option>
@@ -181,7 +191,7 @@ export function ComposersPage() {
             className="rounded border border-osap-border bg-osap-surface px-2 py-2 text-sm text-osap-ink"
           >
             <option value="">Todos</option>
-            {(instruments.data ?? []).map((item) => (
+            {instrumentOptions.map((item) => (
               <option key={item.id} value={String(item.id)}>
                 {item.name_es}
               </option>
@@ -189,6 +199,11 @@ export function ComposersPage() {
           </select>
         </label>
       </div>
+
+      <p className="text-xs text-osap-muted">
+        La base de datos todavía tiene obras sin época, género o instrumento. Los filtros
+        solo encuentran las obras ya clasificadas, así que pueden faltar resultados.
+      </p>
 
       {!hasSearch ? (
         <div className="rounded border border-osap-border bg-osap-surface p-5">

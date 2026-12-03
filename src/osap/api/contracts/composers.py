@@ -94,6 +94,7 @@ class EpochRead(_Frozen):
     year_start: int | None = None
     year_end: int | None = None
     description: str = ""
+    works_count: int = 0
 
 
 class GenreRead(_Frozen):
@@ -102,6 +103,7 @@ class GenreRead(_Frozen):
     id: int
     name: str
     description: str = ""
+    works_count: int = 0
 
 
 class InstrumentCategoryRead(_Frozen):
@@ -123,6 +125,7 @@ class InstrumentRead(_Frozen):
     imslp_codes: list[object] | None = None
     clef: str | None = None
     sort: int = 0
+    works_count: int = 0
 
 
 class EnsembleRead(_Frozen):

@@ -284,6 +284,19 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
             if value is not None:
                 params.append(f"{key}={value}")
         canonical = f"{public_base_url()}/composers" + (f"?{'&'.join(params)}" if params else "")
+        def _has_works(row: dict[str, object]) -> bool:
+            raw = row.get("works_count")
+            return raw is None or int(str(raw)) > 0
+
+        epoch_options = [row for row in ctx.api.list_epochs() if _has_works(row)]
+        genre_options = [row for row in ctx.api.list_genres() if _has_works(row)]
+        instrument_options = sorted(
+            (row for row in ctx.api.list_instruments() if _has_works(row)),
+            key=lambda row: (
+                -int(str(row.get("works_count") or 0)),
+                str(row.get("name_es") or ""),
+            ),
+        )
         # Pagination must never be served from a browser/CDN cache: after visiting a
         # composer and going back, a cached page would make "Siguiente" repeat old pages.
         return _html(
@@ -294,9 +307,9 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
                 total,
                 canonical,
                 term,
-                epochs=ctx.api.list_epochs(),
-                genres=ctx.api.list_genres(),
-                instruments=ctx.api.list_instruments(),
+                epochs=epoch_options,
+                genres=genre_options,
+                instruments=instrument_options,
                 selected_epoch=epoch,
                 selected_genre=genre,
                 selected_instrument=instrument,

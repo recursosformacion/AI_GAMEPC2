@@ -39,6 +39,7 @@ export interface Epoch {
   year_start: number | null;
   year_end: number | null;
   description: string;
+  works_count?: number;
 }
 
 // Clasificación (endpoints independientes del menú/ruta).
@@ -46,6 +47,7 @@ export interface Genre {
   id: number;
   name: string;
   description: string;
+  works_count?: number;
 }
 
 export interface Catalogue {
@@ -77,6 +79,7 @@ export interface Instrument {
   imslp_codes: object[] | null;
   clef: string | null;
   sort: number;
+  works_count?: number;
 }
 
 export interface Ensemble {
