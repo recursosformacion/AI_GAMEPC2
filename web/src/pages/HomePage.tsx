@@ -76,6 +76,21 @@ export function HomePage() {
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-sm text-osap-muted">{t("home.subtitle")}</p>
 
+        <div className="mt-5 flex flex-wrap justify-center gap-3 text-sm">
+          <Link
+            to="/obras"
+            className="rounded border border-osap-border bg-osap-surface px-4 py-2 font-medium text-osap-accent hover:bg-osap-bg"
+          >
+            Explorar obras →
+          </Link>
+          <Link
+            to="/composers"
+            className="rounded border border-osap-border bg-osap-surface px-4 py-2 font-medium text-osap-accent hover:bg-osap-bg"
+          >
+            Explorar compositores →
+          </Link>
+        </div>
+
         {/* Qué encontrarás */}
         <div className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded border border-osap-border bg-osap-surface p-3 text-center">
