@@ -139,6 +139,18 @@ class SeoMixin(PlatformApiCore):
         except StorageComposerError:
             return {"items": [], "total": 0}
 
+    def search_works_index_catalog(
+        self, query: str, *, genre: int | None, limit: int, offset: int
+    ) -> list[dict[str, object]]:
+        provider = self._index_provider()
+        if provider is None:
+            return []
+        searcher = getattr(provider, "search_public_works", None)
+        if not callable(searcher):
+            return []
+        data = searcher(query, genre_id=genre, limit=limit, offset=offset)
+        return data if isinstance(data, list) else []
+
     def index_public_ids_for_storage_resources(
         self, resource_ids: list[int]
     ) -> dict[int, dict[str, object]]:

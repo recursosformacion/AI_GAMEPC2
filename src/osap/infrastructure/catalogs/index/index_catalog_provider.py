@@ -459,6 +459,54 @@ class IndexCatalogProvider(ICatalogProvider):
             if conn is not None:
                 conn.close()
 
+    def search_public_works(
+        self, query: str, *, genre_id: int | None, limit: int, offset: int
+    ) -> list[dict[str, object]]:
+        """Busca directamente en `index_works`: todas tienen ficha pública."""
+        raw = (query or "").strip()
+        if "*" in raw or "?" in raw:
+            pattern = "".join(
+                "%" if char == "*" else "_" if char == "?" else char
+                for char in raw
+            ).replace("%%", "%")
+        else:
+            pattern = f"%{raw.replace('%', r'\%').replace('_', r'\_')}%"
+        where = "(i.title LIKE %s OR i.composer_name LIKE %s)"
+        params: list[object] = [pattern, pattern]
+        if genre_id is not None:
+            where += " AND i.genre_id = %s"
+            params.append(genre_id)
+        conn = None
+        try:
+            conn = pymysql.connect(
+                host=self._host,
+                user=self._user,
+                password=self._password,
+                database=self._database,
+                port=self._port,
+                charset="utf8mb4",
+                cursorclass=DictCursor,
+                autocommit=True,
+            )
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT i.id, i.public_id, i.title, i.composer_name AS composer, "
+                    "i.catalogue, i.year, i.instrumentation, "
+                    "  (SELECT COUNT(*) FROM index_representations r "
+                    "   WHERE r.work_id = i.id) AS representations, "
+                    "  (SELECT COUNT(DISTINCT r.provider) FROM index_representations r "
+                    "   WHERE r.work_id = i.id) AS providers "
+                    f"FROM index_works i WHERE {where} "
+                    "ORDER BY i.title, i.id LIMIT %s OFFSET %s",
+                    [*params, limit, offset],
+                )
+                return [dict(row) for row in cur.fetchall()]
+        except (pymysql.err.OperationalError, pymysql.err.ProgrammingError):
+            return []
+        finally:
+            if conn is not None:
+                conn.close()
+
     def public_ids_for_storage_resources(
         self, resource_ids: list[int]
     ) -> dict[int, dict[str, object]]:

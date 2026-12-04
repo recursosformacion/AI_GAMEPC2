@@ -95,15 +95,21 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
         offset: int = Query(default=0, ge=0),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
-            items = ctx.api.search_works_catalog(
-                q,
-                limit,
-                offset,
-                epoch=epoch,
-                genre=genre,
-                instrument=instrument,
-            )
-        except Exception:  # noqa: BLE001 — storage no disponible
+            if epoch is None and instrument is None:
+                # El índice incluye IMSLP/CPDL y todas las obras con ficha pública.
+                items = ctx.api.search_works_index_catalog(
+                    q, genre=genre, limit=limit, offset=offset
+                )
+            else:
+                items = ctx.api.search_works_catalog(
+                    q,
+                    limit,
+                    offset,
+                    epoch=epoch,
+                    genre=genre,
+                    instrument=instrument,
+                )
+        except Exception:  # noqa: BLE001 — storage/índice no disponible
             return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Works service is not configured")
         resource_ids: list[int] = []
         for item in items:
@@ -127,13 +133,19 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
                 ),
                 None,
             )
+            public_id = item.get("public_id") or (match["public_id"] if match else None)
+            title = str(match["title"] if match else item.get("title") or "")
             out.append(
                 {
                     **item,
-                    "public_id": match["public_id"] if match else None,
-                    "slug": work_slug(match["title"]) if match else None,
-                    "representations": match["representations"] if match else None,
-                    "providers": match["providers"] if match else None,
+                    "public_id": public_id,
+                    "slug": work_slug(title) if public_id else None,
+                    "representations": item.get("representations")
+                    if item.get("representations") is not None
+                    else (match["representations"] if match else None),
+                    "providers": item.get("providers")
+                    if item.get("providers") is not None
+                    else (match["providers"] if match else None),
                 }
             )
         return ctx.ok({"items": out})
