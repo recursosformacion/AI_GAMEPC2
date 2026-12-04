@@ -186,6 +186,23 @@ async function prefetch(pathname, searchParams) {
     return state;
   }
 
+  if (pathname === "/obras" || pathname === "/obras/") {
+    state.meta = {
+      title: "Obras — busca por título, compositor, época, género e instrumento | OpenMusicRepository",
+      description:
+        "Busca obras musicales por título o compositor y combina época, género e instrumento en OpenMusicRepository.",
+      canonical: `${PUBLIC_ORIGIN}/obras`,
+      robots: "index, follow",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: "Obras — OpenMusicRepository",
+        url: `${PUBLIC_ORIGIN}/obras`,
+      },
+    };
+    return state;
+  }
+
   const person = /^\/composers\/([^/]+)(?:\/[^/]+)?\/?$/.exec(pathname);
   if (person) {
     const id = decodeURIComponent(person[1]);
@@ -450,6 +467,8 @@ const server = createServer(async (req, res) => {
   }
   const isPublic =
     pathname === "/composers" ||
+    pathname === "/obras" ||
+    pathname === "/obras/" ||
     /^\/composers\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname) ||
     /^\/obras\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname) ||
     /^\/representacion\/[^/]+\/?$/.test(pathname) ||
