@@ -123,6 +123,7 @@ export interface WorkSearchItem {
   year?: number | null;
   genre?: string | null;
   instrumentation?: string | null;
+  attribution?: string | null;
   public_id: string;
   slug: string;
 }

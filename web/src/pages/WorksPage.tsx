@@ -8,6 +8,19 @@ import { useEpochs } from "../state/epochs";
 
 const LIMIT = 30;
 
+function attributionLabel(value?: string | null): string | null {
+  const key = (value ?? "").trim().toUpperCase();
+  return (
+    {
+      ANONIMA: "Anónimo",
+      TRADICIONAL: "Tradicional",
+      DESCONOCIDO: "Desconocido",
+      VARIOS: "Varios",
+      POPULAR: "Popular",
+    }[key] ?? null
+  );
+}
+
 export function WorksPage() {
   const epochs = useEpochs((s) => s.data);
   const loadEpochs = useEpochs((s) => s.list);
@@ -202,7 +215,11 @@ export function WorksPage() {
                   {item.title}
                 </Link>
                 <p className="mt-1 text-sm text-osap-muted">
-                  {[item.composer, item.year ?? null, item.catalogue]
+                  {[
+                    item.composer ?? attributionLabel(item.attribution),
+                    item.year ?? null,
+                    item.catalogue,
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
