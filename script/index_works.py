@@ -1109,7 +1109,8 @@ def _ingest_page(
             pending.append((record, row, strong))
 
         # 4) Insert/UPDATE por lotes (deduplicando en página por la clave única).
-        seen_page: set[tuple[str, str]] = set()
+        seen_page: dict[tuple[str, str], int] = {}
+        duplicate_of: dict[int, int] = {}
         inserts: list[tuple] = []
         updates: list[tuple] = []
         ids_by_record: dict[int, int] = {}
@@ -1135,9 +1136,12 @@ def _ingest_page(
                 continue
             dedupe_key = (record["tk"], str(record.get("person_id") or ""))
             if dedupe_key in seen_page:
+                # No perder la representación: se enlazará al work_id del primer
+                # registro de esta página, no se descarta la fila.
+                duplicate_of[index] = seen_page[dedupe_key]
                 skipped += 1
                 continue
-            seen_page.add(dedupe_key)
+            seen_page[dedupe_key] = index
             inserts.append(
                 (
                     _public_id_for_record(record),
@@ -1199,6 +1203,10 @@ def _ingest_page(
                     ids_by_record[index] = fresh.get(
                         (record["tk"], str(record.get("person_id") or "")), 0
                     )
+
+        # Los duplicados de página comparten work_id para conservar sus representaciones.
+        for duplicate_index, primary_index in duplicate_of.items():
+            ids_by_record[duplicate_index] = ids_by_record.get(primary_index, 0)
 
         # 5) Representaciones por lotes.
         rep_rows: list[tuple] = []
