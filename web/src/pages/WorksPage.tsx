@@ -216,45 +216,62 @@ export function WorksPage() {
       ) : (
         <>
           <ul className="divide-y divide-osap-border rounded border border-osap-border bg-osap-surface">
-            {items.map((item) => (
-              <li key={item.public_id} className="p-4">
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      to={`/obras/${encodeURIComponent(item.public_id)}/${item.slug}`}
-                      className="font-display text-base font-semibold text-osap-accent hover:underline"
-                    >
-                      {[
-                        item.composer ?? attributionLabel(item.attribution),
-                        displayTitle(item.title, item.composer),
-                      ]
-                        .filter(Boolean)
-                        .join(" — ")}
-                    </Link>
-                    <p className="mt-1 text-sm text-osap-muted">
-                      {[item.year ?? null, item.catalogue].filter(Boolean).join(" · ")}
-                    </p>
-                    {item.instrumentation ? (
-                      <p className="mt-1 line-clamp-2 text-xs text-osap-muted">
-                        {item.instrumentation}
+            {items.map((item) => {
+              const href =
+                item.public_id && item.slug
+                  ? `/obras/${encodeURIComponent(item.public_id)}/${item.slug}`
+                  : null;
+              const label = [
+                item.composer ?? attributionLabel(item.attribution),
+                displayTitle(item.title, item.composer),
+              ]
+                .filter(Boolean)
+                .join(" — ");
+              return (
+                <li key={item.public_id ?? item.id} className="p-4">
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      {href ? (
+                        <Link
+                          to={href}
+                          className="font-display text-base font-semibold text-osap-accent hover:underline"
+                        >
+                          {label}
+                        </Link>
+                      ) : (
+                        <span className="font-display text-base font-semibold text-osap-ink">
+                          {label}
+                        </span>
+                      )}
+                      <p className="mt-1 text-sm text-osap-muted">
+                        {[item.year ?? null, item.catalogue].filter(Boolean).join(" · ")}
                       </p>
+                      {item.instrumentation ? (
+                        <p className="mt-1 line-clamp-2 text-xs text-osap-muted">
+                          {item.instrumentation}
+                        </p>
+                      ) : null}
+                    </div>
+                    {href ? (
+                      <>
+                        <Link
+                          to={href}
+                          className="shrink-0 rounded border border-osap-border px-2 py-1 text-xs font-medium text-osap-accent hover:bg-osap-bg"
+                        >
+                          Ficha
+                        </Link>
+                        <VideosLink
+                          workId={item.public_id}
+                          title={item.title}
+                          composer={item.composer}
+                          variant="compact"
+                        />
+                      </>
                     ) : null}
                   </div>
-                  <Link
-                    to={`/obras/${encodeURIComponent(item.public_id)}/${item.slug}`}
-                    className="shrink-0 rounded border border-osap-border px-2 py-1 text-xs font-medium text-osap-accent hover:bg-osap-bg"
-                  >
-                    Ficha
-                  </Link>
-                  <VideosLink
-                    workId={item.public_id}
-                    title={item.title}
-                    composer={item.composer}
-                    variant="compact"
-                  />
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
           <div className="flex items-center justify-between text-sm">
             <button

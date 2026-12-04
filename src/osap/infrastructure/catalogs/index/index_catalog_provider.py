@@ -459,6 +459,55 @@ class IndexCatalogProvider(ICatalogProvider):
             if conn is not None:
                 conn.close()
 
+    def public_ids_for_storage_resources(
+        self, resource_ids: list[int]
+    ) -> dict[int, dict[str, str]]:
+        """Mapea `works_resources.id` de storage a la ficha pública del índice.
+
+        Es el puente fiable entre la búsqueda de storage y `index_works`, ya que
+        los ids internos de almacenamiento e índice no comparten secuencia.
+        """
+        ids = sorted({int(value) for value in resource_ids if value})
+        if not ids:
+            return {}
+        placeholders = ", ".join(["%s"] * len(ids))
+        conn = None
+        try:
+            conn = pymysql.connect(
+                host=self._host,
+                user=self._user,
+                password=self._password,
+                database=self._database,
+                port=self._port,
+                charset="utf8mb4",
+                cursorclass=DictCursor,
+                autocommit=True,
+            )
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT ir.resource_id, i.public_id, i.title "
+                    "FROM index_representations ir "
+                    "JOIN index_works i ON i.id = ir.work_id "
+                    f"WHERE ir.resource_id IN ({placeholders}) "
+                    "ORDER BY (ir.download_url IS NOT NULL) DESC, ir.available DESC, i.id",
+                    ids,
+                )
+                result: dict[int, dict[str, str]] = {}
+                for row in cur.fetchall():
+                    resource_id = int(row["resource_id"])
+                    if resource_id in result:
+                        continue
+                    public_id = str(row["public_id"] or "")
+                    title = str(row["title"] or "")
+                    if public_id and title:
+                        result[resource_id] = {"public_id": public_id, "title": title}
+                return result
+        except (pymysql.err.OperationalError, pymysql.err.ProgrammingError):
+            return {}
+        finally:
+            if conn is not None:
+                conn.close()
+
     def get_work_with_representations(self, work_id: str) -> dict[str, object] | None:
         """Ficha de una obra del índice (por public_id o id numérico) + representaciones."""
         requested = work_id if work_id.startswith("index-") else f"index-{work_id}"

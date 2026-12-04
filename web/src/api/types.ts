@@ -124,8 +124,8 @@ export interface WorkSearchItem {
   genre?: string | null;
   instrumentation?: string | null;
   attribution?: string | null;
-  public_id: string;
-  slug: string;
+  public_id?: string | null;
+  slug?: string | null;
 }
 
 export interface WorkSearchResponse {

@@ -105,17 +105,33 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
             )
         except Exception:  # noqa: BLE001 — storage no disponible
             return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Works service is not configured")
+        resource_ids: list[int] = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            for value in item.get("resource_ids") or []:
+                if isinstance(value, int):
+                    resource_ids.append(value)
+                elif isinstance(value, str) and value.isdigit():
+                    resource_ids.append(int(value))
+        index_ids = ctx.api.index_public_ids_for_storage_resources(resource_ids)
         out: list[dict[str, object]] = []
         for item in items:
             if not isinstance(item, dict):
                 continue
-            work_id = item.get("id")
-            title = str(item.get("title") or "")
+            match = next(
+                (
+                    index_ids[value]
+                    for value in item.get("resource_ids") or []
+                    if isinstance(value, int) and value in index_ids
+                ),
+                None,
+            )
             out.append(
                 {
                     **item,
-                    "public_id": f"index-{work_id}",
-                    "slug": work_slug(title),
+                    "public_id": match["public_id"] if match else None,
+                    "slug": work_slug(match["title"]) if match else None,
                 }
             )
         return ctx.ok({"items": out})

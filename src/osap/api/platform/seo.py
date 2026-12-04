@@ -139,6 +139,18 @@ class SeoMixin(PlatformApiCore):
         except StorageComposerError:
             return {"items": [], "total": 0}
 
+    def index_public_ids_for_storage_resources(
+        self, resource_ids: list[int]
+    ) -> dict[int, dict[str, str]]:
+        provider = self._index_provider()
+        if provider is None:
+            return {}
+        resolver = getattr(provider, "public_ids_for_storage_resources", None)
+        if not callable(resolver):
+            return {}
+        data = resolver(resource_ids)
+        return cast("dict[int, dict[str, str]]", data) if isinstance(data, dict) else {}
+
     def _index_provider(self) -> object | None:
         """Proveedor `index` del catálogo, o None si no está registrado/accesible."""
         try:
