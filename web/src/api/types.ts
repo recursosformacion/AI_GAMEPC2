@@ -126,6 +126,8 @@ export interface WorkSearchItem {
   attribution?: string | null;
   public_id?: string | null;
   slug?: string | null;
+  representations?: number | null;
+  providers?: number | null;
 }
 
 export interface WorkSearchResponse {

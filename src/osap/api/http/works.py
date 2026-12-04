@@ -132,6 +132,8 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
                     **item,
                     "public_id": match["public_id"] if match else None,
                     "slug": work_slug(match["title"]) if match else None,
+                    "representations": match["representations"] if match else None,
+                    "providers": match["providers"] if match else None,
                 }
             )
         return ctx.ok({"items": out})

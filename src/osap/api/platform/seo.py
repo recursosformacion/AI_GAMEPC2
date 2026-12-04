@@ -141,7 +141,7 @@ class SeoMixin(PlatformApiCore):
 
     def index_public_ids_for_storage_resources(
         self, resource_ids: list[int]
-    ) -> dict[int, dict[str, str]]:
+    ) -> dict[int, dict[str, object]]:
         provider = self._index_provider()
         if provider is None:
             return {}
@@ -149,7 +149,7 @@ class SeoMixin(PlatformApiCore):
         if not callable(resolver):
             return {}
         data = resolver(resource_ids)
-        return cast("dict[int, dict[str, str]]", data) if isinstance(data, dict) else {}
+        return cast("dict[int, dict[str, object]]", data) if isinstance(data, dict) else {}
 
     def _index_provider(self) -> object | None:
         """Proveedor `index` del catálogo, o None si no está registrado/accesible."""

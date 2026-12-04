@@ -251,6 +251,12 @@ export function WorksPage() {
                           {item.instrumentation}
                         </p>
                       ) : null}
+                      {item.representations ? (
+                        <p className="mt-1 text-xs text-osap-muted">
+                          {item.representations} representaciones
+                          {item.providers ? ` · ${item.providers} proveedores` : ""}
+                        </p>
+                      ) : null}
                     </div>
                     {href ? (
                       <>
