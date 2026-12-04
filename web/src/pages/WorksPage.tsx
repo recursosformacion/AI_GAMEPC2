@@ -3,10 +3,20 @@ import { Link } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import type { WorkSearchItem } from "../api/types";
 import { SearchHelp } from "../components/SearchHelp";
+import { VideosLink } from "../components/VideosLink";
 import { useGenres, useInstruments } from "../state/classification";
 import { useEpochs } from "../state/epochs";
 
 const LIMIT = 30;
+
+function displayTitle(title: string, composer?: string | null): string {
+  const name = (composer ?? "").trim();
+  if (!name || name.length < 3) return title;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const suffix = new RegExp(`\\s*[–—-]\\s*${escaped}\\s*$`, "i");
+  const prefix = new RegExp(`^\\s*${escaped}\\s*[–—-]\\s*`, "i");
+  return title.replace(suffix, "").replace(prefix, "").trim() || title;
+}
 
 function attributionLabel(value?: string | null): string | null {
   const key = (value ?? "").trim().toUpperCase();
@@ -208,26 +218,41 @@ export function WorksPage() {
           <ul className="divide-y divide-osap-border rounded border border-osap-border bg-osap-surface">
             {items.map((item) => (
               <li key={item.public_id} className="p-4">
-                <Link
-                  to={`/obras/${encodeURIComponent(item.public_id)}/${item.slug}`}
-                  className="font-display text-base font-semibold text-osap-accent hover:underline"
-                >
-                  {item.title}
-                </Link>
-                <p className="mt-1 text-sm text-osap-muted">
-                  {[
-                    item.composer ?? attributionLabel(item.attribution),
-                    item.year ?? null,
-                    item.catalogue,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                {item.instrumentation ? (
-                  <p className="mt-1 line-clamp-2 text-xs text-osap-muted">
-                    {item.instrumentation}
-                  </p>
-                ) : null}
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      to={`/obras/${encodeURIComponent(item.public_id)}/${item.slug}`}
+                      className="font-display text-base font-semibold text-osap-accent hover:underline"
+                    >
+                      {[
+                        item.composer ?? attributionLabel(item.attribution),
+                        displayTitle(item.title, item.composer),
+                      ]
+                        .filter(Boolean)
+                        .join(" — ")}
+                    </Link>
+                    <p className="mt-1 text-sm text-osap-muted">
+                      {[item.year ?? null, item.catalogue].filter(Boolean).join(" · ")}
+                    </p>
+                    {item.instrumentation ? (
+                      <p className="mt-1 line-clamp-2 text-xs text-osap-muted">
+                        {item.instrumentation}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Link
+                    to={`/obras/${encodeURIComponent(item.public_id)}/${item.slug}`}
+                    className="shrink-0 rounded border border-osap-border px-2 py-1 text-xs font-medium text-osap-accent hover:bg-osap-bg"
+                  >
+                    Ficha
+                  </Link>
+                  <VideosLink
+                    workId={item.public_id}
+                    title={item.title}
+                    composer={item.composer}
+                    variant="compact"
+                  />
+                </div>
               </li>
             ))}
           </ul>
