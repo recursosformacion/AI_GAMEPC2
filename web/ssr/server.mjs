@@ -291,7 +291,7 @@ async function prefetch(pathname, searchParams) {
       return {
         ...state,
         publicWork: { sheet: null, status: sheet.status === 404 ? "missing" : "loading" },
-        status: sheet.status === 404 ? 404 : 503,
+        status: sheet.status === 404 ? 410 : 503,
         degraded: sheet.status >= 500,
       };
     }

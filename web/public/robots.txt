@@ -19,3 +19,4 @@ Disallow: /support?mode=
 Disallow: /support?email=
 
 Sitemap: https://app.openmusicrepository.com/sitemap.xml
+Disallow: /api/
