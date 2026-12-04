@@ -127,10 +127,10 @@ if ss -ltn 2>/dev/null | grep -q '0.0.0.0:51820'; then
 fi
 
 # Cron, timers y enriquecimiento
-for timer in osap-news-digest.timer osap-support-worker.timer; do
+for timer in osap-news-digest.timer osap-support-worker.timer osap-attribution-qa.timer; do
   systemctl is-active --quiet "$timer" || add_problem "timer no activo: $timer"
 done
-for unit in osap-news-digest.service osap-support-worker.service; do
+for unit in osap-news-digest.service osap-support-worker.service osap-attribution-qa.service; do
   result=$(systemctl show -p Result --value "$unit" 2>/dev/null || true)
   [ "$result" = "failed" ] && add_problem "cron fallido: $unit"
 done
@@ -244,3 +244,4 @@ else
 fi
 rm -f "$BODY"
 exit 0
+
