@@ -3,6 +3,7 @@
 /* Tipografía: DM Sans para UI/texto, Libre Caslon Display para títulos/editorial.
    Pila con fallbacks para CUALQUIER alfabeto (cirílico, griego, CJK, emoji). */
 html {
+  font-size: 17px;
   font-family: "DM Sans", system-ui, "Segoe UI", Roboto, "Noto Sans", "Microsoft YaHei",
     "PingFang SC", "Hiragino Sans", "Yu Gothic", "Malgun Gothic", "Noto Sans CJK SC",
     "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
@@ -14,7 +15,9 @@ html {
   --color-osap-bg-transparent: #f3e2c7; /* para el fondo de la app con partitura, que se mezcla con la tesela */
   --color-osap-surface: #ffffff;
   --color-osap-ink: #1c1c1e;
-  --color-osap-muted: #4b5563;
+  --color-osap-muted: #374151;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
   --color-osap-accent: #5b2d90;
   --color-osap-accent-soft: #f0eaf7;
   --color-osap-accent-2: #0f7b6c; /* verde azulado para acentos secundarios */
@@ -45,7 +48,7 @@ html {
   --color-osap-bg-transparent:#16151a; /* para el fondo de la app con partitura, que se mezcla con la tesela */
   --color-osap-surface: #1f1e24;
   --color-osap-ink: #e6e3ea;
-  --color-osap-muted: #c3bdcc;
+  --color-osap-muted: #d3cedd;
   --color-osap-accent: #c3a8ef;
   --color-osap-accent-soft: #2a2740;
   --color-osap-accent-2: #6ee7d8;

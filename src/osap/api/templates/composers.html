@@ -39,16 +39,21 @@
     </select>
   </div>
 </form>
-<p class="muted" style="font-size:0.8rem">
-  Comodines: <code>*</code> cualquier texto y <code>?</code> un carácter. Sin comodines se busca en cualquier parte del nombre.
-  Puedes dejar el nombre vacío y usar solo los filtros; <code>*</code> muestra todo.
-  Los filtros se aplican sobre una misma obra; aún hay obras sin época, género o instrumento, así que pueden faltar resultados.
-</p>
 
 {% if not has_search %}
 <div class="panel" style="margin-top:1.25rem">
-  <h2>Combina los filtros</h2>
-  <p>Puedes buscar solo por época, solo por instrumento o combinar ambos con el nombre. Los compositores sin obras todavía no aparecen en el listado general, pero sí en la búsqueda por nombre.</p>
+  <h2>Busca por nombre o combina los filtros</h2>
+  <p>Escribe un nombre o un patrón. Sin comodines se busca la cadena en cualquier parte del nombre.</p>
+  <ul>
+    <li><code>*</code> representa cualquier secuencia de texto, incluida una secuencia vacía:
+      <strong>Bach*</strong> empieza por Bach, <strong>*Bach</strong> termina en Bach y
+      <strong>*Bach*</strong> contiene Bach.</li>
+    <li><code>?</code> representa exactamente un carácter: <strong>J?hn</strong> encuentra
+      John, Jahn, Jehn…</li>
+  </ul>
+  <p>Los caracteres <code>%</code> y <code>_</code> se buscan literalmente; los únicos comodines son <code>*</code> y <code>?</code>.</p>
+  <p>Puedes buscar solo con los filtros, sin escribir un nombre. El comodín <code>*</code> muestra todo lo que cumpla los filtros. Los compositores sin obras no aparecen en el listado general, pero sí en la búsqueda por nombre.</p>
+  <p class="muted" style="font-size:0.9rem">Los filtros de época, género e instrumento se aplican sobre la misma obra. La base de datos todavía tiene obras sin clasificar, así que pueden faltar resultados.</p>
 </div>
 {% elif items %}
 <div class="toolbar">

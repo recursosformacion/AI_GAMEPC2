@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Envelope } from "../components/Envelope";
+import { SearchHelp } from "../components/SearchHelp";
 import { AdSlot } from "../components/AdSlot";
 import { WorksListModule, groupWorks } from "../components/WorksListModule";
 import { useI18n } from "../i18n/I18n";
@@ -200,26 +201,9 @@ export function ComposersPage() {
         </label>
       </div>
 
-      <p className="text-xs text-osap-muted">
-        Comodines: <code>*</code> cualquier texto y <code>?</code> un carácter. Sin
-        comodines se busca en cualquier parte del nombre. Puedes dejar el nombre vacío y
-        usar solo los filtros; <code>*</code> muestra todo.
-      </p>
-      <p className="text-xs text-osap-muted">
-        Los filtros se aplican sobre una misma obra. La base de datos todavía tiene obras
-        sin época, género o instrumento, así que pueden faltar resultados.
-      </p>
-
       {!hasSearch ? (
         <div className="rounded border border-osap-border bg-osap-surface p-5">
-          <h2 className="font-display text-lg font-semibold text-osap-ink">
-            Busca por nombre o combina los filtros
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-osap-muted">
-            Puedes buscar solo por época, solo por instrumento o combinar ambos con el
-            nombre. Los autores sin obras todavía no aparecen en el listado general, pero
-            sí en la búsqueda por nombre.
-          </p>
+          <SearchHelp title="Busca por nombre o combina los filtros" noun="compositor" />
         </div>
       ) : (
         <>

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import type { WorkSearchItem } from "../api/types";
-import { AdSlot } from "../components/AdSlot";
+import { SearchHelp } from "../components/SearchHelp";
 import { useGenres, useInstruments } from "../state/classification";
 import { useEpochs } from "../state/epochs";
 
@@ -87,8 +87,7 @@ export function WorksPage() {
         </p>
         <h1 className="mt-2 text-3xl font-semibold text-osap-ink">Obras</h1>
         <p className="mt-2 max-w-2xl text-sm text-osap-muted">
-          Busca por título o compositor y combina época, género e instrumento. Los
-          comodines <code>*</code> y <code>?</code> funcionan como en compositores.
+          Busca por título o compositor y combina época, género e instrumento.
         </p>
       </header>
 
@@ -174,20 +173,9 @@ export function WorksPage() {
         </label>
       </div>
 
-      <p className="text-xs text-osap-muted">
-        Los filtros se aplican sobre la misma obra. Puedes buscar solo con filtros, sin
-        título. La base de datos aún tiene obras sin época, género o instrumento.
-      </p>
-
       {!hasSearch ? (
         <div className="rounded border border-osap-border bg-osap-surface p-5">
-          <h2 className="font-display text-lg font-semibold text-osap-ink">
-            Busca una obra o combina los filtros
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-osap-muted">
-            Puedes dejar el título vacío y usar solo época, género o instrumento; con{" "}
-            <code>*</code> se muestran todas las obras que cumplan los filtros.
-          </p>
+          <SearchHelp title="Busca una obra o combina los filtros" noun="obra" />
         </div>
       ) : error ? (
         <div className="rounded border border-red-300 bg-red-50 p-4 text-sm text-red-800">
@@ -248,7 +236,6 @@ export function WorksPage() {
         </>
       )}
 
-      <AdSlot placement="content_inline" pageType="search_results" fallbackPlacement="works" minHeight={220} />
     </div>
   );
 }
