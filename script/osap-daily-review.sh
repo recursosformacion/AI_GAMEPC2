@@ -96,11 +96,20 @@ else
   add_info "TLS mínimo $min_days días"
 fi
 
-# IA: osap-ai-enrich es un oneshot, no un daemon; solo importa si su última
-# ejecución falló o si el pipeline quedó en pausa.
+# IA: el enriquecimiento debe estar vivo mientras haya lotes. Si termina sin
+# trabajo, se informa; si se cae con trabajo pendiente, es un problema.
 ai_result=$(systemctl show -p Result --value osap-ai-enrich 2>/dev/null || true)
+ai_active=$(systemctl is-active osap-ai-enrich 2>/dev/null || true)
 if [ "${ai_result:-}" = "failed" ]; then
   add_problem "osap-ai-enrich falló en su última ejecución"
+elif [ "${ai_active:-}" = "active" ]; then
+  add_info "enriquecimiento IA activo"
+else
+  ai_last=$(tail -1 /home/ocw/openmusicrepository.com/osap-storage/data/ai_enrich_prod.log 2>/dev/null || true)
+  case "$ai_last" in
+    *"sin más lotes; proceso terminado"*) add_info "enriquecimiento IA sin lotes pendientes" ;;
+    *) add_problem "osap-ai-enrich parado con posible trabajo pendiente" ;;
+  esac
 fi
 if tail -200 /home/ocw/openmusicrepository.com/osap-storage/data/ai_enrich_prod.log 2>/dev/null | grep -q 'pausa 24.0 h'; then
   add_warning "enriquecimiento IA en pausa por cuota/API"
@@ -244,4 +253,5 @@ else
 fi
 rm -f "$BODY"
 exit 0
+
 
