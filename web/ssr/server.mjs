@@ -107,7 +107,7 @@ async function prefetch(pathname, searchParams) {
     "/genres": {
       title: "Géneros musicales — Clasificación | OpenMusicRepository",
       description:
-        "Familias y géneros musicales del catálogo de OpenMusicRepository: clásica, sacra, jazz, popular y más.",
+        "Familias y géneros musicales del catálogo de OpenMusicRepository: clásica, sacra, jazz, popular y más; consulta obras, compositores y partituras por género.",
       endpoint: "/genres",
       key: "genres",
     },
@@ -121,7 +121,7 @@ async function prefetch(pathname, searchParams) {
     "/epochs": {
       title: "Épocas históricas — Clasificación | OpenMusicRepository",
       description:
-        "Épocas y periodos históricos de la música representados en el catálogo de OpenMusicRepository.",
+        "Épocas y periodos históricos de la música representados en OpenMusicRepository: medieval, renacimiento, barroco, clasicismo, romanticismo y música contemporánea.",
       endpoint: "/epochs",
       key: "epochs",
     },
@@ -179,7 +179,7 @@ async function prefetch(pathname, searchParams) {
         ? `Compositores: ${q} | OpenMusicRepository`
         : "Compositores — obras y partituras | OpenMusicRepository",
       description:
-        "Listado de compositores con sus obras y partituras disponibles en OpenMusicRepository.",
+        "Listado de compositores con sus obras, biografías y partituras disponibles en OpenMusicRepository; busca por nombre o filtra por época, género e instrumento.",
       canonical: `${PUBLIC_ORIGIN}/composers`,
       robots: q ? "noindex, follow" : "index, follow",
     };
@@ -190,7 +190,7 @@ async function prefetch(pathname, searchParams) {
     state.meta = {
       title: "Obras — busca por título, compositor, época, género e instrumento | OpenMusicRepository",
       description:
-        "Busca obras musicales por título o compositor y combina época, género e instrumento en OpenMusicRepository.",
+        "Busca obras musicales por título o compositor y combina época, género e instrumento. Consulta representaciones, partituras y datos de composición en OpenMusicRepository.",
       canonical: `${PUBLIC_ORIGIN}/obras`,
       robots: "index, follow",
       jsonLd: {
@@ -221,11 +221,21 @@ async function prefetch(pathname, searchParams) {
     };
     const name = String(biography.data?.name ?? "Compositor");
     const period = years(biography.data?.birth_year, biography.data?.death_year);
+    const worksTotal = Number(works.data?.total ?? 0);
+    let personDescription = truncate(biography.data?.biography_summary) || "";
+    if (personDescription.length < 120) {
+      personDescription = [
+        personDescription,
+        `Ficha de ${name}${period ? ` (${period})` : ""} en OpenMusicRepository:`,
+        `${worksTotal} obra${worksTotal === 1 ? "" : "s"} catalogada${worksTotal === 1 ? "" : "s"}`,
+        "biografía, representaciones, partituras y fuentes documentales.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    }
     state.meta = {
       title: `${name}${period ? ` (${period})` : ""} — Obras y partituras | OpenMusicRepository`,
-      description:
-        truncate(biography.data?.biography_summary) ||
-        `Obras y partituras de ${name} en OpenMusicRepository.`,
+      description: truncate(personDescription),
       canonical: `${PUBLIC_ORIGIN}${pathname}`,
       robots: "index, follow",
       jsonLd: {
@@ -306,11 +316,16 @@ async function prefetch(pathname, searchParams) {
     const pathParts = pathname.split("/").filter(Boolean);
     const currentSlug = pathParts.length > 2 ? pathParts[2] : "";
     const canonicalPath = `/obras/${encodeURIComponent(indexId)}${currentSlug ? `/${encodeURIComponent(currentSlug)}` : ""}`;
+    let workDescription =
+      `${title}${composer}${catalogue}: representaciones, partituras y datos ` +
+      "de composición disponibles en OpenMusicRepository.";
+    if (workDescription.length < 120) {
+      workDescription +=
+        " Consulta la ficha para ver compositor, época, instrumentación y fuentes.";
+    }
     state.meta = {
       title: `${title}${catalogue}${composer} — Partituras | OpenMusicRepository`,
-      description: truncate(
-        `${title}${composer}${catalogue}: representaciones y partituras disponibles en OpenMusicRepository.`,
-      ),
+      description: truncate(workDescription),
       canonical: `${PUBLIC_ORIGIN}${canonicalPath}`,
       canonicalPath,
       robots: "index, follow",
@@ -527,6 +542,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`SSR escuchando en http://127.0.0.1:${PORT} (api ${API}, dev=${DEV})`);
 });
+
 
 
 

@@ -277,6 +277,17 @@ def build_work_view(
         + (f", {year}" if year else "")
         + f". {description_text}"
     )
+    if len(description) < 120:
+        extras = [f"Consulta la ficha completa de «{title}» en OpenMusicRepository"]
+        if epoch:
+            extras.append(f"época {epoch}")
+        if genres:
+            extras.append(f"género {genres[0]}")
+        if instrumentation:
+            extras.append(f"instrumentación {instrumentation}")
+        if representations:
+            extras.append(f"{len(representations)} representaciones disponibles")
+        description = _clip(description + " " + ", ".join(extras) + ".")
     source_links: list[AuthorityLink] = []
     if source_url and source_url.startswith("http"):
         host = urlsplit(source_url).netloc.lower()
@@ -586,6 +597,12 @@ def build_person_view(detail: dict[str, object], works: dict[str, object]) -> Pe
     description = _clip(
         base_description + (f". {summary}" if summary else f". {intro}")
     )
+    if len(description) < 120:
+        description = _clip(f"{description} {catalog_note}")
+    if len(description) < 120:
+        description = _clip(
+            f"{description} Consulta su biografía, obras y fuentes documentales."
+        )
 
     person: dict[str, object] = {
         "@type": "Person",
