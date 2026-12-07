@@ -53,6 +53,38 @@ const EMPTY_DRAFT: Draft = {
   manager_user_id: "",
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string | null | undefined): boolean {
+  return Boolean(value && UUID_RE.test(value.trim()));
+}
+
+function normalizeName(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findEntityForGroup(entities: AdminEntity[], group: AmigosGroup): AdminEntity | undefined {
+  const byId = entities.find((item) => item.id === group.id);
+  if (byId) return byId;
+  const target = normalizeName(group.name);
+  if (!target) return undefined;
+  return entities.find((item) => normalizeName(item.name) === target);
+}
+
+function findGroupForEntity(groups: AmigosGroup[], entity: AdminEntity | null): AmigosGroup | undefined {
+  if (!entity) return undefined;
+  const byId = groups.find((group) => group.id === entity.id);
+  if (byId) return byId;
+  const target = normalizeName(entity.name);
+  if (!target) return undefined;
+  return groups.find((group) => normalizeName(group.name) === target);
+}
+
 export default function AdminEntitiesPage() {
   const [entities, setEntities] = useState<AdminEntity[]>([]);
   const [users, setUsers] = useState<AdminUserOption[]>([]);
@@ -83,7 +115,7 @@ export default function AdminEntitiesPage() {
     load().catch((e) => setError(e instanceof Error ? e.message : "Error al cargar"));
   }, []);
 
-  const selectedGroup = groups.find((group) => group.id === selected?.id);
+  const selectedGroup = findGroupForEntity(groups, selected);
 
   const availableManagers = useMemo(
     () =>
@@ -94,7 +126,7 @@ export default function AdminEntitiesPage() {
   );
 
   const manageGroup = (group: AmigosGroup) => {
-    const entity = entities.find((item) => item.id === group.id);
+    const entity = findEntityForGroup(entities, group);
     if (entity) {
       beginEdit(entity);
       return;
@@ -103,7 +135,7 @@ export default function AdminEntitiesPage() {
     setError(null);
     void apiClient
       .post<AdminEntity>("/admin/entities", {
-        entity_id: group.id,
+        entity_id: isUuid(group.id) ? group.id : null,
         name: group.name,
         kind: String(group.kind),
         email: group.email ?? null,
@@ -142,7 +174,7 @@ export default function AdminEntitiesPage() {
           kind: draft.kind,
           email: draft.email.trim() || null,
           manager_user_id: draft.manager_user_id || null,
-          entity_id: draft.group_id || null,
+          entity_id: isUuid(draft.group_id) ? draft.group_id : null,
         });
         setMessage("Entidad creada.");
         setCreating(false);
@@ -267,9 +299,10 @@ export default function AdminEntitiesPage() {
               {groups.length === 0 ? (
                 <tr><td className="p-4 text-osap-muted" colSpan={4}>Sin grupos en Amigos.</td></tr>
               ) : groups.map((group) => {
-                const entity = entities.find((item) => item.id === group.id);
+                const entity = findEntityForGroup(entities, group);
+                const isSelected = Boolean(selected && entity && selected.id === entity.id);
                 return (
-                  <tr key={group.id} className={selected?.id === group.id ? "bg-osap-bg" : ""}>
+                  <tr key={group.id} className={isSelected ? "bg-osap-bg" : ""}>
                     <td className="p-3">
                       <strong>{group.name}</strong>
                       {group.email ? <div className="text-xs text-osap-muted">{group.email}</div> : null}
@@ -325,9 +358,9 @@ export default function AdminEntitiesPage() {
                       ))}
                   </select>
                 </label>
-              ) : selected ? (
+              ) : selected && selectedGroup ? (
                 <a
-                  href={`/admin/amigos/${encodeURIComponent(selected.id)}?mode=edit`}
+                  href={`/admin/amigos/${encodeURIComponent(selectedGroup.id)}?mode=edit`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sm text-osap-accent hover:underline"
