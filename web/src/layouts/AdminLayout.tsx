@@ -103,6 +103,7 @@ const SECTIONS: AdminSection[] = [
   {
     caption: "Seguimiento del producto",
     items: [
+      { to: "/admin/contributions", label: "Aportaciones" },
       { to: "/admin/source-suggestions", key: "admin.sourceSuggestions" },
       { to: "/admin/corrections", key: "admin.corrections" },
       { to: "/admin/jobs", key: "jobs" },

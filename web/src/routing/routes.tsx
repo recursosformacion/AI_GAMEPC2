@@ -79,6 +79,10 @@ const SourceCatalogPage = lazy(() => import("../pages/SourceCatalogPage").then((
 const SourcesPage = lazy(() => import("../pages/SourcesPage").then((m) => ({ default: m.SourcesPage })));
 const SupportOsapPage = lazy(() => import("../pages/SupportOsapPage").then((m) => ({ default: m.SupportOsapPage })));
 const CorrectionsPage = lazy(() => import("../pages/CorrectionsPage").then((m) => ({ default: m.CorrectionsPage })));
+const ContributionsPage = lazy(() => import("../pages/ContributionsPage").then((m) => ({ default: m.ContributionsPage })));
+const AdminContributionsPage = lazy(() =>
+  import("../pages/AdminContributionsPage").then((m) => ({ default: m.AdminContributionsPage })),
+);
 const WorkResolutionPage = lazy(() => import("../pages/WorkResolutionPage").then((m) => ({ default: m.WorkResolutionPage })));
 const RepresentationPage = lazy(() =>
   import("../pages/RepresentationPage").then((m) => ({ default: m.RepresentationPage })),
@@ -111,6 +115,7 @@ export function AppRoutes() {
           <Route path="/mis/corales/:groupId" element={<AdminAmigosGroupPage />} />
           <Route path="/mis/anuncios" element={<AdminAmigosEventsPage mine />} />
           <Route path="/mis/blog" element={<AdminAmigosBlogPage mine />} />
+          <Route path="/mis/aportaciones" element={<ContributionsPage />} />
           <Route path="/corrections" element={<CorrectionsPage />} />
           <Route path="/catalog" element={<SourceCatalogPage />} />
           <Route path="/sources" element={<SourcesPage />} />
@@ -163,6 +168,7 @@ export function AppRoutes() {
           <Route path="/admin/quota" element={<AdminQuotaPage />} />
           <Route path="/admin/funnel" element={<AdminFunnelPage />} />
           <Route path="/admin/corrections" element={<AdminCorrectionsPage />} />
+          <Route path="/admin/contributions" element={<AdminContributionsPage />} />
           <Route path="/admin/jobs" element={<JobsPage />} />
           <Route path="/admin/work-person-ai" element={<AdminWorkPersonAiPage />} />
           <Route path="/admin/amigos" element={<AdminAmigosGroupsPage />} />

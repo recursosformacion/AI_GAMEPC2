@@ -1406,6 +1406,65 @@ export interface NewsTopic {
   description: string;
 }
 
+// --- Aportaciones (contributions) -------------------------------------------
+
+export interface ContributionRelationInput {
+  relation_kind: "musical" | "contribution";
+  relation_code: string;
+  person_id?: string | null;
+  person_name?: string | null;
+}
+
+export interface ContributionCreateInput {
+  operation: "create_work" | "add_representation" | "add_resource";
+  target_kind: "work" | "representation" | "resource";
+  target_id?: string | null;
+  declared_source?: string | null;
+  payload?: Record<string, unknown>;
+  relations?: ContributionRelationInput[];
+}
+
+export interface ContributionRelationRead {
+  id: number;
+  relation_kind: string;
+  relation_code: string;
+  person_id?: string | null;
+  person_name?: string | null;
+  person_resolution_status: "resolved" | "needs_person_resolution" | "not_applicable" | string;
+  validation_status: "pending" | "accepted" | "rejected" | string;
+  materialized: boolean;
+}
+
+export interface ContributionArtifactRead {
+  id: number;
+  file_id: number;
+  kind?: string | null;
+  sha256?: string | null;
+}
+
+export interface ContributionRead {
+  id: number;
+  actor_user_id: string;
+  operation: string;
+  target_kind: string;
+  target_id?: string | null;
+  declared_source?: string | null;
+  idempotency_key?: string | null;
+  status: "draft" | "submitted" | "in_review" | "accepted" | "rejected" | "withdrawn" | string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  review_note?: string | null;
+  created_at: string;
+  updated_at: string;
+  relations: ContributionRelationRead[];
+  artifacts: ContributionArtifactRead[];
+}
+
+export interface ContributionListRead {
+  items: ContributionRead[];
+  total: number;
+}
+
 
 
 

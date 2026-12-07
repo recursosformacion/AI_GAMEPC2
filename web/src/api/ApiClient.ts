@@ -83,6 +83,9 @@ import type {
   NotificationList,
   NewsFeed,
   NewsTopic,
+  ContributionCreateInput,
+  ContributionListRead,
+  ContributionRead,
 } from "./types";
 import { ApiError } from "./errors";
 
@@ -1070,6 +1073,105 @@ export class ApiClient {
 
   async saveWorkspaceReference(input: WorkspaceReferenceInput): Promise<WorkspaceLibraryItem> {
     return this.post<WorkspaceLibraryItem>("/workspace/library", input);
+  }
+
+  // --- Aportaciones (contributions) -----------------------------------------
+
+  async listMyContributions(limit = 50, offset = 0): Promise<ContributionListRead> {
+    return this.get<ContributionListRead>(`/contributions?limit=${limit}&offset=${offset}`);
+  }
+
+  async createContribution(
+    input: ContributionCreateInput,
+    idempotencyKey?: string,
+  ): Promise<ContributionRead> {
+    const doFetch = this.fetcher ?? globalThis.fetch.bind(globalThis);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const token = this.auth.getToken() ?? this.token;
+    if (token !== null) headers["Authorization"] = `Bearer ${token}`;
+    if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+    const response = await doFetch(`${this.baseUrl}/contributions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(input),
+    });
+    let parsed: Envelope<ContributionRead> | null = null;
+    try {
+      parsed = (await response.json()) as Envelope<ContributionRead>;
+    } catch {
+      parsed = null;
+    }
+    if (parsed !== null && parsed.success === true) return parsed.data;
+    if (parsed !== null && "error" in parsed && parsed.error) {
+      throw new ApiError(parsed.error.code, parsed.error.message, parsed.error.details);
+    }
+    throw new ApiError("INVALID_RESPONSE", `Create contribution failed (HTTP ${response.status})`);
+  }
+
+  async uploadContributionFile(contributionId: number, file: File): Promise<ContributionRead> {
+    const doFetch = this.fetcher ?? globalThis.fetch.bind(globalThis);
+    const params = new URLSearchParams({ name: file.name });
+    if (file.type) params.set("mime_type", file.type);
+    const headers: Record<string, string> = { "Content-Type": "application/octet-stream" };
+    const token = this.auth.getToken() ?? this.token;
+    if (token !== null) headers["Authorization"] = `Bearer ${token}`;
+    const response = await doFetch(
+      `${this.baseUrl}/contributions/${contributionId}/upload?${params.toString()}`,
+      { method: "POST", headers, body: file },
+    );
+    let parsed: Envelope<ContributionRead> | null = null;
+    try {
+      parsed = (await response.json()) as Envelope<ContributionRead>;
+    } catch {
+      parsed = null;
+    }
+    if (parsed !== null && parsed.success === true) return parsed.data;
+    if (parsed !== null && "error" in parsed && parsed.error) {
+      throw new ApiError(parsed.error.code, parsed.error.message, parsed.error.details);
+    }
+    throw new ApiError("INVALID_RESPONSE", `Upload failed (HTTP ${response.status})`);
+  }
+
+  async submitContribution(contributionId: number): Promise<ContributionRead> {
+    return this.post<ContributionRead>(`/contributions/${contributionId}/submit`, {});
+  }
+
+  async withdrawContribution(contributionId: number): Promise<ContributionRead> {
+    return this.post<ContributionRead>(`/contributions/${contributionId}/withdraw`, {});
+  }
+
+  async listAdminContributions(
+    status?: string,
+    limit = 50,
+    offset = 0,
+  ): Promise<ContributionListRead> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status) params.set("status", status);
+    return this.get<ContributionListRead>(`/admin/contributions?${params.toString()}`);
+  }
+
+  async reviewAdminContribution(
+    contributionId: number,
+    action: "in_review" | "accept" | "reject",
+    message = "",
+  ): Promise<ContributionRead> {
+    return this.post<ContributionRead>(`/admin/contributions/${contributionId}/review`, {
+      action,
+      message,
+    });
+  }
+
+  async reviewAdminContributionRelation(
+    contributionId: number,
+    relationId: number,
+    action: "accept" | "reject",
+    message = "",
+    personId?: string,
+  ): Promise<ContributionRead> {
+    return this.post<ContributionRead>(
+      `/admin/contributions/${contributionId}/relations/${relationId}/review`,
+      { action, message, ...(personId ? { person_id: personId } : {}) },
+    );
   }
 }
 
