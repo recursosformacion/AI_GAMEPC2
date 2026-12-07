@@ -423,15 +423,25 @@ function RepresentationsTab({
                     <_DownloadIcon /> {t("work.download")}
                   </a>
                   {allowWorkCorrections ? (
-                    <Link
-                      to={`/corrections?kind=representation&entity_id=${encodeURIComponent(rep.id)}&provider=${encodeURIComponent(rep.provider)}`}
-                      title={t("corrections.propose")}
-                      aria-label={t("corrections.propose")}
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 rounded border border-osap-accent/40 px-2 py-1 text-xs text-osap-accent hover:bg-osap-accent-soft"
-                    >
-                      {t("corrections.propose")}
-                    </Link>
+                    <>
+                      <Link
+                        to={`/corrections?kind=representation&entity_id=${encodeURIComponent(rep.id)}&provider=${encodeURIComponent(rep.provider)}`}
+                        title={t("corrections.propose")}
+                        aria-label={t("corrections.propose")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 rounded border border-osap-accent/40 px-2 py-1 text-xs text-osap-accent hover:bg-osap-accent-soft"
+                      >
+                        {t("corrections.propose")}
+                      </Link>
+                      <Link
+                        to={`/mis/aportaciones?operation=add_resource&target_id=${encodeURIComponent(rep.id)}`}
+                        title="Aportar partitura a esta representación"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 rounded border border-osap-border px-2 py-1 text-xs text-osap-ink hover:border-osap-accent hover:text-osap-accent"
+                      >
+                        Aportar partitura
+                      </Link>
+                    </>
                   ) : null}
                   {repExternal ? (
                     <a

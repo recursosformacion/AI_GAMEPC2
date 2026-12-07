@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import { ApiError } from "../api/errors";
 import type { ContributionCreateInput, ContributionRead, ContributionRelationInput } from "../api/types";
@@ -22,6 +23,7 @@ function newBatchKey(): string {
 }
 
 export function ContributionsPage() {
+  const [searchParams] = useSearchParams();
   const authenticated = useAuth((s) => s.isAuthenticated());
   const [items, setItems] = useState<ContributionRead[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,10 +32,13 @@ export function ContributionsPage() {
   const [busy, setBusy] = useState(false);
 
   // Formulario de nueva aportación (1..N ficheros en un único envío lógico)
+  const rawOp = searchParams.get("operation");
+  const initialOp: "add_resource" | "add_representation" | "create_work" =
+    rawOp === "add_representation" || rawOp === "create_work" ? rawOp : "add_resource";
   const [operation, setOperation] = useState<"add_resource" | "add_representation" | "create_work">(
-    "add_resource",
+    initialOp,
   );
-  const [targetId, setTargetId] = useState("");
+  const [targetId, setTargetId] = useState(searchParams.get("target_id") ?? "");
   const [title, setTitle] = useState("");
   const [repType, setRepType] = useState("edition");
   const [license, setLicense] = useState("PD");

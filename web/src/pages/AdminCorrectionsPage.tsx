@@ -81,9 +81,37 @@ export function AdminCorrectionsPage() {
               </div>
             </div>
             <p className="mt-1 text-sm">{c.message}</p>
-            {c.proposed_value ? (
-              <p className="text-sm text-osap-muted">Propuesta: {c.proposed_value}</p>
-            ) : null}
+            {c.proposed_value ? (() => {
+              try {
+                const proposed = JSON.parse(c.proposed_value) as Record<string, string>;
+                const current = c.current_value ? (JSON.parse(c.current_value) as Record<string, string>) : {};
+                if (proposed && typeof proposed === "object" && !Array.isArray(proposed)) {
+                  return (
+                    <table className="mt-2 w-full border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-osap-border text-left text-osap-muted">
+                          <th className="py-1 pr-3">Campo</th>
+                          <th className="py-1 pr-3">Actual</th>
+                          <th className="py-1">Propuesto</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(proposed).map(([k, v]) => (
+                          <tr key={k} className="border-b border-osap-border/60">
+                            <td className="py-1 pr-3 font-medium">{k}</td>
+                            <td className="py-1 pr-3 text-osap-muted">{current[k] || "—"}</td>
+                            <td className="py-1 font-medium text-emerald-800">{v || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  );
+                }
+              } catch {
+                // fallback a texto plano
+              }
+              return <p className="text-sm text-osap-muted">Propuesta: {c.proposed_value}</p>;
+            })() : null}
             <p className="mt-1 text-xs text-osap-muted">
               Solicitante: {c.requested_by_name || c.requested_by_email || c.requested_by || "—"} ·{" "}
               {c.created_at}
