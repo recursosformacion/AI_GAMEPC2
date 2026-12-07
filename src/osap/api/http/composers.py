@@ -61,6 +61,26 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
         ),
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        from src.osap.api.http.filter_cache import FILTER_CACHE, filter_cache_key
+
+        cache_key = (
+            filter_cache_key(
+                "composers",
+                q=q,
+                epoch=epoch,
+                genre=genre,
+                instrument=instrument,
+                limit=limit,
+                offset=offset,
+            )
+            if not review
+            else None
+        )
+        if cache_key is not None:
+            hit, cached_dto = FILTER_CACHE.get(cache_key)
+            if hit:
+                response.headers["X-Filter-Cache"] = "HIT"
+                return ctx.ok(cached_dto)
         try:
             # `review` es mantenimiento: exige admin. Sin `review` el catálogo es público
             # (osap-storage filtra no visibles y pagina sobre el resultado).
@@ -105,7 +125,11 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
             for item in items:
                 if isinstance(item, dict) and str(item.get("id") or "") in counts:
                     item["works_count"] = counts[str(item["id"])]
-        return ctx.ok(_shared._composer_list_dto(data, public=public))
+        dto = _shared._composer_list_dto(data, public=public)
+        if cache_key is not None:
+            FILTER_CACHE.set(cache_key, dto)
+            response.headers["X-Filter-Cache"] = "MISS"
+        return ctx.ok(dto)
 
     @router.get(
         "/api/v1/composers/{person_id}",

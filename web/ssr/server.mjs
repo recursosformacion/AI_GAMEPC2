@@ -399,8 +399,12 @@ async function buildPage(url, lang, dark) {
   if (state.degraded) return null;
   const explicitLang = parsed.searchParams.get("lang");
   const canonicalPath = String(state.meta?.canonicalPath ?? parsed.pathname);
-  // El canonical siempre va sin ?lang; las variantes se declaran con hreflang.
-  const canonical = `${PUBLIC_ORIGIN}${canonicalPath}`;
+  const indexable = String(state.meta?.robots ?? "").includes("index");
+  // Cada variante ?lang= válida debe ser autocanónica para que Google acepte hreflang.
+  const canonical =
+    indexable && explicitLang && LANGS.has(explicitLang)
+      ? `${PUBLIC_ORIGIN}${canonicalPath}?lang=${explicitLang}`
+      : `${PUBLIC_ORIGIN}${canonicalPath}`;
   globalThis.__OSAP_STATE__ = state;
   const html = await render(parsed.pathname + parsed.search, {
     lang,

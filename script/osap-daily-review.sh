@@ -107,13 +107,38 @@ elif [ "${ai_active:-}" = "active" ]; then
 else
   ai_last=$(tail -1 /home/ocw/openmusicrepository.com/osap-storage/data/ai_enrich_prod.log 2>/dev/null || true)
   case "$ai_last" in
-    *"sin más lotes; proceso terminado"*) add_info "enriquecimiento IA sin lotes pendientes" ;;
+    *"sin más lotes; proceso terminado"*|*"no quedan lotes por generar"*) add_info "enriquecimiento IA sin lotes pendientes" ;;
     *) add_problem "osap-ai-enrich parado con posible trabajo pendiente" ;;
   esac
 fi
 if tail -200 /home/ocw/openmusicrepository.com/osap-storage/data/ai_enrich_prod.log 2>/dev/null | grep -q 'pausa 24.0 h'; then
   add_warning "enriquecimiento IA en pausa por cuota/API"
 fi
+
+# Pipelines diarios de enriquecimiento de catálogo (obras y personas)
+check_enrich_timer() {
+  local base="$1" label="$2" logfile="$3"
+  local timer="${base}.timer" svc="${base}.service"
+  if systemctl list-unit-files "$timer" 2>/dev/null | grep -q "$timer"; then
+    if ! systemctl is-active --quiet "$timer"; then
+      add_problem "${timer} no está activo"
+    fi
+    local res last
+    res=$(systemctl show -p Result --value "$svc" 2>/dev/null || true)
+    last=$(tail -1 "$logfile" 2>/dev/null || true)
+    if [ "${res:-}" = "failed" ]; then
+      add_problem "${base} falló en su última ejecución"
+    elif [ -n "${last:-}" ]; then
+      add_info "${label}: $last"
+    else
+      add_info "${timer} activo (sin ejecución aún)"
+    fi
+  fi
+}
+check_enrich_timer osap-enrich-works "enriquecimiento obras" \
+  /home/ocw/openmusicrepository.com/osap-storage/data/enrich_works_pipeline.log
+check_enrich_timer osap-enrich-persons "enriquecimiento personas" \
+  /home/ocw/openmusicrepository.com/osap-storage/data/enrich_persons_pipeline.log
 
 # Tokens de servicio: nada externo y sin picos
 bad_tokens=$(mysql -N osap_auth -e "SELECT COUNT(*) FROM audit_events WHERE event_type='service.token.issued' AND timestamp >= NOW() - INTERVAL 1 HOUR AND ip NOT IN ('127.0.0.1','::1');" 2>/dev/null || echo 0)

@@ -94,6 +94,21 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
         limit: int = Query(default=30, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        from src.osap.api.http.filter_cache import FILTER_CACHE, filter_cache_key
+
+        cache_key = filter_cache_key(
+            "works_search",
+            q=q,
+            epoch=epoch,
+            genre=genre,
+            instrument=instrument,
+            limit=limit,
+            offset=offset,
+        )
+        hit, cached_payload = FILTER_CACHE.get(cache_key)
+        if hit:
+            response.headers["X-Filter-Cache"] = "HIT"
+            return ctx.ok(cached_payload)
         try:
             if epoch is None and instrument is None:
                 # El índice incluye IMSLP/CPDL y todas las obras con ficha pública.
@@ -148,7 +163,10 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
                     else (match["providers"] if match else None),
                 }
             )
-        return ctx.ok({"items": out})
+        payload = {"items": out}
+        FILTER_CACHE.set(cache_key, payload)
+        response.headers["X-Filter-Cache"] = "MISS"
+        return ctx.ok(payload)
 
     @router.get(
         "/api/v1/works/recent",
