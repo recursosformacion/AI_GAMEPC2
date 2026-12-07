@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -188,7 +189,7 @@ class AmigosService:
             raise AmigosError(409, "SLUG_TAKEN", "Ese slug de grupo ya existe")
         row = dict(
             self._store.add_amigos_group(
-                group_id=secrets.token_hex(8),
+                group_id=str(uuid.uuid4()),
                 slug=clean_slug,
                 name=clean_name,
                 kind=kind,
