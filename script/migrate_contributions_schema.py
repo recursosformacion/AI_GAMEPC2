@@ -55,6 +55,8 @@ _DDL: list[str] = [
         COMMENT 'fuente declarada por el usuario',
       payload_json    LONGTEXT        DEFAULT NULL
         COMMENT 'metadatos declarados (create_work/add_representation): title/origin/type/license/source_name',
+      idempotency_key VARCHAR(128)    DEFAULT NULL
+        COMMENT 'clave de idempotencia por usuario (Idempotency-Key HTTP)',
       status          VARCHAR(16)     NOT NULL DEFAULT 'draft'
         COMMENT 'draft|submitted|in_review|accepted|rejected|withdrawn',
       reviewed_by     VARCHAR(128)    DEFAULT NULL,
@@ -64,6 +66,7 @@ _DDL: list[str] = [
       updated_at      DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
         ON UPDATE CURRENT_TIMESTAMP(6),
       PRIMARY KEY (id),
+      UNIQUE KEY uq_contrib_actor_idempotency (actor_user_id, idempotency_key),
       KEY idx_contrib_actor (actor_user_id),
       KEY idx_contrib_status (status),
       KEY idx_contrib_target (target_kind, target_id),
@@ -78,10 +81,13 @@ _DDL: list[str] = [
         COMMENT 'musical|contribution',
       relation_code     VARCHAR(32)     NOT NULL
         COMMENT 'musical: slug de roles; contribution: aportante|propietario_comparte|fuente_declarada',
-      person_id         CHAR(36)        DEFAULT NULL
+      person_id                CHAR(36)        DEFAULT NULL
         COMMENT 'osap-storage persons_id (id opaco, sin FK)',
-      person_name       VARCHAR(512)    DEFAULT NULL,
-      validation_status VARCHAR(16)     NOT NULL DEFAULT 'pending'
+      person_name              VARCHAR(512)    DEFAULT NULL
+        COMMENT 'nombre original declarado (raw) cuando se aporta',
+      person_resolution_status VARCHAR(32)     NOT NULL DEFAULT 'resolved'
+        COMMENT 'resolved|needs_person_resolution|not_applicable (eje de resolucion de persona)',
+      validation_status        VARCHAR(16)     NOT NULL DEFAULT 'pending'
         COMMENT 'pending|accepted|rejected (eje musical)',
       validated_by      VARCHAR(128)    DEFAULT NULL,
       validated_at      DATETIME(6)     DEFAULT NULL,
@@ -121,10 +127,12 @@ _DDL: list[str] = [
       file_id         BIGINT UNSIGNED NOT NULL
         COMMENT 'osap-storage files.id (id opaco, SIN FK cross-service)',
       kind            VARCHAR(32)     DEFAULT NULL COMMENT 'score|audio|other',
+      sha256          CHAR(64)        DEFAULT NULL COMMENT 'SHA-256 hex del fichero para idempotencia de contenido',
       created_at      DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
       PRIMARY KEY (id),
       KEY idx_contribart_contribution (contribution_id),
       KEY idx_contribart_file (file_id),
+      KEY idx_contribart_sha256 (sha256),
       CONSTRAINT fk_contribart_contribution FOREIGN KEY (contribution_id)
         REFERENCES contributions (id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -194,20 +202,62 @@ def main() -> int:
             with conn.cursor() as cur:
                 cur.execute(stmt)
 
-        # ALTER idempotente: `payload_json` (tablas creadas antes de esta columna).
+        # ALTERs idempotentes para tablas creadas antes de estas columnas/índices.
+        column_alters = (
+            (
+                "contributions",
+                "payload_json",
+                "ALTER TABLE contributions ADD COLUMN payload_json LONGTEXT DEFAULT NULL AFTER declared_source",
+            ),
+            (
+                "contributions",
+                "idempotency_key",
+                "ALTER TABLE contributions ADD COLUMN idempotency_key VARCHAR(128) DEFAULT NULL AFTER payload_json",
+            ),
+            (
+                "contribution_relations",
+                "person_resolution_status",
+                "ALTER TABLE contribution_relations ADD COLUMN person_resolution_status VARCHAR(32) NOT NULL DEFAULT 'resolved' AFTER person_name",
+            ),
+            (
+                "contribution_artifacts",
+                "sha256",
+                "ALTER TABLE contribution_artifacts ADD COLUMN sha256 CHAR(64) DEFAULT NULL AFTER kind",
+            ),
+        )
+        index_alters = (
+            (
+                "contributions",
+                "uq_contrib_actor_idempotency",
+                "ALTER TABLE contributions ADD UNIQUE KEY uq_contrib_actor_idempotency (actor_user_id, idempotency_key)",
+            ),
+            (
+                "contribution_artifacts",
+                "idx_contribart_sha256",
+                "ALTER TABLE contribution_artifacts ADD KEY idx_contribart_sha256 (sha256)",
+            ),
+        )
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) AS n FROM information_schema.columns "
-                "WHERE table_schema = DATABASE() AND table_name = 'contributions' "
-                "AND column_name = 'payload_json'"
-            )
-            row = cur.fetchone()
-            if row is not None and int(str(row[0])) == 0:
+            for table, column, alter_sql in column_alters:
                 cur.execute(
-                    "ALTER TABLE contributions ADD COLUMN payload_json LONGTEXT DEFAULT NULL "
-                    "AFTER declared_source"
+                    "SELECT COUNT(*) AS n FROM information_schema.columns "
+                    "WHERE table_schema = DATABASE() AND table_name = %s AND column_name = %s",
+                    (table, column),
                 )
-                print("ALTER: contributions.payload_json añadida")
+                row = cur.fetchone()
+                if row is not None and int(str(row[0])) == 0:
+                    cur.execute(alter_sql)
+                    print(f"ALTER: {table}.{column} añadida")
+            for table, index_name, alter_sql in index_alters:
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM information_schema.statistics "
+                    "WHERE table_schema = DATABASE() AND table_name = %s AND index_name = %s",
+                    (table, index_name),
+                )
+                row = cur.fetchone()
+                if row is not None and int(str(row[0])) == 0:
+                    cur.execute(alter_sql)
+                    print(f"ALTER: índice {table}.{index_name} añadido")
 
         after = _existing_tables(conn)
         missing = [t for t in _TABLES if t not in after]

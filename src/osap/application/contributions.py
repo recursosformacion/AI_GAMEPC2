@@ -76,7 +76,18 @@ class ContributionService:
         representation_exists: Any,
         work_exists: Any = None,
         payload: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, object]:
+        clean_key = (idempotency_key or "").strip() or None
+        if clean_key is not None:
+            if len(clean_key) > 128:
+                raise ContributionError(
+                    422, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key excede 128 caracteres"
+                )
+            existing = self._store.find_contribution_by_idempotency_key(actor_user_id, clean_key)
+            if existing is not None:
+                return dict(existing)
+
         if operation not in SUPPORTED_OPERATIONS:
             raise ContributionError(422, "UNSUPPORTED_OPERATION", "Operación no soportada")
         if operation not in OPERATIONS or target_kind not in TARGET_KINDS:
@@ -125,6 +136,7 @@ class ContributionService:
                 target_id=str(target_id) if target_id else None,
                 declared_source=declared_source,
                 payload_json=json.dumps(data) if data else None,
+                idempotency_key=clean_key,
                 relations=clean_relations,
                 actor=actor_user_id,
             )
@@ -139,14 +151,59 @@ class ContributionService:
             raise ContributionError(422, "RELATION_CODE_REQUIRED", "relation_code es obligatorio")
         if kind == "contribution" and code not in CONTRIBUTION_RELATION_CODES:
             raise ContributionError(422, "INVALID_RELATION_CODE", "Código de aportación inválido")
+        person_id = str(relation["person_id"]).strip() if relation.get("person_id") else None
+        person_name = str(relation["person_name"]).strip() if relation.get("person_name") else None
+        if kind == "musical":
+            resolution_status = "resolved" if person_id else "needs_person_resolution"
+        else:
+            resolution_status = "resolved" if person_id else "not_applicable"
         return {
             "relation_kind": kind,
             "relation_code": code,
-            "person_id": relation.get("person_id"),
-            "person_name": relation.get("person_name"),
+            "person_id": person_id,
+            "person_name": person_name,
+            "person_resolution_status": resolution_status,
         }
 
     # --- adjuntar artefacto -------------------------------------------------
+
+    def check_content_duplicate(
+        self,
+        *,
+        actor_user_id: str,
+        contribution_id: int,
+        sha256: str | None,
+    ) -> dict[str, object] | None:
+        """Comprueba idempotencia de contenido (SHA-256) ANTES de subir bytes a Storage.
+
+        - Si el mismo SHA-256 ya está en esta misma aportación → devuelve el artefacto
+          (reintento idempotente del lote, sin duplicar subida).
+        - Si el mismo SHA-256 ya fue aportado por el mismo usuario al mismo destino en otra
+          aportación activa/aceptada → lanza 409 DUPLICATE_CONTENT.
+        - Si es para otro destino (o `create_work` distinto) → devuelve None (permitido).
+        """
+        digest = (sha256 or "").strip().lower()
+        if not digest:
+            return None
+        row = self._store.get_contribution(contribution_id)
+        if row is None:
+            return None
+        existing = self._store.find_contribution_artifact_by_sha256(
+            actor_user_id,
+            digest,
+            contribution_id=contribution_id,
+            target_kind=str(row["target_kind"]),
+            target_id=str(row["target_id"]) if row.get("target_id") else None,
+        )
+        if existing is None:
+            return None
+        if int(str(existing["contribution_id"])) == int(contribution_id):
+            return dict(existing)
+        raise ContributionError(
+            409,
+            "DUPLICATE_CONTENT",
+            f"Ese fichero ya fue aportado a este destino en la aportación #{existing['contribution_id']}",
+        )
 
     def attach_artifact(
         self,
@@ -156,16 +213,28 @@ class ContributionService:
         file_id: int,
         kind: str | None,
         is_admin: bool,
+        sha256: str | None = None,
     ) -> dict[str, object]:
         row = self._get_owned(actor_user_id, contribution_id, is_admin)
         if str(row["status"]) not in _ARTIFACT_EDITABLE:
             raise ContributionError(409, "INVALID_STATE", "No se pueden adjuntar artefactos en este estado")
         if not isinstance(file_id, int) or file_id <= 0:
             raise ContributionError(422, "INVALID_FILE_ID", "file_id inválido")
+        digest = (sha256 or "").strip().lower() or None
+        if digest is not None:
+            dup = self.check_content_duplicate(
+                actor_user_id=actor_user_id, contribution_id=contribution_id, sha256=digest
+            )
+            if dup is not None:
+                return dict(row)
         if self._store.contribution_artifact_exists(contribution_id, file_id):
             raise ContributionError(409, "ARTIFACT_DUPLICATE", "Ese fichero ya está adjunto")
         self._store.add_contribution_artifact(
-            contribution_id=contribution_id, file_id=file_id, kind=kind, actor=actor_user_id
+            contribution_id=contribution_id,
+            file_id=file_id,
+            kind=kind,
+            sha256=digest,
+            actor=actor_user_id,
         )
         result = self._store.get_contribution(contribution_id)
         assert result is not None
@@ -254,10 +323,34 @@ class ContributionService:
         )
 
     def review_relation(
-        self, *, contribution_id: int, relation_id: int, action: str, reviewer: str, note: str
+        self,
+        *,
+        contribution_id: int,
+        relation_id: int,
+        action: str,
+        reviewer: str,
+        note: str,
+        person_id: str | None = None,
     ) -> dict[str, object] | None:
         if action not in ("accept", "reject"):
             raise ContributionError(422, "INVALID_ACTION", "Acción de relación inválida")
+        existing = self._store.get_contribution_relation(contribution_id, relation_id)
+        if existing is None:
+            return None
+        resolved_person_id = (person_id or "").strip() or None
+        current_person_id = str(existing["person_id"]).strip() if existing.get("person_id") else None
+        effective_person_id = resolved_person_id or current_person_id
+        if (
+            action == "accept"
+            and str(existing.get("relation_kind")) == "musical"
+            and not effective_person_id
+        ):
+            raise ContributionError(
+                409,
+                "PERSON_UNRESOLVED",
+                "Debe resolverse la persona (person_id) antes de aceptar la relación musical",
+            )
+        new_resolution_status = "resolved" if resolved_person_id else None
         status = "accepted" if action == "accept" else "rejected"
         result = self._store.update_contribution_relation_validation(
             contribution_id=contribution_id,
@@ -266,6 +359,8 @@ class ContributionService:
             validated_by=reviewer,
             actor=reviewer,
             note=note or None,
+            person_id=resolved_person_id,
+            person_resolution_status=new_resolution_status,
         )
         return dict(result) if result is not None else None
 

@@ -50,6 +50,7 @@ def build_contributions_router(ctx: HttpContext) -> APIRouter:
         payload: ContributionCreateRequest,
         response: Response,
         authorization: str | None = Header(default=None),
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
             created = ctx.api.create_contribution(
@@ -60,6 +61,7 @@ def build_contributions_router(ctx: HttpContext) -> APIRouter:
                 payload.declared_source,
                 [r.model_dump() for r in payload.relations],
                 payload.payload,
+                idempotency_key,
             )
         except UnauthenticatedError:
             return ctx.fail(401, response, "UNAUTHORIZED", "Login required")
@@ -129,7 +131,7 @@ def build_contributions_router(ctx: HttpContext) -> APIRouter:
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
             updated = ctx.api.add_contribution_artifact(
-                authorization, contribution_id, payload.file_id, payload.kind
+                authorization, contribution_id, payload.file_id, payload.kind, payload.sha256
             )
         except UnauthenticatedError:
             return ctx.fail(401, response, "UNAUTHORIZED", "Login required")
@@ -332,7 +334,12 @@ def build_contributions_router(ctx: HttpContext) -> APIRouter:
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
             reviewed = ctx.api.review_contribution_relation(
-                authorization, contribution_id, relation_id, payload.action, payload.message
+                authorization,
+                contribution_id,
+                relation_id,
+                payload.action,
+                payload.message,
+                payload.person_id,
             )
         except UnauthenticatedError:
             return ctx.fail(401, response, "UNAUTHORIZED", "Login required")

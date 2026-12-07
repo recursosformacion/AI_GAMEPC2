@@ -355,6 +355,7 @@ class MemoryStore:
         target_id: str | None,
         declared_source: str | None,
         payload_json: str | None = None,
+        idempotency_key: str | None = None,
         relations: list[dict[str, object]],
         actor: str | None,
     ) -> dict[str, object]:
@@ -369,6 +370,7 @@ class MemoryStore:
             "target_id": target_id,
             "declared_source": declared_source,
             "payload_json": payload_json,
+            "idempotency_key": idempotency_key,
             "status": "draft",
             "reviewed_by": None,
             "reviewed_at": None,
@@ -387,6 +389,7 @@ class MemoryStore:
                     "relation_code": rel["relation_code"],
                     "person_id": rel.get("person_id"),
                     "person_name": rel.get("person_name"),
+                    "person_resolution_status": rel.get("person_resolution_status", "resolved"),
                     "validation_status": "pending",
                     "validated_by": None,
                     "validated_at": None,
@@ -397,6 +400,17 @@ class MemoryStore:
             )
         self._append_event(cid, "created", None, "draft", None, None, actor)
         return row
+
+    def find_contribution_by_idempotency_key(
+        self, actor_user_id: str, idempotency_key: str
+    ) -> dict[str, object] | None:
+        for row in self._contributions.values():
+            if (
+                row["actor_user_id"] == actor_user_id
+                and row.get("idempotency_key") == idempotency_key
+            ):
+                return row
+        return None
 
     def get_contribution(self, contribution_id: int) -> dict[str, object] | None:
         return self._contributions.get(int(contribution_id))
@@ -447,8 +461,48 @@ class MemoryStore:
         cid, fid = int(contribution_id), int(file_id)
         return any(r["contribution_id"] == cid and r["file_id"] == fid for r in self._contribution_artifacts)
 
+    def find_contribution_artifact_by_sha256(
+        self,
+        actor_user_id: str,
+        sha256: str,
+        *,
+        contribution_id: int | None = None,
+        target_kind: str | None = None,
+        target_id: str | None = None,
+    ) -> dict[str, object] | None:
+        digest = sha256.strip().lower()
+        if not digest:
+            return None
+        if contribution_id is not None:
+            cid = int(contribution_id)
+            for art in self._contribution_artifacts:
+                if art["contribution_id"] == cid and str(art.get("sha256") or "").lower() == digest:
+                    return art
+        if target_id is not None:
+            for art in self._contribution_artifacts:
+                if str(art.get("sha256") or "").lower() != digest:
+                    continue
+                parent = self._contributions.get(int(str(art["contribution_id"])))
+                if parent is None:
+                    continue
+                if parent["actor_user_id"] != actor_user_id:
+                    continue
+                if str(parent["status"]) in ("rejected", "withdrawn"):
+                    continue
+                if target_kind is not None and parent["target_kind"] != target_kind:
+                    continue
+                if parent.get("target_id") == target_id:
+                    return art
+        return None
+
     def add_contribution_artifact(
-        self, *, contribution_id: int, file_id: int, kind: str | None, actor: str | None
+        self,
+        *,
+        contribution_id: int,
+        file_id: int,
+        kind: str | None,
+        sha256: str | None = None,
+        actor: str | None,
     ) -> dict[str, object]:
         self._contrib_art_seq += 1
         row: dict[str, object] = {
@@ -456,6 +510,7 @@ class MemoryStore:
             "contribution_id": int(contribution_id),
             "file_id": int(file_id),
             "kind": kind,
+            "sha256": sha256,
             "created_at": now(),
         }
         self._contribution_artifacts.append(row)
@@ -465,7 +520,7 @@ class MemoryStore:
             None,
             None,
             None,
-            json.dumps({"file_id": int(file_id)}),
+            json.dumps({"file_id": int(file_id), **({"sha256": sha256} if sha256 else {})}),
             actor,
         )
         return row
@@ -494,6 +549,15 @@ class MemoryStore:
         self._append_event(int(contribution_id), event_type, from_status, status, None, None, actor)
         return row
 
+    def get_contribution_relation(
+        self, contribution_id: int, relation_id: int
+    ) -> dict[str, object] | None:
+        cid, rid = int(contribution_id), int(relation_id)
+        for rel in self._contribution_relations:
+            if rel["id"] == rid and rel["contribution_id"] == cid:
+                return rel
+        return None
+
     def update_contribution_relation_validation(
         self,
         *,
@@ -503,10 +567,16 @@ class MemoryStore:
         validated_by: str | None,
         actor: str | None,
         note: str | None,
+        person_id: str | None = None,
+        person_resolution_status: str | None = None,
     ) -> dict[str, object] | None:
         cid, rid = int(contribution_id), int(relation_id)
         for rel in self._contribution_relations:
             if rel["id"] == rid and rel["contribution_id"] == cid:
+                if person_id is not None:
+                    rel["person_id"] = person_id
+                if person_resolution_status is not None:
+                    rel["person_resolution_status"] = person_resolution_status
                 rel["validation_status"] = validation_status
                 rel["validated_by"] = validated_by
                 rel["validated_at"] = now()
@@ -516,7 +586,13 @@ class MemoryStore:
                     None,
                     None,
                     rid,
-                    json.dumps({"validation_status": validation_status, "note": note}),
+                    json.dumps(
+                        {
+                            "validation_status": validation_status,
+                            "note": note,
+                            **({"person_id": person_id} if person_id is not None else {}),
+                        }
+                    ),
                     actor,
                 )
                 return rel

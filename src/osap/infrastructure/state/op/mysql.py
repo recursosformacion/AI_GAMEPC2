@@ -911,6 +911,7 @@ class _MysqlStore(_MemoryStore):
         target_id: str | None,
         declared_source: str | None,
         payload_json: str | None = None,
+        idempotency_key: str | None = None,
         relations: list[dict[str, object]],
         actor: str | None,
     ) -> dict[str, object]:
@@ -920,21 +921,31 @@ class _MysqlStore(_MemoryStore):
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO contributions (actor_user_id, operation, target_kind, target_id, "
-                    "declared_source, payload_json, status) VALUES (%s,%s,%s,%s,%s,%s,'draft')",
-                    (actor_user_id, operation, target_kind, target_id, declared_source, payload_json),
+                    "declared_source, payload_json, idempotency_key, status) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,'draft')",
+                    (
+                        actor_user_id,
+                        operation,
+                        target_kind,
+                        target_id,
+                        declared_source,
+                        payload_json,
+                        idempotency_key,
+                    ),
                 )
                 cid = int(cur.lastrowid or 0)
                 for rel in relations:
                     cur.execute(
                         "INSERT INTO contribution_relations (contribution_id, relation_kind, "
-                        "relation_code, person_id, person_name, validation_status) "
-                        "VALUES (%s,%s,%s,%s,%s,'pending')",
+                        "relation_code, person_id, person_name, person_resolution_status, validation_status) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,'pending')",
                         (
                             cid,
                             rel["relation_kind"],
                             rel["relation_code"],
                             rel.get("person_id"),
                             rel.get("person_name"),
+                            rel.get("person_resolution_status", "resolved"),
                         ),
                     )
                 cur.execute(
@@ -951,6 +962,15 @@ class _MysqlStore(_MemoryStore):
         row = self.get_contribution(cid)
         assert row is not None
         return row
+
+    def find_contribution_by_idempotency_key(
+        self, actor_user_id: str, idempotency_key: str
+    ) -> dict[str, object] | None:
+        rows = self._run(
+            "SELECT * FROM contributions WHERE actor_user_id = %s AND idempotency_key = %s LIMIT 1",
+            (actor_user_id, idempotency_key),
+        )
+        return rows[0] if rows else None
 
     def get_contribution(self, contribution_id: int) -> dict[str, object] | None:
         rows = self._run("SELECT * FROM contributions WHERE id = %s", (contribution_id,))
@@ -1030,22 +1050,69 @@ class _MysqlStore(_MemoryStore):
         )
         return bool(rows)
 
+    def find_contribution_artifact_by_sha256(
+        self,
+        actor_user_id: str,
+        sha256: str,
+        *,
+        contribution_id: int | None = None,
+        target_kind: str | None = None,
+        target_id: str | None = None,
+    ) -> dict[str, object] | None:
+        digest = sha256.strip().lower()
+        if not digest:
+            return None
+        if contribution_id is not None:
+            same = self._run(
+                "SELECT * FROM contribution_artifacts WHERE contribution_id = %s AND sha256 = %s LIMIT 1",
+                (contribution_id, digest),
+            )
+            if same:
+                return same[0]
+        if target_id is not None:
+            sql = (
+                "SELECT a.* FROM contribution_artifacts a "
+                "JOIN contributions c ON c.id = a.contribution_id "
+                "WHERE c.actor_user_id = %s AND a.sha256 = %s "
+                "AND c.target_id = %s AND c.status NOT IN ('rejected','withdrawn')"
+            )
+            params: list[object] = [actor_user_id, digest, target_id]
+            if target_kind is not None:
+                sql += " AND c.target_kind = %s"
+                params.append(target_kind)
+            sql += " ORDER BY a.id ASC LIMIT 1"
+            rows = self._run(sql, tuple(params))
+            if rows:
+                return rows[0]
+        return None
+
     def add_contribution_artifact(
-        self, *, contribution_id: int, file_id: int, kind: str | None, actor: str | None
+        self,
+        *,
+        contribution_id: int,
+        file_id: int,
+        kind: str | None,
+        sha256: str | None = None,
+        actor: str | None,
     ) -> dict[str, object]:
         conn = self._conn()
         try:
             conn.autocommit(False)
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO contribution_artifacts (contribution_id, file_id, kind) VALUES (%s,%s,%s)",
-                    (contribution_id, file_id, kind),
+                    "INSERT INTO contribution_artifacts (contribution_id, file_id, kind, sha256) "
+                    "VALUES (%s,%s,%s,%s)",
+                    (contribution_id, file_id, kind, sha256),
                 )
                 aid = int(cur.lastrowid or 0)
                 cur.execute(
                     "INSERT INTO contribution_events (contribution_id, event_type, actor, detail_json) "
                     "VALUES (%s,'artifact_added',%s,%s)",
-                    (contribution_id, actor, json.dumps({"file_id": file_id})),
+                    (
+                        contribution_id,
+                        actor,
+                        json.dumps({"file_id": file_id, **({"sha256": sha256} if sha256 else {})}),
+                    ),
                 )
             conn.commit()
         except Exception:
@@ -1096,6 +1163,15 @@ class _MysqlStore(_MemoryStore):
             conn.close()
         return self.get_contribution(contribution_id)
 
+    def get_contribution_relation(
+        self, contribution_id: int, relation_id: int
+    ) -> dict[str, object] | None:
+        rows = self._run(
+            "SELECT * FROM contribution_relations WHERE id = %s AND contribution_id = %s LIMIT 1",
+            (relation_id, contribution_id),
+        )
+        return rows[0] if rows else None
+
     def update_contribution_relation_validation(
         self,
         *,
@@ -1105,6 +1181,8 @@ class _MysqlStore(_MemoryStore):
         validated_by: str | None,
         actor: str | None,
         note: str | None,
+        person_id: str | None = None,
+        person_resolution_status: str | None = None,
     ) -> dict[str, object] | None:
         conn = self._conn()
         try:
@@ -1119,8 +1197,11 @@ class _MysqlStore(_MemoryStore):
                     return None
                 cur.execute(
                     "UPDATE contribution_relations SET validation_status=%s, validated_by=%s, "
-                    "validated_at=NOW(6) WHERE id=%s",
-                    (validation_status, validated_by, relation_id),
+                    "validated_at=NOW(6), "
+                    "person_id=COALESCE(%s, person_id), "
+                    "person_resolution_status=COALESCE(%s, person_resolution_status) "
+                    "WHERE id=%s",
+                    (validation_status, validated_by, person_id, person_resolution_status, relation_id),
                 )
                 cur.execute(
                     "INSERT INTO contribution_events "
@@ -1129,7 +1210,13 @@ class _MysqlStore(_MemoryStore):
                     (
                         contribution_id,
                         relation_id,
-                        json.dumps({"validation_status": validation_status, "note": note}),
+                        json.dumps(
+                            {
+                                "validation_status": validation_status,
+                                "note": note,
+                                **({"person_id": person_id} if person_id is not None else {}),
+                            }
+                        ),
                         actor,
                     ),
                 )

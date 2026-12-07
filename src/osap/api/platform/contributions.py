@@ -6,6 +6,7 @@ operativo. El `actor_user_id` procede siempre de la identidad autenticada (nunca
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -33,6 +34,7 @@ class ContributionsMixin(PlatformApiCore):
         declared_source: str | None,
         relations: list[dict[str, Any]],
         payload: dict[str, Any] | None = None,
+        idempotency_key: str | None = None,
     ) -> ContributionRead:
         actor = self._require_user(token)
         row = self._contribution_service().create(
@@ -45,6 +47,7 @@ class ContributionsMixin(PlatformApiCore):
             representation_exists=self._representation_exists,
             work_exists=self._work_exists,
             payload=payload,
+            idempotency_key=idempotency_key,
         )
         return self._contribution_read(row)
 
@@ -65,7 +68,12 @@ class ContributionsMixin(PlatformApiCore):
         return self._contribution_read(row) if row else None
 
     def add_contribution_artifact(
-        self, token: str | None, contribution_id: int, file_id: int, kind: str | None
+        self,
+        token: str | None,
+        contribution_id: int,
+        file_id: int,
+        kind: str | None,
+        sha256: str | None = None,
     ) -> ContributionRead:
         actor = self._require_user(token)
         row = self._contribution_service().attach_artifact(
@@ -74,6 +82,7 @@ class ContributionsMixin(PlatformApiCore):
             file_id=file_id,
             kind=kind,
             is_admin=False,
+            sha256=sha256,
         )
         return self._contribution_read(row)
 
@@ -93,6 +102,13 @@ class ContributionsMixin(PlatformApiCore):
             raise ContributionError(404, "NOT_FOUND", "Aportación no encontrada")
         if str(row["status"]) not in ("draft", "submitted"):
             raise ContributionError(409, "INVALID_STATE", "No se puede subir en este estado")
+        # Idempotencia de contenido ANTES de llamar a Storage (evita transferencia de bytes).
+        digest = hashlib.sha256(data).hexdigest()
+        existing_same = service.check_content_duplicate(
+            actor_user_id=actor, contribution_id=contribution_id, sha256=digest
+        )
+        if existing_same is not None:
+            return self._contribution_read(row)
         operation = str(row.get("operation"))
         target_id = row.get("target_id")
         client = self._container.storage_contributions()
@@ -120,6 +136,7 @@ class ContributionsMixin(PlatformApiCore):
             file_id=file_id,
             kind=self._resource_type(name, mime_type),
             is_admin=False,
+            sha256=digest,
         )
         return self._contribution_read(updated)
 
@@ -183,17 +200,21 @@ class ContributionsMixin(PlatformApiCore):
         relation_id: int,
         action: str,
         message: str,
+        person_id: str | None = None,
     ) -> ContributionRead | None:
         self._require_admin(token)
         reviewer = self._reviewer(token)
         service = self._contribution_service()
-        service.review_relation(
+        reviewed = service.review_relation(
             contribution_id=contribution_id,
             relation_id=relation_id,
             action=action,
             reviewer=reviewer,
             note=message,
+            person_id=person_id,
         )
+        if reviewed is None:
+            return None
         row = service.get(actor_user_id="", contribution_id=contribution_id, is_admin=True)
         return self._contribution_read(row) if row else None
 
@@ -366,6 +387,7 @@ class ContributionsMixin(PlatformApiCore):
                 id=int(str(a["id"])),
                 file_id=int(str(a["file_id"])),
                 kind=str(a["kind"]) if a.get("kind") else None,
+                sha256=str(a["sha256"]) if a.get("sha256") else None,
             )
             for a in self._store.list_contribution_artifacts(cid)
         ]
@@ -376,6 +398,7 @@ class ContributionsMixin(PlatformApiCore):
             target_kind=str(row["target_kind"]),
             target_id=str(row["target_id"]) if row.get("target_id") else None,
             declared_source=str(row["declared_source"]) if row.get("declared_source") else None,
+            idempotency_key=str(row["idempotency_key"]) if row.get("idempotency_key") else None,
             status=str(row["status"]),
             reviewed_by=str(row["reviewed_by"]) if row.get("reviewed_by") else None,
             reviewed_at=str(row["reviewed_at"]) if row.get("reviewed_at") else None,
@@ -393,6 +416,7 @@ class ContributionsMixin(PlatformApiCore):
             relation_code=str(row["relation_code"]),
             person_id=str(row["person_id"]) if row.get("person_id") else None,
             person_name=str(row["person_name"]) if row.get("person_name") else None,
+            person_resolution_status=str(row.get("person_resolution_status") or "resolved"),
             validation_status=str(row["validation_status"]),
             materialized=bool(row.get("materialized")),
         )

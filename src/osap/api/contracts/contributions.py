@@ -33,6 +33,7 @@ class ContributionCreateRequest(_Frozen):
 class ContributionArtifactRequest(_Frozen):
     file_id: int
     kind: str | None = None
+    sha256: str | None = None
 
 
 class ContributionReviewRequest(_Frozen):
@@ -43,6 +44,7 @@ class ContributionReviewRequest(_Frozen):
 class ContributionRelationReviewRequest(_Frozen):
     action: str  # accept | reject
     message: str = ""
+    person_id: str | None = None
 
 
 class ContributionRelationRead(_Frozen):
@@ -51,6 +53,7 @@ class ContributionRelationRead(_Frozen):
     relation_code: str
     person_id: str | None = None
     person_name: str | None = None
+    person_resolution_status: str = "resolved"
     validation_status: str
     materialized: bool = False
 
@@ -59,6 +62,7 @@ class ContributionArtifactRead(_Frozen):
     id: int
     file_id: int
     kind: str | None = None
+    sha256: str | None = None
 
 
 class ContributionEventRead(_Frozen):
@@ -78,6 +82,7 @@ class ContributionRead(_Frozen):
     target_kind: str
     target_id: str | None = None
     declared_source: str | None = None
+    idempotency_key: str | None = None
     status: str
     reviewed_by: str | None = None
     reviewed_at: str | None = None
