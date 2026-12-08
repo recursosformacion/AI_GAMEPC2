@@ -20,12 +20,10 @@ export function chorusHomeUrl(): string {
 }
 
 // Chorus crea su propia sesión OIDC (refresh independiente). No se pasan
-// tokens de OSAP en la URL: compartir el refresh provoca que la rotación de
-// cualquiera de los dos clientes invalide la sesión del otro.
-// Cuando el usuario ya está autenticado en OSAP App, `?sso=1` indica a Chorus
-// que dispare inmediatamente el flujo OIDC silencioso sin mostrar pantalla de login.
-export function chorusSessionUrl(authenticated = false): string {
-  return authenticated ? `${chorusBaseUrl()}/?sso=1` : `${chorusBaseUrl()}/`;
+// tokens ni parámetros de SSO en la URL: el reconocimiento compartido entre
+// subdominios se realiza vía cookie HttpOnly `osap_sso` (24h) en osap-auth.
+export function chorusSessionUrl(): string {
+  return `${chorusBaseUrl()}/`;
 }
 
 

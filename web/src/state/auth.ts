@@ -14,7 +14,17 @@ import type { FrontendUser } from "../api/types";
 
 const REFRESH_KEY = "osap.refresh_token";
 const LAST_ACTIVITY_KEY = "osap.last_activity";
-export const SESSION_IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+const SSO_CHECK_KEY = "osap.sso.checked_at";
+export const SESSION_IDLE_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
+function ssoAuthOrigin(): string | null {
+  if (typeof window === "undefined") return null;
+  const host = window.location.hostname.toLowerCase();
+  if (host === "openmusicrepository.com" || host.endsWith(".openmusicrepository.com")) {
+    return "https://auth.openmusicrepository.com";
+  }
+  return null;
+}
 
 export function getSessionIdleRemainingMs(): number | null {
   if (!localStorage.getItem(REFRESH_KEY)) return null;
@@ -171,6 +181,13 @@ export const useAuth = create<AuthState>((set, get) => ({
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(LAST_ACTIVITY_KEY);
     set({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
+    const origin = ssoAuthOrigin();
+    if (origin) {
+      void fetch(`${origin}/auth/sso/logout`, {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => {});
+    }
   },
 
   // Sesión admin de desarrollo (solo con OSAP_DEV_AUTH_BYPASS activo en osap-api).
@@ -277,6 +294,36 @@ export const useAuth = create<AuthState>((set, get) => ({
     const refreshToken = localStorage.getItem(REFRESH_KEY);
     if (!refreshToken) {
       set({ status: "anonymous" });
+      // Comprobar cookie HttpOnly compartida `osap_sso` (24h) en osap-auth
+      const origin = ssoAuthOrigin();
+      if (origin && !window.location.pathname.startsWith("/auth/")) {
+        const lastCheck = Number(sessionStorage.getItem(SSO_CHECK_KEY) || "0");
+        if (Date.now() - lastCheck > 15_000) {
+          try {
+            const res = await fetch(`${origin}/auth/session`, {
+              credentials: "include",
+            });
+            if (res.ok) {
+              const data = (await res.json()) as { authenticated?: boolean };
+              if (data.authenticated === true) {
+                sessionStorage.setItem(SSO_CHECK_KEY, String(Date.now()));
+                const oidc = await apiClient.get<{ authorize_url: string; configured: boolean }>(
+                  "/auth/oidc/start",
+                );
+                if (oidc.configured && oidc.authorize_url) {
+                  sessionStorage.setItem(
+                    "osap.auth.return_path",
+                    `${window.location.pathname}${window.location.search}`,
+                  );
+                  window.location.assign(oidc.authorize_url);
+                }
+              }
+            }
+          } catch {
+            // Sin sesión SSO compartida: permanecer como visitante.
+          }
+        }
+      }
       return;
     }
     const remaining = getSessionIdleRemainingMs();
