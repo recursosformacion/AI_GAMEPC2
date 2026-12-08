@@ -69,21 +69,69 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
-      {/* Hero editorial de alto impacto */}
+      {/* Hero editorial de alto impacto: clave de sol a la izquierda + instrumentos difuminados a la derecha */}
       <section className="osap-hero-band relative overflow-hidden rounded-2xl px-5 py-10 text-center shadow-lg sm:px-10 sm:py-12">
-        {/* Pentagrama decorativo muy sutil en dorado */}
+        {/* Pentagrama dorado + clave de sol izquierda + instrumentos difuminados derecha */}
         <svg
           aria-hidden="true"
-          viewBox="0 0 800 220"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.09]"
-          preserveAspectRatio="none"
+          viewBox="0 0 960 300"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          preserveAspectRatio="xMidYMid slice"
         >
-          <g stroke="#e6c37a" strokeWidth="1.2" fill="none">
-            <path d="M0 44 Q 200 24, 400 44 T 800 44" />
-            <path d="M0 62 Q 200 42, 400 62 T 800 62" />
-            <path d="M0 80 Q 200 60, 400 80 T 800 80" />
-            <path d="M0 98 Q 200 78, 400 98 T 800 98" />
-            <path d="M0 116 Q 200 96, 400 116 T 800 116" />
+          <defs>
+            <filter id="osap-hero-blur" x="-15%" y="-15%" width="130%" height="130%">
+              <feGaussianBlur stdDeviation="2.2" />
+            </filter>
+          </defs>
+
+          {/* Pentagrama ondulado sutil */}
+          <g stroke="#f0cc7c" strokeWidth="1.2" fill="none" opacity="0.16">
+            <path d="M0 108 Q 240 84, 480 112 T 960 104" />
+            <path d="M0 126 Q 240 102, 480 130 T 960 122" />
+            <path d="M0 144 Q 240 120, 480 148 T 960 140" />
+            <path d="M0 162 Q 240 138, 480 166 T 960 158" />
+            <path d="M0 180 Q 240 156, 480 184 T 960 176" />
+          </g>
+
+          {/* Clave de sol estilizada a la izquierda */}
+          <g transform="translate(36, 22)" stroke="#f3d488" fill="none" opacity="0.28" strokeLinecap="round" strokeLinejoin="round">
+            <path
+              strokeWidth="4.2"
+              d="M66 226 C52 246, 24 238, 28 214 C32 194, 58 196, 56 214 C54 224, 42 222, 42 214"
+            />
+            <path
+              strokeWidth="4.5"
+              d="M66 226 L88 46 C91 20, 74 10, 62 24 C48 40, 56 76, 84 96 C116 118, 126 154, 104 182 C84 206, 42 204, 30 176 C18 148, 34 114, 68 106 C94 100, 114 118, 108 142 C102 162, 78 168, 66 154 C56 142, 62 124, 78 124"
+            />
+          </g>
+
+          {/* Instrumentos difuminados a la derecha (silueta de violín/chelo + arpa/trompa) */}
+          <g filter="url(#osap-hero-blur)" opacity="0.22" stroke="#f3d488" fill="none" strokeLinecap="round" strokeLinejoin="round">
+            {/* Silueta de violín/violonchelo inclinada */}
+            <g transform="translate(765, 22) rotate(14)">
+              <path
+                strokeWidth="3.2"
+                fill="#f3d488"
+                fillOpacity="0.14"
+                d="M52 72 C24 72, 16 106, 32 126 C20 138, 14 166, 28 192 C40 214, 72 214, 84 192 C98 166, 92 138, 80 126 C96 106, 88 72, 60 72 Z"
+              />
+              <path strokeWidth="4" d="M56 72 L56 18" />
+              <circle cx="56" cy="14" r="5" fill="#f3d488" />
+              {/* Efes y puente */}
+              <path strokeWidth="2.2" d="M40 134 C36 146, 42 154, 38 164 M72 134 C76 146, 70 154, 74 164" />
+              <path strokeWidth="2.5" d="M46 152 L66 152" />
+              {/* Arco cruzado */}
+              <path strokeWidth="2" d="M10 198 L104 54" opacity="0.7" />
+            </g>
+
+            {/* Silueta difuminada de arpa clásica al fondo */}
+            <g transform="translate(845, 92) rotate(-8)" opacity="0.75">
+              <path
+                strokeWidth="2.8"
+                d="M18 150 L24 22 C44 10, 74 28, 82 54 C90 80, 62 118, 22 150 Z"
+              />
+              <path strokeWidth="1.4" d="M34 26 L28 136 M46 32 L38 124 M58 42 L48 112 M68 54 L58 98" />
+            </g>
           </g>
         </svg>
 
@@ -100,20 +148,20 @@ export function HomePage() {
 
           {/* Buscador protagonista elevado */}
           <form onSubmit={submit} className="mx-auto mt-7 max-w-xl">
-            <div className="flex flex-col gap-2 rounded-xl bg-white p-1.5 shadow-xl sm:flex-row">
+            <div className="flex flex-col gap-2 rounded-full bg-white p-1.5 shadow-xl sm:flex-row">
               <input
                 aria-label="home-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("home.searchPlaceholder")}
-                className="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-[#1a1a1d] outline-none placeholder:text-[#71717a]"
+                className="flex-1 bg-transparent px-4 py-2 text-sm text-[#1a1a1d] outline-none placeholder:text-[#71717a]"
               />
-              <Button type="submit" className="shrink-0 rounded-lg px-6 py-2.5 font-semibold">
+              <Button type="submit" className="shrink-0 rounded-full px-6 py-2 font-semibold">
                 {t("search")}
               </Button>
             </div>
             {hint(query) ? (
-              <p className="mt-2 text-left text-xs text-[#f3d89b]">{hint(query)}</p>
+              <p className="mt-2 text-left text-xs text-[#ffe29a]">{hint(query)}</p>
             ) : null}
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs">
@@ -152,59 +200,74 @@ export function HomePage() {
 
           {/* Cifras de escala del repositorio */}
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs text-white">
-            <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1">
+            <span className="rounded-full border border-[#ffe29a]/40 bg-black/25 px-3.5 py-1">
               <strong className="font-semibold text-[#ffe29a]">578.000+</strong> obras catalogadas
             </span>
-            <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1">
+            <span className="rounded-full border border-[#ffe29a]/40 bg-black/25 px-3.5 py-1">
               <strong className="font-semibold text-[#ffe29a]">38.000+</strong> compositores
             </span>
-            <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1">
+            <span className="rounded-full border border-[#ffe29a]/40 bg-black/25 px-3.5 py-1">
               Visor <strong className="font-semibold text-[#ffe29a]">MusicXML</strong> integrado
             </span>
           </div>
         </div>
       </section>
 
-      {/* Qué encontrarás: 4 formatos con acento diferenciado */}
-      <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Qué encontrarás: 4 formatos con iconos SVG lineales limpios */}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
-            badge: "XML",
             title: "MusicXML",
             desc: t("home.formatMusicxml"),
-            pill: "bg-[#f3eef9] text-[#5b2d90]",
-            border: "hover:border-[#5b2d90]/40",
+            icon: (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                <path d="M3 7h18M3 12h18M3 17h18" />
+                <circle cx="10" cy="14" r="2.2" />
+                <path d="M12.2 14V5l5-1.5v8" />
+              </svg>
+            ),
           },
           {
-            badge: "PDF",
             title: "PDF",
             desc: t("home.formatPdf"),
-            pill: "bg-[#edf6f3] text-[#0f7b6c]",
-            border: "hover:border-[#0f7b6c]/40",
+            icon: (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6M8 13h8M8 17h5" />
+              </svg>
+            ),
           },
           {
-            badge: "MIDI",
             title: "MIDI",
             desc: t("home.formatMidi"),
-            pill: "bg-[#fbf4e4] text-[#9a6f28]",
-            border: "hover:border-[#b08d57]/50",
+            icon: (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="10" cy="15" r="1.8" />
+                <path d="M11.8 15V8.5l4.2-1.2V13" />
+              </svg>
+            ),
           },
           {
-            badge: "OSAP",
             title: t("home.formatPaid"),
             desc: t("home.formatPaidDesc"),
-            pill: "bg-[#eef2ff] text-[#3730a3]",
-            border: "hover:border-[#3730a3]/40",
+            icon: (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                <ellipse cx="12" cy="7" rx="7" ry="3" />
+                <path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7" />
+                <path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5" />
+              </svg>
+            ),
           },
         ].map((item) => (
           <div
             key={item.title}
-            className={`rounded-xl border border-osap-border bg-osap-surface p-4 text-left shadow-card transition hover:-translate-y-0.5 ${item.border}`}
+            className="rounded-2xl border border-osap-border bg-osap-surface p-5 text-center shadow-card transition hover:-translate-y-0.5 hover:border-osap-accent/40"
           >
-            <span className={`inline-flex h-7 min-w-9 items-center justify-center rounded-md px-2 text-[11px] font-bold tracking-wider ${item.pill}`}>
-              {item.badge}
+            <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-osap-accent-soft text-osap-accent">
+              {item.icon}
             </span>
-            <h3 className="mt-3 text-sm font-semibold text-osap-ink">{item.title}</h3>
+            <h3 className="mt-3 font-display text-lg text-osap-ink">{item.title}</h3>
             <p className="mt-1 text-xs leading-relaxed text-osap-muted">{item.desc}</p>
           </div>
         ))}

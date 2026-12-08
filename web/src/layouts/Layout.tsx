@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { authClient } from "../api/AuthClient";
 import { initAnalytics } from "../analytics/ga";
@@ -16,8 +16,7 @@ import { useI18n } from "../i18n/I18n";
 import type { TKey } from "../i18n/translations";
 import { useSeo } from "../seo/useSeo";
 import { blogHomeUrl, blogLogoutUrl, blogSessionUrl } from "../lib/blog";
-
-import { chorusHomeUrl, chorusSessionUrl } from "../lib/chorus";
+import { chorusSessionUrl } from "../lib/chorus";
 import { useAuth } from "../state/auth";
 import { useNotifications } from "../state/notifications";
 import { useSystem } from "../state/system";
@@ -27,11 +26,7 @@ function submitBlogSessionHandoff(accessToken: string, next = "/admin") {
   form.method = "POST";
   form.action = blogSessionUrl();
   form.hidden = true;
-
-  // No se comparte el refresh token: lo rota OSAP y el blog debe usar una
-  // sesión propia. Con solo el access token el blog vuelve a pedir handoff.
   const fields: Record<string, string> = { access_token: accessToken, next };
-
   for (const [name, value] of Object.entries(fields)) {
     const input = document.createElement("input");
     input.type = "hidden";
@@ -39,423 +34,176 @@ function submitBlogSessionHandoff(accessToken: string, next = "/admin") {
     input.value = value;
     form.appendChild(input);
   }
-
   document.body.appendChild(form);
   form.submit();
 }
 
-type IconName =
-  | "home"
-  | "search"
-  | "discover"
-  | "catalog"
-  | "person"
-  | "people"
-  | "layers"
-  | "activity"
-  | "clock"
-  | "mail"
-  | "info"
-  | "support"
-  | "friends"
-  | "article";
+interface MenuLink {
+  to: string;
+  key?: TKey;
+  label?: string;
+  external?: boolean;
+  newTab?: boolean;
+  sessionHandoff?: boolean;
+  dividerBefore?: boolean;
+}
 
-const ICON_PATHS: Record<IconName, ReactNode> = {
-  search: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </>
-  ),
-  discover: (
-    <>
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-      <rect x="14" y="14" width="7" height="7" rx="1.5" />
-    </>
-  ),
-  catalog: (
-    <>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <path d="M3 9h18M9 21V9" />
-    </>
-  ),
-  person: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-    </>
-  ),
-  layers: (
-    <>
-      <path d="m12 3 9 5-9 5-9-5 9-5Z" />
-      <path d="m3 13 9 5 9-5" />
-    </>
-  ),
-  activity: <path d="M3 12h4l2-6 4 12 2-6h6" />,
-  info: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5M12 8h.01" />
-    </>
-  ),
-  support: <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-4 5 5 0 0 1 9 4c-2 4.5-9 9-9 9Z" />,
-  home: (
-    <>
-      <path d="M3 11.5 12 4l9 7.5" />
-      <path d="M5 10v10h14V10" />
-    </>
-  ),
-  people: (
-    <>
-      <circle cx="9" cy="8" r="3.2" />
-      <path d="M2.5 20c0-3.3 2.9-5 6.5-5s6.5 1.7 6.5 5" />
-      <path d="M17 8.2a3 3 0 0 1 0 5.6M22 20c0-2.4-1.4-4-3.5-4.6" />
-    </>
-  ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  mail: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m4 7 8 6 8-6" />
-    </>
-  ),
-  friends: (
-    <>
-      <circle cx="9" cy="8" r="3.2" />
-      <path d="M2.5 20c0-3.3 2.9-5 6.5-5s6.5 1.7 6.5 5" />
-      <path d="M17 8.2a3 3 0 0 1 0 5.6M22 20c0-2.4-1.4-4-3.5-4.6" />
-    </>
-  ),
-  article: (
-    <>
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-      <path d="M14 3v5h5" />
-      <path d="M9 13h6M9 17h4" />
-    </>
-  ),
-};
+interface NavGroup {
+  id: string;
+  label: string;
+  items: readonly MenuLink[];
+}
 
-function Icon({ name }: { name: IconName }) {
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: "catalog",
+    label: "Catálogo",
+    items: [
+      { to: "/obras", key: "nav.works" },
+      { to: "/composers", key: "nav.composers" },
+      { to: "/explore", key: "nav.explore" },
+      { to: "/epochs", key: "nav.epochs", dividerBefore: true },
+      { to: "/genres", key: "nav.genres" },
+      { to: "/instruments", key: "nav.instruments" },
+      { to: "/catalogues", key: "nav.catalogues" },
+      { to: "/ensembles", key: "nav.ensembles" },
+    ],
+  },
+  {
+    id: "community",
+    label: "Comunidad",
+    items: [
+      { to: "/noticias", key: "nav.news" },
+      { to: "/amigos/eventos", key: "nav.events" },
+      {
+        to: blogHomeUrl(),
+        key: "nav.articles",
+        external: true,
+        sessionHandoff: true,
+      },
+      { to: "/collaborators", key: "nav.collaborators" },
+    ],
+  },
+  {
+    id: "participate",
+    label: "Participar",
+    items: [
+      { to: "/mis/aportaciones", label: "Mis aportaciones" },
+      { to: "/activity", key: "nav.activity" },
+      { to: "/corrections?kind=contact", key: "nav.contact", dividerBefore: true },
+      { to: "/manual/", key: "nav.manual", external: true, newTab: true },
+      { to: "/about", key: "nav.about" },
+      { to: "/support", key: "nav.support" },
+    ],
+  },
+];
+
+function ChevronDown({ open }: { open: boolean }) {
   return (
     <svg
-      width="17"
-      height="17"
+      width="13"
+      height="13"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="2.2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="shrink-0"
+      className={`transition-transform ${open ? "rotate-180" : ""}`}
     >
-      {ICON_PATHS[name]}
+      <path d="m6 9 6 6 6-6" />
     </svg>
   );
 }
 
-interface NavItem {
-  to: string;
-  key: TKey;
-  icon: IconName;
-  /** Navegación completa: la página la sirve el HTML del servidor (SSR), no React. */
-  external?: boolean;
-  /** Enlace externo que recibe la sesión de OSAP (handoff del blog). */
-  sessionHandoff?: boolean;
-  /** Abrir en pestaña nueva. */
-  newTab?: boolean;
-  /** Handoff de sesión OSAP hacia Chorus. */
-  chorusHandoff?: boolean;
-}
-
-interface NavGroupItem {
-  group: true;
-  key: TKey;
-  icon: IconName;
-  children: readonly { to: string; key: TKey }[];
-}
-
-type NavEntry = NavItem | NavGroupItem;
-
-// "Clasificación" es solo un AGRUPADOR del sidebar; las rutas NO se prefijan.
-const CLASSIFICATION_CHILDREN = [
-  { to: "/epochs", key: "nav.epochs" },
-  { to: "/genres", key: "nav.genres" },
-  { to: "/catalogues", key: "nav.catalogues" },
-  { to: "/instruments", key: "nav.instruments" },
-  { to: "/ensembles", key: "nav.ensembles" },
-] as const;
-
-// "Contenido": Inicio, Explorar, Compositores, [Clasificación], Colaboradores, Contactos.
-// Catálogo y Fuentes viven DENTRO de Explorar (no son ítems de primer nivel).
-const CONTENT_ENTRIES: readonly NavEntry[] = [
-  { to: "/", key: "nav.home", icon: "home" },
-  { to: "/explore", key: "nav.explore", icon: "discover" },
-  { to: "/composers", key: "nav.composers", icon: "person" },
-  { to: "/obras", key: "nav.works", icon: "catalog" },
-  {
-    group: true,
-    key: "nav.sectionClassification",
-    icon: "layers",
-    children: CLASSIFICATION_CHILDREN,
-  },
-  { to: "/collaborators", key: "nav.collaborators", icon: "people" },
-  { to: "/corrections?kind=contact", key: "nav.contact", icon: "mail" },
-];
-
-const SPACE_NAV: readonly NavItem[] = [
-  { to: "/activity", key: "nav.activity", icon: "activity" },
-  { to: "/noticias", key: "nav.news", icon: "article" },
-  { to: "/amigos/eventos", key: "nav.events", icon: "clock" },
-  {
-    to: blogHomeUrl(),
-    key: "nav.articles",
-    icon: "article",
-    external: true,
-    sessionHandoff: true,
-  },
-  {
-    to: chorusHomeUrl(),
-    key: "nav.chorus",
-    icon: "article",
-    external: true,
-    newTab: true,
-    chorusHandoff: true,
-  },
-];
-
-// Fondo del sidebar: exactamente dos entradas, como el diseño.
-const BOTTOM_NAV: readonly NavItem[] = [
-  { to: "/about", key: "nav.about", icon: "info" },
-  { to: "/support", key: "nav.support", icon: "support" },
-];
-
-function NavGroup({ entry, onNavigate }: { entry: NavGroupItem; onNavigate: () => void }) {
-  const { t } = useI18n();
-  const location = useLocation();
-  const childActive = entry.children.some(
-    (child) => location.pathname === child.to || location.pathname.startsWith(`${child.to}/`),
-  );
-  const [open, setOpen] = useState(childActive);
-  useEffect(() => {
-    if (childActive) setOpen(true);
-  }, [childActive]);
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-bold ${
-          childActive ? "text-osap-accent" : "text-osap-ink hover:bg-osap-accent-soft/60"
-        }`}
-      >
-        <Icon name={entry.icon} />
-        <span className="flex-1 text-left">{t(entry.key)}</span>
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={`transition-transform ${open ? "rotate-90" : ""}`}
-          aria-hidden="true"
-        >
-          <path d="m9 6 6 6-6 6" />
-        </svg>
-      </button>
-      {open ? (
-        <ul className="ml-4 mt-0.5 space-y-0.5 border-l border-osap-border pl-3">
-          {entry.children.map((child) => (
-            <li key={child.to}>
-              <NavLink
-                to={child.to}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  `block rounded-md px-3 py-1.5 text-sm ${
-                    isActive
-                      ? "bg-osap-accent-soft font-medium text-osap-accent"
-                      : "text-osap-ink hover:bg-osap-accent-soft/60"
-                  }`
-                }
-              >
-                {t(child.key)}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
-  );
-}
-
-function SidebarSection({
-  title,
-  entries,
-  onNavigate,
+function DesktopDropdown({
+  group,
+  isOpen,
+  onToggle,
+  onClose,
 }: {
-  title: string;
-  entries: readonly NavEntry[];
-  onNavigate: () => void;
+  group: NavGroup;
+  isOpen: boolean;
+  onToggle: () => void;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
-  const location = useLocation();
   const token = useAuth((s) => s.accessToken);
-  const hrefFor = (entry: NavItem) =>
-    entry.sessionHandoff
-      ? blogHomeUrl()
-      : entry.chorusHandoff
-        ? chorusSessionUrl()
-        : entry.to;
+  const labelFor = (item: MenuLink) => (item.key ? t(item.key) : (item.label ?? ""));
 
-  const handleBlogHandoff = (
-    event: MouseEvent<HTMLAnchorElement>,
-    entry: NavItem,
-  ) => {
-    if (!entry.sessionHandoff || !token) return;
-    event.preventDefault();
-
-    submitBlogSessionHandoff(token, "/admin");
+  const handleBlogClick = (event: MouseEvent<HTMLAnchorElement>, item: MenuLink) => {
+    if (item.sessionHandoff && token) {
+      event.preventDefault();
+      submitBlogSessionHandoff(token, "/admin");
+    }
+    onClose();
   };
+
   return (
-    <div className="mt-5">
-      <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-muted">{title}</p>
-      <ul className="mt-1.5 space-y-0.5">
-        {entries.map((entry) =>
-          "group" in entry ? (
-            <NavGroup key={entry.key} entry={entry} onNavigate={onNavigate} />
-          ) : (
-            <li key={entry.to}>
-              {entry.external ? (
-                <a
-                  href={hrefFor(entry)}
-                  target={entry.newTab ? "_blank" : undefined}
-                  rel={entry.newTab ? "noopener noreferrer" : undefined}
-                  referrerPolicy={entry.chorusHandoff ? "no-referrer" : undefined}
-                  onClick={(event) => {
-                    handleBlogHandoff(event, entry);
-                    onNavigate();
-                  }}
-                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-bold ${
-                    location.pathname === entry.to
-                      ? "bg-osap-accent-soft text-osap-accent"
-                      : "text-osap-ink hover:bg-osap-accent-soft/60"
-                  }`}
-                >
-                  <Icon name={entry.icon} />
-                  {t(entry.key)}
-                </a>
-              ) : (
-                <NavLink
-                  to={entry.to}
-                  end={entry.to === "/"}
-                  onClick={onNavigate}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-md px-3 py-2 text-sm font-bold ${
-                      isActive
-                        ? "bg-osap-accent-soft text-osap-accent"
-                        : "text-osap-ink hover:bg-osap-accent-soft/60"
-                    }`
-                  }
-                >
-                  <Icon name={entry.icon} />
-                  {t(entry.key)}
-                </NavLink>
-              )}
-            </li>
-          ),
-        )}
-      </ul>
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+          isOpen ? "bg-white/15 text-[#ffe29a]" : "text-white/90 hover:bg-white/10 hover:text-white"
+        }`}
+      >
+        <span>{group.label}</span>
+        <ChevronDown open={isOpen} />
+      </button>
+
+      {isOpen ? (
+        <div className="absolute left-0 top-full z-40 mt-2 w-56 rounded-xl border border-osap-border bg-osap-surface p-1.5 text-osap-ink shadow-xl">
+          {group.items.map((item) => {
+            const text = labelFor(item);
+            const cls =
+              "block w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-osap-ink transition hover:bg-osap-accent-soft hover:text-osap-accent";
+            return (
+              <div key={item.to}>
+                {item.dividerBefore ? <hr className="my-1 border-osap-border" /> : null}
+                {item.external ? (
+                  <a
+                    href={item.sessionHandoff ? blogHomeUrl() : item.to}
+                    target={item.newTab ? "_blank" : undefined}
+                    rel={item.newTab ? "noopener noreferrer" : undefined}
+                    onClick={(e) => handleBlogClick(e, item)}
+                    className={cls}
+                  >
+                    {text}
+                  </a>
+                ) : (
+                  <NavLink to={item.to} onClick={onClose} className={cls}>
+                    {text}
+                  </NavLink>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useI18n();
-  return (
-    <>
-      <div
-        className={`fixed inset-0 z-30 bg-black/40 lg:hidden ${open ? "" : "hidden"}`}
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-osap-border bg-osap-surface transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <div className="px-5 py-5">
-          <Link to="/" onClick={onClose} className="flex items-center gap-3">
-            <img
-              src="/android-chrome-192x192.png"
-              alt=""
-              width={36}
-              height={36}
-              className="h-9 w-9 shrink-0 rounded-md"
-            />
-            <span className="leading-tight">
-              <span className="block font-display text-base font-semibold text-osap-accent">
-                {t("app.name")}
-              </span>
-              <span className="mt-0.5 block text-[10px] uppercase tracking-widest text-osap-muted">
-                {t("app.subtitle")}
-              </span>
-            </span>
-          </Link>
-        </div>
-        <nav
-          aria-label={t("nav.sectionContent")}
-          className="flex-1 overflow-y-auto px-3 pb-4"
-        >
-          <SidebarSection title={t("nav.sectionContent")} entries={CONTENT_ENTRIES} onNavigate={onClose} />
-          <SidebarSection title={t("nav.sectionYourSpace")} entries={SPACE_NAV} onNavigate={onClose} />
-        </nav>
-        <div className="border-t border-osap-border-strong px-3 py-3">
-          <ul className="space-y-0.5">
-            {BOTTOM_NAV.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  onClick={onClose}
-                  className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-bold text-osap-ink hover:bg-osap-accent-soft/60"
-                >
-                  <Icon name={item.icon} />
-                  {t(item.key)}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </aside>
-    </>
-  );
-}
-
-function TopBar({ onMenu }: { onMenu: () => void }) {
+function TopBar() {
   const { t } = useI18n();
   const { user, logout, isAdmin } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const navRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
   const blogReturnKey = "osap.blog.return_to";
+
   const handoffToBlog = useCallback(async () => {
     if (sessionStorage.getItem(blogReturnKey) !== "blog") return false;
-    // Consumir el retorno antes de esperar: evita dos handoffs simultáneos.
     sessionStorage.removeItem(blogReturnKey);
     let token = useAuth.getState().accessToken;
     if (!token) return false;
     try {
-      // El token recién emitido por el callback puede tardar un instante en ser
-      // aceptado por /auth/me. Si ocurre, renovamos antes de entregarlo al blog.
       await authClient.me(token);
     } catch {
       await useAuth.getState().refreshSession();
@@ -465,13 +213,40 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     submitBlogSessionHandoff(token, "/admin");
     return true;
   }, []);
+
   const { start: startOidc, error: oidcError } = useOidcLogin(handoffToBlog);
   const { unread, load: loadNotifications } = useNotifications();
   const [searchParams, setSearchParams] = useSearchParams();
+  const token = useAuth((s) => s.accessToken);
 
   useEffect(() => {
     if (user) void loadNotifications();
   }, [user, loadNotifications]);
+
+  useEffect(() => {
+    setOpenMenu(null);
+    setMobileOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const onDocClick = (e: globalThis.MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   useEffect(() => {
     const mode = searchParams.get("auth");
@@ -497,7 +272,6 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     })();
   };
 
-  // Sin sesión: pulsa "Iniciar sesión" → popup OIDC; si no se puede, panel de respaldo.
   const openAuth = () => {
     void (async () => {
       const opened = await startOidc();
@@ -505,83 +279,108 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     })();
   };
 
+  const labelFor = (item: MenuLink) => (item.key ? t(item.key) : (item.label ?? ""));
+
   return (
-    <header className="sticky top-0 z-20 border-b border-osap-border">
-      <div className="flex items-center gap-3 px-4 py-3 lg:px-6">
-        <button
-          type="button"
-          onClick={onMenu}
-          aria-label={t("nav.menu")}
-          className="rounded-md border border-osap-border p-2 lg:hidden"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M4 7h16M4 12h16M4 17h16" />
-          </svg>
-        </button>
-        <div className="min-w-0 flex-1">
-          <GlobalSearch />
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            to="/about/how-it-works"
-            aria-label={t("nav.help")}
-            className="hidden rounded-full border border-osap-border px-2.5 py-1 text-sm text-osap-muted hover:text-osap-accent sm:block"
+    <header ref={navRef} className="osap-topbar sticky top-0 z-30 border-b border-white/10 shadow-sm">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
+        {/* Izquierda: Hamburguesa móvil + Marca */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-label={t("nav.menu")}
+            aria-expanded={mobileOpen}
+            className="rounded-lg border border-white/20 p-2 text-white hover:bg-white/10 lg:hidden"
           >
-            ?
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+
+          <Link to="/" className="flex items-center gap-2.5">
+            <img
+              src="/android-chrome-192x192.png"
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 shrink-0 rounded-lg bg-white/95 p-0.5"
+            />
+            <span className="font-display text-lg tracking-tight text-white sm:text-xl">
+              {t("app.name")}
+            </span>
           </Link>
+
+          {/* Navegación principal (4 entradas limpias con desplegables) */}
+          <nav aria-label="Navegación principal" className="ml-4 hidden items-center gap-1 lg:flex">
+            {NAV_GROUPS.map((group) => (
+              <DesktopDropdown
+                key={group.id}
+                group={group}
+                isOpen={openMenu === group.id}
+                onToggle={() => setOpenMenu((cur) => (cur === group.id ? null : group.id))}
+                onClose={() => setOpenMenu(null)}
+              />
+            ))}
+            <a
+              href={chorusSessionUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-[#bfead8] transition hover:bg-white/10 hover:text-white"
+            >
+              {t("nav.chorus")}
+            </a>
+          </nav>
+        </div>
+
+        {/* Centro-derecha: Buscador compacto + utilidades + sesión */}
+        <div className="flex items-center gap-2">
+          <div className="hidden w-56 text-osap-ink xl:block">
+            <GlobalSearch />
+          </div>
+
           {user ? (
             <Link
               to="/notifications"
               aria-label={t("notifications.title")}
               title={t("notifications.title")}
-              className="relative hidden rounded-full border border-osap-border px-2.5 py-1 text-sm text-osap-muted hover:text-osap-accent sm:block"
+              className="relative hidden rounded-full border border-white/20 p-2 text-white/90 hover:bg-white/10 hover:text-white sm:inline-flex"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
                 <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               </svg>
               {unread > 0 ? (
-                <span className="absolute -right-1 -top-1 rounded-full bg-osap-accent px-1.5 text-[10px] font-semibold text-white">
+                <span className="absolute -right-1 -top-1 rounded-full bg-[#f2c968] px-1.5 text-[10px] font-bold text-[#1a0d30]">
                   {unread}
                 </span>
               ) : null}
             </Link>
           ) : null}
-          <a
-            href="/manual/"
-            target="_blank"
-            rel="noopener"
-            aria-label={t("nav.manual")}
-            title={t("nav.manual")}
-            className="hidden rounded-full border border-osap-border px-2.5 py-1 text-sm text-osap-muted hover:text-osap-accent sm:block"
-          >
-            {t("nav.manual")}
-          </a>
-          <LanguageSelect />
-          <DarkModeToggle />
+
+          <div className="text-osap-ink">
+            <LanguageSelect />
+          </div>
+          <div className="text-white">
+            <DarkModeToggle />
+          </div>
+
           {user === null ? (
             <div className="relative">
               <button
                 onClick={openAuth}
-                className="rounded-full bg-osap-accent px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-osap-accent/90"
+                className="rounded-full bg-[#f2c968] px-4 py-1.5 text-sm font-semibold text-[#1a0d30] shadow-sm transition hover:bg-[#f7d88a]"
               >
                 {t("auth.login")}
               </button>
               {oidcError && (
-                <p className="absolute right-0 top-full z-20 mt-1 w-60 text-right text-xs text-red-500">{oidcError}</p>
+                <p className="absolute right-0 top-full z-20 mt-1 w-60 rounded bg-white p-1.5 text-right text-xs text-red-600 shadow">
+                  {oidcError}
+                </p>
               )}
               {loginOpen && (
-                <div className="absolute right-0 top-full z-20 mt-2 w-60 rounded-md border border-osap-border bg-osap-surface p-3 shadow-card">
+                <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-osap-border bg-osap-surface p-3 text-osap-ink shadow-xl">
                   <div className="mb-2 flex gap-2 text-sm">
                     <button
                       type="button"
@@ -607,10 +406,10 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
               )}
             </div>
           ) : (
-            <>
+            <div className="flex items-center gap-1.5">
               <Link
                 to="/account"
-                className="max-w-[12rem] truncate rounded-full border border-osap-border px-3 py-1 text-sm hover:border-osap-accent hover:text-osap-accent"
+                className="max-w-[9rem] truncate rounded-full border border-white/25 bg-white/10 px-3 py-1 text-sm text-white hover:bg-white/20"
                 title="Mi cuenta"
               >
                 {user.name || user.email || "…"}
@@ -618,7 +417,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
               {isAdmin() && (
                 <Link
                   to="/admin"
-                  className="rounded-full border border-osap-border px-3 py-1 text-sm text-osap-accent hover:bg-osap-surface"
+                  className="rounded-full bg-[#f2c968] px-3 py-1 text-xs font-semibold text-[#1a0d30] hover:bg-[#f7d88a]"
                 >
                   {t("admin.title")}
                 </Link>
@@ -631,14 +430,86 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
                   }
                   window.location.assign(blogLogoutUrl(`${window.location.origin}/`));
                 }}
-                className="rounded-full border border-osap-border px-3 py-1 text-sm hover:bg-osap-surface"
+                className="hidden rounded-full border border-white/25 px-3 py-1 text-xs text-white/90 hover:bg-white/10 sm:inline-block"
               >
                 {t("auth.logout")}
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>
+
+      {/* Cajón móvil desplegable */}
+      {mobileOpen ? (
+        <div className="border-t border-white/10 bg-[#1a0d30] px-4 pb-5 pt-3 lg:hidden">
+          <div className="mb-3 text-osap-ink">
+            <GlobalSearch />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.id}>
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-[#ffe29a]">
+                  {group.label}
+                </p>
+                <ul className="space-y-1">
+                  {group.items.map((item) => {
+                    const text = labelFor(item);
+                    const cls = "block rounded px-2 py-1 text-sm text-white/90 hover:bg-white/10 hover:text-white";
+                    return (
+                      <li key={item.to}>
+                        {item.external ? (
+                          <a
+                            href={item.sessionHandoff ? blogHomeUrl() : item.to}
+                            target={item.newTab ? "_blank" : undefined}
+                            rel={item.newTab ? "noopener noreferrer" : undefined}
+                            onClick={(e) => {
+                              if (item.sessionHandoff && token) {
+                                e.preventDefault();
+                                submitBlogSessionHandoff(token, "/admin");
+                              }
+                              setMobileOpen(false);
+                            }}
+                            className={cls}
+                          >
+                            {text}
+                          </a>
+                        ) : (
+                          <NavLink to={item.to} onClick={() => setMobileOpen(false)} className={cls}>
+                            {text}
+                          </NavLink>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
+            <a
+              href={chorusSessionUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              className="rounded-lg bg-[#1d4537] px-3 py-1.5 text-sm font-medium text-[#d7f5e8]"
+            >
+              {t("nav.chorus")} →
+            </a>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  window.location.assign(blogLogoutUrl(`${window.location.origin}/`));
+                }}
+                className="rounded-lg border border-white/25 px-3 py-1.5 text-xs text-white/90"
+              >
+                {t("auth.logout")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -646,50 +517,52 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
 export function Footer() {
   const { t } = useI18n();
   return (
-    <footer className="py-4 text-center text-xs text-osap-muted" style={{ borderTop: "thin solid darkgray" }}>
-      {t("app.name")} · {t("app.subtitle")} — {t("app.poweredBy")} ·{" "}
-      <Link to="/about/how-it-works" className="text-osap-accent hover:underline">
-        {t("nav.howItWorks")}
-      </Link>
-      {" · "}
-      <Link to="/collaborators" className="text-osap-accent hover:underline">
-        {t("nav.collaborators")}
-      </Link>
-      {" · "}
-      <a href="/manual/" target="_blank" rel="noopener" className="text-osap-accent hover:underline">
-        {t("nav.manual")}
-      </a>
-      {" · "}
-      <Link to="/support" className="text-osap-accent hover:underline">
-        {t("nav.support")}
-      </Link>
-      {" · "}
-      <Link to="/aviso-legal" className="text-osap-accent hover:underline">
-        Aviso legal
-      </Link>
-      {" · "}
-      <Link to="/aviso-legal#retirada" className="text-osap-accent hover:underline">
-        Retirada de contenido
-      </Link>
-      {" · "}
-      <Link to="/privacidad" className="text-osap-accent hover:underline">
-        Privacidad
-      </Link>
-      {" · "}
-      <Link to="/cookies" className="text-osap-accent hover:underline">
-        Cookies
-      </Link>
-      {" · "}
-      <button
-        type="button"
-        onClick={() => openCookiePreferences()}
-        className="text-osap-accent hover:underline"
-      >
-        Configurar cookies
-      </button>
-      <span className="mt-1 block text-[11px] text-osap-muted">
-        {t("app.name")} v{__APP_VERSION__}
-      </span>
+    <footer className="border-t border-osap-border py-5 text-center text-xs text-osap-muted">
+      <div className="mx-auto max-w-6xl px-4">
+        {t("app.name")} · {t("app.subtitle")} — {t("app.poweredBy")} ·{" "}
+        <Link to="/about/how-it-works" className="text-osap-accent hover:underline">
+          {t("nav.howItWorks")}
+        </Link>
+        {" · "}
+        <Link to="/collaborators" className="text-osap-accent hover:underline">
+          {t("nav.collaborators")}
+        </Link>
+        {" · "}
+        <a href="/manual/" target="_blank" rel="noopener" className="text-osap-accent hover:underline">
+          {t("nav.manual")}
+        </a>
+        {" · "}
+        <Link to="/support" className="text-osap-accent hover:underline">
+          {t("nav.support")}
+        </Link>
+        {" · "}
+        <Link to="/aviso-legal" className="text-osap-accent hover:underline">
+          Aviso legal
+        </Link>
+        {" · "}
+        <Link to="/aviso-legal#retirada" className="text-osap-accent hover:underline">
+          Retirada de contenido
+        </Link>
+        {" · "}
+        <Link to="/privacidad" className="text-osap-accent hover:underline">
+          Privacidad
+        </Link>
+        {" · "}
+        <Link to="/cookies" className="text-osap-accent hover:underline">
+          Cookies
+        </Link>
+        {" · "}
+        <button
+          type="button"
+          onClick={() => openCookiePreferences()}
+          className="text-osap-accent hover:underline"
+        >
+          Configurar cookies
+        </button>
+        <span className="mt-1.5 block text-[11px] text-osap-muted">
+          {t("app.name")} v{__APP_VERSION__}
+        </span>
+      </div>
     </footer>
   );
 }
@@ -701,8 +574,6 @@ export function StorageBanner() {
   useEffect(() => {
     if (!health) void load();
   }, [health, load]);
-  // Solo hay aviso cuando osap-api en desarrollo está conectado a un storage real
-  // (read_only). El resto del tiempo no se muestra ningún aviso.
   if (!health || !health.read_only) return null;
   return (
     <div
@@ -720,44 +591,32 @@ export function Layout(): ReactNode {
   const showFooterAd = !["/admin", "/auth", "/account"].some((prefix) =>
     location.pathname.startsWith(prefix),
   );
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Carga GA solo si el usuario ya consintió la analítica (nunca antes).
   useEffect(() => {
     initAnalytics();
   }, []);
-  // SPA: cada cambio de ruta envía un page_view (solo con consentimiento).
   useEffect(() => {
     trackPageView(location.pathname);
   }, [location.pathname]);
-  // Cierra el drawer al navegar (móvil).
-  useEffect(() => {
-    setSidebarOpen(false);
-  }, [location.pathname]);
 
   return (
-    <div className="min-h-screen text-osap-ink">
+    <div className="osap-score-bg flex min-h-screen flex-col text-osap-ink">
       <StorageBanner />
-      <div className="flex min-h-screen">
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        <div className="osap-score-bg flex min-w-0 flex-1 flex-col">
-          <TopBar onMenu={() => setSidebarOpen(true)} />
-          <main className="mx-auto my-4 w-full max-w-5xl flex-1 rounded-2xl border border-osap-border bg-osap-surface px-4 py-6 shadow-card sm:my-6 sm:px-8 sm:py-8">
-            <Outlet />
-            {showFooterAd ? (
-              <AdSlot
-                placement="content_bottom"
-                pageType="static_page"
-                fallbackPlacement="footer"
-                minHeight={180}
-                maxAds={4}
-                className="mx-auto mt-8 w-full max-w-[900px]"
-              />
-            ) : null}
-          </main>
-          <Footer />
-        </div>
-      </div>
+      <TopBar />
+      <main className="mx-auto my-5 w-full max-w-6xl flex-1 rounded-2xl border border-osap-border bg-osap-surface px-4 py-6 shadow-card sm:my-7 sm:px-8 sm:py-8">
+        <Outlet />
+        {showFooterAd ? (
+          <AdSlot
+            placement="content_bottom"
+            pageType="static_page"
+            fallbackPlacement="footer"
+            minHeight={180}
+            maxAds={4}
+            className="mx-auto mt-8 w-full max-w-[900px]"
+          />
+        ) : null}
+      </main>
+      <Footer />
       <CookieConsent />
     </div>
   );

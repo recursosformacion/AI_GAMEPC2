@@ -102,17 +102,18 @@ html {
   background-position: 0 0;
 }
 
-/* Cabecera blanca translúcida, contenido sobre papel blanco y pie integrado con el fondo. */
-header {
-  background-color: color-mix(in srgb, var(--color-osap-surface) 92%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
+/* Contenido sobre papel blanco y pie integrado con el fondo marfil. */
 main {
   background-color: var(--color-osap-surface);
 }
 footer {
   background-color: var(--color-osap-bg);
+}
+
+/* Barra superior editorial morado-noche (sin sidebar fijo) */
+.osap-topbar {
+  background: linear-gradient(90deg, #160b29 0%, #241242 55%, #1b0e33 100%);
+  color: #ffffff;
 }
 
 /* Banda editorial de alto impacto (contraste WCAG AAA sobre morado-noche y verde bosque) */
