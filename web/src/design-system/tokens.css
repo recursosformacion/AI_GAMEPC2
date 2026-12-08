@@ -11,19 +11,19 @@ html {
 
 
 @theme {
-  --color-osap-bg: #f3e2c7;
-  --color-osap-bg-transparent: #f3e2c7; /* para el fondo de la app con partitura, que se mezcla con la tesela */
+  --color-osap-bg: #f7f4ee;
+  --color-osap-bg-transparent: #f7f4ee; /* papel marfil editorial alineado con Blog y Chorus */
   --color-osap-surface: #ffffff;
-  --color-osap-ink: #1c1c1e;
-  --color-osap-muted: #374151;
+  --color-osap-ink: #1a1a1d;
+  --color-osap-muted: #52525b;
   --text-xs: 0.8125rem;
   --text-sm: 0.9375rem;
   --color-osap-accent: #5b2d90;
-  --color-osap-accent-soft: #f0eaf7;
+  --color-osap-accent-soft: #f3eef9;
   --color-osap-accent-2: #0f7b6c; /* verde azulado para acentos secundarios */
   --color-osap-gold: #b08d57;
-  --color-osap-border: #d3cec6;
-  --color-osap-border-strong: #b8b1a6; /* líneas del shell (sidebar/top bar) */
+  --color-osap-border: #e6e1d8;
+  --color-osap-border-strong: #d5cfc4; /* líneas del shell (sidebar/top bar) */
   --color-osap-danger: #b42318;
   --color-osap-success: #067647;
 
@@ -31,8 +31,8 @@ html {
   --font-display: "Libre Caslon Display", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 
   /* Radios y sombras del sistema */
-  --radius-card: 0.75rem;
-  --shadow-card: 0 1px 2px rgb(28 28 30 / 0.04), 0 8px 24px rgb(28 28 30 / 0.06);
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(26 26 29 / 0.04), 0 6px 20px rgb(26 26 29 / 0.05);
 }
 
 /* Textura de partitura: tile SVG muy tenue (5 líneas + notas) para las superficies.
@@ -66,6 +66,17 @@ html {
   body {
     background-color: var(--color-osap-bg);
     color: var(--color-osap-ink);
+  }
+  aside {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-osap-border-strong) transparent;
+  }
+  aside::-webkit-scrollbar {
+    width: 6px;
+  }
+  aside::-webkit-scrollbar-thumb {
+    background: var(--color-osap-border-strong);
+    border-radius: 999px;
   }
   h1,
   h2 {

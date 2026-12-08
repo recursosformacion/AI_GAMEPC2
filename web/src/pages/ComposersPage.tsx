@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Envelope } from "../components/Envelope";
 import { SearchHelp } from "../components/SearchHelp";
-import { AdSlot } from "../components/AdSlot";
 import { WorksListModule, groupWorks } from "../components/WorksListModule";
 import { useI18n } from "../i18n/I18n";
 import type { TKey } from "../i18n/translations";
@@ -303,7 +302,6 @@ export function ComposersPage() {
       ) : null}
         </>
       )}
-      <AdSlot placement="content_inline" pageType="search_results" fallbackPlacement="composers" minHeight={220} />
     </div>
   );
 }

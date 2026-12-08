@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import type { OsapWorkDetails } from "../api/types";
 import { Spinner } from "../components/Spinner";
-import { AdSlot } from "../components/AdSlot";
 import { RepresentationActions } from "../components/RepresentationActions";
 import { SaveToWorkspaceButton } from "../components/SaveToWorkspaceButton";
 import { VideosLink } from "../components/VideosLink";
@@ -306,7 +305,6 @@ export function WorkPage() {
           </ul>
         )}
       </section>
-      <AdSlot placement="content_inline" pageType="work_detail" entityType="work" entityId={work.work_id ?? id} fallbackPlacement="work" minHeight={260} />
     </div>
   );
 }

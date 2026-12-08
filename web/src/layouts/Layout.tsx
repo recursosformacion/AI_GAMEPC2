@@ -743,17 +743,14 @@ export function Layout(): ReactNode {
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <div className="osap-score-bg flex min-w-0 flex-1 flex-col">
           <TopBar onMenu={() => setSidebarOpen(true)} />
-          <main
-            className="mx-auto my-4 w-full max-w-5xl flex-1 px-4 py-6 sm:my-6 sm:px-6 lg:px-8"
-            style={{ border: "thin solid darkgray" }}
-          >
+          <main className="mx-auto my-4 w-full max-w-5xl flex-1 rounded-card border border-osap-border bg-osap-bg/95 px-4 py-6 shadow-card sm:my-6 sm:px-6 lg:px-8">
             <Outlet />
             {showFooterAd ? (
               <AdSlot
                 placement="content_bottom"
                 pageType="static_page"
                 fallbackPlacement="footer"
-                minHeight={300}
+                minHeight={180}
                 maxAds={4}
                 className="mx-auto mt-8 w-full max-w-[900px]"
               />

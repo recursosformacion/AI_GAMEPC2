@@ -70,118 +70,117 @@ export function HomePage() {
   return (
     <div className="space-y-8">
       {/* Hero */}
-      <section className="py-8 text-center">
-        <h1 className="mx-auto max-w-2xl text-2xl font-bold text-osap-ink sm:text-3xl">
+      <section className="py-6 text-center sm:py-10">
+        <h1 className="mx-auto max-w-2xl text-3xl leading-[1.15] text-osap-ink sm:text-4xl">
           {t("home.headline")}
         </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-sm text-osap-muted">{t("home.subtitle")}</p>
-
-        <div className="mt-5 flex flex-wrap justify-center gap-3 text-sm">
-          <Link
-            to="/obras"
-            className="rounded border border-osap-border bg-osap-surface px-4 py-2 font-medium text-osap-accent hover:bg-osap-bg"
-          >
-            Explorar obras →
-          </Link>
-          <Link
-            to="/composers"
-            className="rounded border border-osap-border bg-osap-surface px-4 py-2 font-medium text-osap-accent hover:bg-osap-bg"
-          >
-            Explorar compositores →
-          </Link>
-        </div>
-
-        {/* Qué encontrarás */}
-        <div className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded border border-osap-border bg-osap-surface p-3 text-center">
-            <div className="text-2xl">🎼</div>
-            <h3 className="mt-1 font-semibold text-osap-ink">MusicXML</h3>
-            <p className="mt-1 text-xs text-osap-muted">{t("home.formatMusicxml")}</p>
-          </div>
-          <div className="rounded border border-osap-border bg-osap-surface p-3 text-center">
-            <div className="text-2xl">📄</div>
-            <h3 className="mt-1 font-semibold text-osap-ink">PDF</h3>
-            <p className="mt-1 text-xs text-osap-muted">{t("home.formatPdf")}</p>
-          </div>
-          <div className="rounded border border-osap-border bg-osap-surface p-3 text-center">
-            <div className="text-2xl">🎵</div>
-            <h3 className="mt-1 font-semibold text-osap-ink">MIDI</h3>
-            <p className="mt-1 text-xs text-osap-muted">{t("home.formatMidi")}</p>
-          </div>
-          <div className="rounded border border-osap-border bg-osap-surface p-3 text-center">
-            <div className="text-2xl">💰</div>
-            <h3 className="mt-1 font-semibold text-osap-ink">{t("home.formatPaid")}</h3>
-            <p className="mt-1 text-xs text-osap-muted">{t("home.formatPaidDesc")}</p>
-          </div>
-        </div>
-
-        <p className="mx-auto mt-7 max-w-xl font-medium text-osap-ink">{t("home.cta")}</p>
-        <p className="mt-2">
-          <a
-            href={`${chorusBaseUrl()}/alta.html`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-osap-accent hover:underline"
-          >
-            ¿Tienes un grupo o entidad? Solicita el alta en Chorus →
-          </a>
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-osap-muted sm:text-base">
+          {t("home.subtitle")}
         </p>
 
-        <form onSubmit={submit} className="mx-auto mt-3 max-w-xl">
-          <div className="flex gap-2">
+        {/* Buscador principal arriba del pliegue */}
+        <form onSubmit={submit} className="mx-auto mt-6 max-w-xl">
+          <div className="flex flex-col gap-2 rounded-xl border border-osap-border bg-osap-surface p-1.5 shadow-card focus-within:border-osap-accent sm:flex-row">
             <input
               aria-label="home-search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("home.searchPlaceholder")}
-              className="flex-1 rounded border border-osap-border bg-osap-surface px-3 py-2"
+              className="flex-1 bg-transparent px-3 py-2 text-sm text-osap-ink outline-none placeholder:text-osap-muted/70"
             />
-            <Button type="submit">{t("search")}</Button>
+            <Button type="submit" className="shrink-0 rounded-lg px-5">
+              {t("search")}
+            </Button>
           </div>
-          {hint(query) ? <p className="mt-1 text-left text-xs text-osap-muted">💡 {hint(query)}</p> : null}
+          {hint(query) ? <p className="mt-1.5 text-left text-xs text-osap-muted">{hint(query)}</p> : null}
 
-          <button type="button" onClick={() => setAdvanced((v) => !v)} className="mt-2 text-xs text-osap-accent">
-            {advanced ? t("home.advancedMinus") : t("home.advanced")}
-          </button>
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setAdvanced((v) => !v)}
+              className="font-medium text-osap-accent hover:underline"
+            >
+              {advanced ? t("home.advancedMinus") : t("home.advanced")}
+            </button>
+            <Link to="/obras" className="text-osap-muted hover:text-osap-accent hover:underline">
+              Explorar obras →
+            </Link>
+            <Link to="/composers" className="text-osap-muted hover:text-osap-accent hover:underline">
+              Explorar compositores →
+            </Link>
+          </div>
 
           {advanced ? (
-            <div className="mt-2 grid grid-cols-2 gap-2 text-left">
-              <label className="flex flex-col text-xs">
+            <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-osap-border bg-osap-surface p-3 text-left sm:grid-cols-3">
+              <label className="flex flex-col text-xs font-medium text-osap-muted">
                 {t("home.composer")}
-                <input aria-label="composer" value={composer} onChange={(e) => setComposer(e.target.value)} className="mt-1 rounded border border-osap-border bg-osap-surface px-2 py-1" />
+                <input aria-label="composer" value={composer} onChange={(e) => setComposer(e.target.value)} className="mt-1 rounded border border-osap-border bg-osap-surface px-2 py-1.5 text-sm text-osap-ink" />
               </label>
-              <label className="flex flex-col text-xs">
+              <label className="flex flex-col text-xs font-medium text-osap-muted">
                 {t("home.title")}
-                <input aria-label="title" value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 rounded border border-osap-border bg-osap-surface px-2 py-1" />
+                <input aria-label="title" value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 rounded border border-osap-border bg-osap-surface px-2 py-1.5 text-sm text-osap-ink" />
               </label>
-              <label className="flex flex-col text-xs">
+              <label className="flex flex-col text-xs font-medium text-osap-muted">
                 {t("home.catalogue")}
-                <input aria-label="catalogue" value={catalogue} onChange={(e) => setCatalogue(e.target.value)} className="mt-1 rounded border border-osap-border bg-osap-surface px-2 py-1" />
+                <input aria-label="catalogue" value={catalogue} onChange={(e) => setCatalogue(e.target.value)} className="mt-1 rounded border border-osap-border bg-osap-surface px-2 py-1.5 text-sm text-osap-ink" />
               </label>
             </div>
           ) : null}
         </form>
+
+        {/* Qué encontrarás */}
+        <div className="mx-auto mt-8 grid max-w-3xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { badge: "XML", title: "MusicXML", desc: t("home.formatMusicxml") },
+            { badge: "PDF", title: "PDF", desc: t("home.formatPdf") },
+            { badge: "MID", title: "MIDI", desc: t("home.formatMidi") },
+            { badge: "OSAP", title: t("home.formatPaid"), desc: t("home.formatPaidDesc") },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="rounded-xl border border-osap-border bg-osap-surface p-4 text-left shadow-card transition hover:-translate-y-0.5 hover:border-osap-border-strong"
+            >
+              <span className="inline-flex h-7 min-w-8 items-center justify-center rounded-md bg-osap-accent-soft px-2 text-[11px] font-bold tracking-wider text-osap-accent">
+                {item.badge}
+              </span>
+              <h3 className="mt-2.5 text-sm font-semibold text-osap-ink">{item.title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-osap-muted">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-6 text-sm text-osap-muted">
+          ¿Tienes un grupo o entidad?{" "}
+          <a
+            href={`${chorusBaseUrl()}/alta.html`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-osap-accent hover:underline"
+          >
+            Solicita el alta en Chorus →
+          </a>
+        </p>
       </section>
 
       {/* ¿Cómo funciona OSAP? */}
-      <section className="rounded border border-osap-border bg-osap-surface p-5">
-        <h2 className="text-center text-lg font-semibold">{t("home.whatIsTitle")}</h2>
+      <section className="rounded-xl border border-osap-border bg-osap-surface p-6 shadow-card">
+        <h2 className="text-center text-xl text-osap-ink">{t("home.whatIsTitle")}</h2>
         <p className="mx-auto mt-1 max-w-2xl text-center text-sm text-osap-muted">{t("home.notRepo")}</p>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-3">
           <div className="text-center">
-            <div className="text-2xl">🔎</div>
-            <h3 className="mt-1 font-semibold uppercase tracking-wide text-osap-accent">{t("home.discover")}</h3>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-osap-accent-soft text-xs font-bold text-osap-accent">1</span>
+            <h3 className="mt-2 text-xs font-semibold uppercase tracking-wider text-osap-accent">{t("home.discover")}</h3>
             <p className="mt-1 text-sm text-osap-muted">{t("home.discoverDesc")}</p>
           </div>
           <div className="text-center">
-            <div className="text-2xl">🎼</div>
-            <h3 className="mt-1 font-semibold uppercase tracking-wide text-osap-accent">{t("home.understand")}</h3>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-osap-accent-soft text-xs font-bold text-osap-accent">2</span>
+            <h3 className="mt-2 text-xs font-semibold uppercase tracking-wider text-osap-accent">{t("home.understand")}</h3>
             <p className="mt-1 text-sm text-osap-muted">{t("home.understandDesc")}</p>
           </div>
           <div className="text-center">
-            <div className="text-2xl">🔗</div>
-            <h3 className="mt-1 font-semibold uppercase tracking-wide text-osap-accent">{t("home.access")}</h3>
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-osap-accent-soft text-xs font-bold text-osap-accent">3</span>
+            <h3 className="mt-2 text-xs font-semibold uppercase tracking-wider text-osap-accent">{t("home.access")}</h3>
             <p className="mt-1 text-sm text-osap-muted">{t("home.accessDesc")}</p>
           </div>
         </div>
