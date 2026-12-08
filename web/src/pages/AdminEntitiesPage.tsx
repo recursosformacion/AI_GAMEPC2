@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { apiClient } from "../api/ApiClient";
 import { Button } from "../components/Button";
-import type { AmigosCoralDetails, AmigosGroup } from "../api/types";
+import type { AmigosCatalogItem, AmigosCoralDetails, AmigosGroup, Instrument } from "../api/types";
 
 interface Manager {
   user_id: string;
@@ -47,6 +47,103 @@ const FORMATION_TYPES = [
   ["female", "Femenina"],
   ["other", "Otra"],
 ] as const;
+
+const DEFAULT_VOICES: readonly (readonly [string, string])[] = [
+  ["soprano", "Soprano"],
+  ["soprano_1", "Soprano 1"],
+  ["soprano_2", "Soprano 2"],
+  ["mezzo", "Mezzosoprano"],
+  ["alto", "Contralto"],
+  ["tenor", "Tenor"],
+  ["tenor_1", "Tenor 1"],
+  ["tenor_2", "Tenor 2"],
+  ["baritone", "Barítono"],
+  ["bass", "Bajo"],
+];
+
+const DEFAULT_ADMIN_ROLES: readonly (readonly [string, string])[] = [
+  ["president", "Presidencia"],
+  ["secretary", "Secretaría"],
+  ["treasurer", "Tesorería"],
+  ["board_member", "Vocalía"],
+  ["librarian", "Bibliotecario/a"],
+];
+
+const DEFAULT_MUSICAL_ROLES: readonly (readonly [string, string])[] = [
+  ["music_director", "Dirección"],
+  ["assistant_director", "Subdirección"],
+  ["vocal_coach", "Preparación vocal"],
+  ["singer", "Coralista"],
+  ["section_leader", "Jefe de cuerda"],
+  ["concertmaster", "Concertino"],
+  ["coordinator", "Coordinación"],
+  ["musician", "Músico"],
+];
+
+const VOICE_CODE_SET = new Set(DEFAULT_VOICES.map(([code]) => code));
+
+interface CatalogRowState {
+  id?: string | null;
+  code: string;
+  name: string;
+  enabled: boolean;
+}
+
+const FIELD_LABEL_CLS =
+  "block text-xs font-semibold uppercase tracking-wide text-osap-ink";
+const FIELD_INPUT_CLS =
+  "mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20";
+
+function slugifyCode(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+}
+
+function mergeTemplateRows(
+  templates: readonly (readonly [string, string])[],
+  saved: AmigosCatalogItem[],
+  defaultEnabledCodes?: ReadonlySet<string>,
+): CatalogRowState[] {
+  const byCode = new Map<string, AmigosCatalogItem>();
+  const extras: CatalogRowState[] = [];
+  for (const item of saved) {
+    const code = (item.code || slugifyCode(item.name)).trim();
+    if (code && templates.some(([tplCode]) => tplCode === code)) {
+      byCode.set(code, item);
+    } else if (item.name.trim()) {
+      extras.push({
+        id: item.id ?? null,
+        code: code || slugifyCode(item.name),
+        name: item.name,
+        enabled: true,
+      });
+    }
+  }
+  const hasSaved = saved.length > 0;
+  const rows: CatalogRowState[] = templates.map(([code, defaultLabel]) => {
+    const match = byCode.get(code);
+    if (match) {
+      return {
+        id: match.id ?? null,
+        code,
+        name: match.name || defaultLabel,
+        enabled: true,
+      };
+    }
+    return {
+      id: null,
+      code,
+      name: defaultLabel,
+      enabled: !hasSaved && Boolean(defaultEnabledCodes?.has(code)),
+    };
+  });
+  return [...rows, ...extras];
+}
 
 interface UnifiedDraft {
   name: string;
@@ -128,24 +225,37 @@ export default function AdminEntitiesPage() {
   const [entities, setEntities] = useState<AdminEntity[]>([]);
   const [users, setUsers] = useState<AdminUserOption[]>([]);
   const [groups, setGroups] = useState<AmigosGroup[]>([]);
+  const [instruments, setInstruments] = useState<Instrument[]>([]);
   const [editingGroup, setEditingGroup] = useState<AmigosGroup | null>(null);
   const [editingEntity, setEditingEntity] = useState<AdminEntity | null>(null);
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<UnifiedDraft>(EMPTY_DRAFT);
+  const [voiceRows, setVoiceRows] = useState<CatalogRowState[]>([]);
+  const [instrumentRows, setInstrumentRows] = useState<CatalogRowState[]>([]);
+  const [adminRoleRows, setAdminRoleRows] = useState<CatalogRowState[]>([]);
+  const [musicalRoleRows, setMusicalRoleRows] = useState<CatalogRowState[]>([]);
+  const [selectedInstrument, setSelectedInstrument] = useState("");
+  const [customInstrumentLabel, setCustomInstrumentLabel] = useState("");
   const [managerId, setManagerId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = async (): Promise<{ entityRows: AdminEntity[]; groupRows: AmigosGroup[] }> => {
-    const [entityRows, userRows, groupRows] = await Promise.all([
+    const [entityRows, userRows, groupRows, instRows] = await Promise.all([
       apiClient.get<AdminEntity[]>("/admin/entities"),
       apiClient.get<AdminUserOption[]>("/admin/users"),
       apiClient.getAmigosGroups(true),
+      apiClient.getInstruments().catch(() => [] as Instrument[]),
     ]);
     setEntities(entityRows);
     setUsers(userRows);
     setGroups(groupRows);
+    setInstruments(
+      [...instRows]
+        .filter((i) => (i.works_count ?? 1) > 0)
+        .sort((a, b) => (a.name_es || a.name_en).localeCompare(b.name_es || b.name_en, "es")),
+    );
     return { entityRows, groupRows };
   };
 
@@ -178,10 +288,33 @@ export default function AdminEntitiesPage() {
         });
         await load();
       }
-      let coral: AmigosCoralDetails | null = null;
-      if (String(group.kind) === "coral") {
-        coral = await apiClient.getAmigosCoralDetails(group.id).catch(() => null);
-      }
+      const [coral, catalog] = await Promise.all([
+        String(group.kind) === "coral"
+          ? apiClient.getAmigosCoralDetails(group.id).catch(() => null)
+          : Promise.resolve(null as AmigosCoralDetails | null),
+        apiClient.getAmigosGroupCatalog(group.id).catch(() => ({
+          admin: [] as AmigosCatalogItem[],
+          musical: [] as AmigosCatalogItem[],
+          section: [] as AmigosCatalogItem[],
+        })),
+      ]);
+      const savedVoices = catalog.section.filter((item) =>
+        VOICE_CODE_SET.has((item.code || slugifyCode(item.name)).trim()),
+      );
+      const savedInstruments = catalog.section
+        .filter((item) => !VOICE_CODE_SET.has((item.code || slugifyCode(item.name)).trim()))
+        .map((item) => ({
+          id: item.id ?? null,
+          code: (item.code || `inst_${slugifyCode(item.name)}`).trim(),
+          name: item.name,
+          enabled: true,
+        }));
+      setVoiceRows(mergeTemplateRows(DEFAULT_VOICES, savedVoices));
+      setInstrumentRows(savedInstruments);
+      setAdminRoleRows(mergeTemplateRows(DEFAULT_ADMIN_ROLES, catalog.admin));
+      setMusicalRoleRows(mergeTemplateRows(DEFAULT_MUSICAL_ROLES, catalog.musical));
+      setSelectedInstrument("");
+      setCustomInstrumentLabel("");
       setCreating(false);
       setEditingGroup(group);
       setEditingEntity(entity);
@@ -219,8 +352,44 @@ export default function AdminEntitiesPage() {
     setEditingGroup(null);
     setEditingEntity(null);
     setDraft(EMPTY_DRAFT);
+    setVoiceRows(
+      mergeTemplateRows(DEFAULT_VOICES, [], new Set(["soprano", "alto", "tenor", "bass"])),
+    );
+    setInstrumentRows([]);
+    setAdminRoleRows(
+      mergeTemplateRows(
+        DEFAULT_ADMIN_ROLES,
+        [],
+        new Set(["president", "secretary", "treasurer", "board_member"]),
+      ),
+    );
+    setMusicalRoleRows(
+      mergeTemplateRows(
+        DEFAULT_MUSICAL_ROLES,
+        [],
+        new Set(["music_director", "assistant_director", "singer"]),
+      ),
+    );
+    setSelectedInstrument("");
+    setCustomInstrumentLabel("");
     setError(null);
     setMessage(null);
+  };
+
+  const addInstrumentRow = () => {
+    const inst = instruments.find((i) => String(i.id) === selectedInstrument);
+    const instLabel = inst ? (inst.name_es || inst.name_en) : "";
+    const label = customInstrumentLabel.trim() || instLabel;
+    if (!label) return;
+    const baseCode = inst?.code ? `inst_${slugifyCode(inst.code)}` : `inst_${slugifyCode(label)}`;
+    let code = baseCode;
+    let suffix = 2;
+    while (instrumentRows.some((r) => r.code === code)) {
+      code = `${baseCode}_${suffix++}`;
+    }
+    setInstrumentRows((prev) => [...prev, { id: null, code, name: label, enabled: true }]);
+    setSelectedInstrument("");
+    setCustomInstrumentLabel("");
   };
 
   const closeEditor = () => {
@@ -300,6 +469,50 @@ export default function AdminEntitiesPage() {
           languages: splitCsv(draft.languages),
         });
       }
+
+      const catalogItems: AmigosCatalogItem[] = [];
+      let sortOrder = 0;
+      for (const row of adminRoleRows) {
+        if (!row.enabled || !row.name.trim()) continue;
+        catalogItems.push({
+          id: row.id ?? undefined,
+          scope: "admin",
+          code: row.code,
+          name: row.name.trim(),
+          sort_order: sortOrder++,
+        });
+      }
+      for (const row of musicalRoleRows) {
+        if (!row.enabled || !row.name.trim()) continue;
+        catalogItems.push({
+          id: row.id ?? undefined,
+          scope: "musical",
+          code: row.code,
+          name: row.name.trim(),
+          sort_order: sortOrder++,
+        });
+      }
+      for (const row of voiceRows) {
+        if (!row.enabled || !row.name.trim()) continue;
+        catalogItems.push({
+          id: row.id ?? undefined,
+          scope: "section",
+          code: row.code,
+          name: row.name.trim(),
+          sort_order: sortOrder++,
+        });
+      }
+      for (const row of instrumentRows) {
+        if (!row.enabled || !row.name.trim()) continue;
+        catalogItems.push({
+          id: row.id ?? undefined,
+          scope: "section",
+          code: row.code,
+          name: row.name.trim(),
+          sort_order: sortOrder++,
+        });
+      }
+      await apiClient.updateAmigosGroupCatalog(targetGroup.id, catalogItems);
 
       await load();
       setCreating(false);
@@ -449,17 +662,17 @@ export default function AdminEntitiesPage() {
             <h2 className="text-xl text-osap-ink">Datos generales</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label className="text-sm sm:col-span-2">
-                <span className="block font-medium">Nombre de la entidad</span>
+                <span className={FIELD_LABEL_CLS}>Nombre de la entidad</span>
                 <input
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
               </label>
               <label className="text-sm">
-                <span className="block font-medium">Tipo</span>
+                <span className={FIELD_LABEL_CLS}>Tipo</span>
                 <select
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.kind}
                   onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
                 >
@@ -471,28 +684,28 @@ export default function AdminEntitiesPage() {
                 </select>
               </label>
               <label className="text-sm">
-                <span className="block font-medium">Correo de contacto</span>
+                <span className={FIELD_LABEL_CLS}>Correo de contacto</span>
                 <input
                   type="email"
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.email}
                   onChange={(e) => setDraft({ ...draft, email: e.target.value })}
                 />
               </label>
               <label className="text-sm">
-                <span className="block font-medium">Sitio web</span>
+                <span className={FIELD_LABEL_CLS}>Sitio web</span>
                 <input
                   type="url"
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.website}
                   placeholder="https://…"
                   onChange={(e) => setDraft({ ...draft, website: e.target.value })}
                 />
               </label>
               <label className="text-sm">
-                <span className="block font-medium">Estado</span>
+                <span className={FIELD_LABEL_CLS}>Estado</span>
                 <select
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.status}
                   onChange={(e) => setDraft({ ...draft, status: e.target.value })}
                 >
@@ -501,9 +714,9 @@ export default function AdminEntitiesPage() {
                 </select>
               </label>
               <label className="text-sm">
-                <span className="block font-medium">Modalidad editorial</span>
+                <span className={FIELD_LABEL_CLS}>Modalidad editorial</span>
                 <select
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.editorial_mode}
                   onChange={(e) => setDraft({ ...draft, editorial_mode: e.target.value })}
                 >
@@ -512,19 +725,19 @@ export default function AdminEntitiesPage() {
                 </select>
               </label>
               <label className="text-sm sm:col-span-2 lg:col-span-3">
-                <span className="block font-medium">Descripción pública</span>
+                <span className={FIELD_LABEL_CLS}>Descripción pública</span>
                 <textarea
                   rows={3}
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.description}
                   onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                 />
               </label>
               <label className="text-sm sm:col-span-2 lg:col-span-3">
-                <span className="block font-medium">Notas técnicas / historia</span>
+                <span className={FIELD_LABEL_CLS}>Notas técnicas / historia</span>
                 <textarea
                   rows={2}
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.technical_description}
                   onChange={(e) => setDraft({ ...draft, technical_description: e.target.value })}
                 />
@@ -538,42 +751,42 @@ export default function AdminEntitiesPage() {
               <h2 className="text-xl text-osap-ink">Ficha coral</h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-sm">
-                  <span className="block font-medium">Localidad</span>
+                  <span className={FIELD_LABEL_CLS}>Localidad</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.locality}
                     onChange={(e) => setDraft({ ...draft, locality: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Región / Provincia</span>
+                  <span className={FIELD_LABEL_CLS}>Región / Provincia</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.region}
                     onChange={(e) => setDraft({ ...draft, region: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">País (ISO)</span>
+                  <span className={FIELD_LABEL_CLS}>País (ISO)</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.country_code}
                     placeholder="ES"
                     onChange={(e) => setDraft({ ...draft, country_code: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Sede / lugar de ensayo</span>
+                  <span className={FIELD_LABEL_CLS}>Sede / lugar de ensayo</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.venue}
                     onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Formación vocal</span>
+                  <span className={FIELD_LABEL_CLS}>Formación vocal</span>
                   <select
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.formation_type}
                     onChange={(e) => setDraft({ ...draft, formation_type: e.target.value })}
                   >
@@ -585,54 +798,54 @@ export default function AdminEntitiesPage() {
                   </select>
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">N.º de miembros</span>
+                  <span className={FIELD_LABEL_CLS}>N.º de miembros</span>
                   <input
                     type="number"
                     min={0}
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.member_count}
                     onChange={(e) => setDraft({ ...draft, member_count: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Año / fecha de fundación</span>
+                  <span className={FIELD_LABEL_CLS}>Año / fecha de fundación</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.foundation_date}
                     placeholder="Ej. 1984"
                     onChange={(e) => setDraft({ ...draft, foundation_date: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Dirección musical</span>
+                  <span className={FIELD_LABEL_CLS}>Dirección musical</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.director_label}
                     onChange={(e) => setDraft({ ...draft, director_label: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Correo público</span>
+                  <span className={FIELD_LABEL_CLS}>Correo público</span>
                   <input
                     type="email"
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.public_email}
                     onChange={(e) => setDraft({ ...draft, public_email: e.target.value })}
                   />
                 </label>
                 <label className="text-sm sm:col-span-2">
-                  <span className="block font-medium">Repertorio (separado por comas)</span>
+                  <span className={FIELD_LABEL_CLS}>Repertorio (separado por comas)</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.repertoire}
                     placeholder="Polifonía renacentista, música sacra, folclore…"
                     onChange={(e) => setDraft({ ...draft, repertoire: e.target.value })}
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="block font-medium">Idiomas (separados por comas)</span>
+                  <span className={FIELD_LABEL_CLS}>Idiomas (separados por comas)</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                    className={FIELD_INPUT_CLS}
                     value={draft.languages}
                     placeholder="es, ca, la…"
                     onChange={(e) => setDraft({ ...draft, languages: e.target.value })}
@@ -642,14 +855,233 @@ export default function AdminEntitiesPage() {
             </section>
           ) : null}
 
-          {/* Bloque 3: Gestores */}
+          {/* Bloque 3A: Voces de la agrupación */}
+          <section className="rounded-2xl border border-osap-border bg-osap-surface p-6 shadow-card">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-xl text-osap-ink">Voces de la agrupación</h2>
+              <span className="text-xs text-osap-muted">
+                Marca las voces que existen en esta agrupación y personaliza su nombre si lo deseas (el código interno se mantiene).
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {voiceRows.map((row, idx) => (
+                <div
+                  key={row.code}
+                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition ${
+                    row.enabled
+                      ? "border-osap-accent/50 bg-osap-accent-soft/30"
+                      : "border-slate-200 bg-slate-50/70 opacity-75"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={row.enabled}
+                    onChange={(e) =>
+                      setVoiceRows((prev) =>
+                        prev.map((item, i) => (i === idx ? { ...item, enabled: e.target.checked } : item)),
+                      )
+                    }
+                    className="h-4 w-4 shrink-0 accent-osap-accent"
+                    aria-label={`Activar ${row.name}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <input
+                      type="text"
+                      value={row.name}
+                      disabled={!row.enabled}
+                      onChange={(e) =>
+                        setVoiceRows((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
+                        )
+                      }
+                      className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-900 focus:border-osap-accent focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                    <span className="mt-0.5 block font-mono text-[10px] text-osap-muted">{row.code}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Bloque 3B: Instrumentos de la agrupación */}
+          <section className="rounded-2xl border border-osap-border bg-osap-surface p-6 shadow-card">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-xl text-osap-ink">Instrumentos de la agrupación</h2>
+              <span className="text-xs text-osap-muted">
+                Añade instrumentos del catálogo oficial (p. ej. piano acompañante, órgano, cuerda o viento).
+              </span>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <label className="text-sm">
+                <span className={FIELD_LABEL_CLS}>Instrumento del catálogo</span>
+                <select
+                  className={FIELD_INPUT_CLS}
+                  value={selectedInstrument}
+                  onChange={(e) => setSelectedInstrument(e.target.value)}
+                >
+                  <option value="">— Seleccionar instrumento —</option>
+                  {instruments.map((inst) => (
+                    <option key={inst.id} value={String(inst.id)}>
+                      {inst.name_es || inst.name_en}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className={FIELD_LABEL_CLS}>Nombre en tu agrupación (opcional)</span>
+                <input
+                  className={FIELD_INPUT_CLS}
+                  value={customInstrumentLabel}
+                  placeholder="Ej. Piano acompañante, Violín I…"
+                  onChange={(e) => setCustomInstrumentLabel(e.target.value)}
+                />
+              </label>
+              <Button
+                disabled={!selectedInstrument && !customInstrumentLabel.trim()}
+                onClick={addInstrumentRow}
+              >
+                + Añadir instrumento
+              </Button>
+            </div>
+            {instrumentRows.length > 0 ? (
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {instrumentRows.map((row, idx) => (
+                  <div
+                    key={row.code}
+                    className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 shadow-sm"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <input
+                        type="text"
+                        value={row.name}
+                        onChange={(e) =>
+                          setInstrumentRows((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
+                          )
+                        }
+                        className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 focus:border-osap-accent focus:outline-none"
+                      />
+                      <span className="mt-0.5 block font-mono text-[10px] text-osap-muted">{row.code}</span>
+                    </div>
+                    <Button
+                      onClick={() =>
+                        setInstrumentRows((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      Quitar
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-osap-muted">
+                No hay instrumentos añadidos todavía. Usa el selector superior para incorporar los que utilice la agrupación.
+              </p>
+            )}
+          </section>
+
+          {/* Bloque 3C: Roles administrativos y musicales */}
+          <section className="rounded-2xl border border-osap-border bg-osap-surface p-6 shadow-card">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-xl text-osap-ink">Roles y cargos de la agrupación</h2>
+              <span className="text-xs text-osap-muted">
+                Marca los roles activos y adapta el texto a tu coral; OSAP y Chorus los reconocen por su código interno.
+              </span>
+            </div>
+            <div className="mt-4 grid gap-6 lg:grid-cols-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-osap-accent">
+                  Cargos administrativos
+                </h3>
+                <div className="mt-2.5 space-y-2">
+                  {adminRoleRows.map((row, idx) => (
+                    <div
+                      key={row.code}
+                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 ${
+                        row.enabled
+                          ? "border-osap-accent/40 bg-white"
+                          : "border-slate-200 bg-slate-50 opacity-75"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={row.enabled}
+                        onChange={(e) =>
+                          setAdminRoleRows((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, enabled: e.target.checked } : item)),
+                          )
+                        }
+                        className="h-4 w-4 shrink-0 accent-osap-accent"
+                        aria-label={`Activar cargo ${row.name}`}
+                      />
+                      <input
+                        type="text"
+                        value={row.name}
+                        disabled={!row.enabled}
+                        onChange={(e) =>
+                          setAdminRoleRows((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-900 focus:border-osap-accent focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                      <span className="shrink-0 font-mono text-[10px] text-osap-muted">{row.code}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-osap-accent">
+                  Roles musicales
+                </h3>
+                <div className="mt-2.5 space-y-2">
+                  {musicalRoleRows.map((row, idx) => (
+                    <div
+                      key={row.code}
+                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 ${
+                        row.enabled
+                          ? "border-osap-accent/40 bg-white"
+                          : "border-slate-200 bg-slate-50 opacity-75"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={row.enabled}
+                        onChange={(e) =>
+                          setMusicalRoleRows((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, enabled: e.target.checked } : item)),
+                          )
+                        }
+                        className="h-4 w-4 shrink-0 accent-osap-accent"
+                        aria-label={`Activar rol musical ${row.name}`}
+                      />
+                      <input
+                        type="text"
+                        value={row.name}
+                        disabled={!row.enabled}
+                        onChange={(e) =>
+                          setMusicalRoleRows((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-900 focus:border-osap-accent focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                      <span className="shrink-0 font-mono text-[10px] text-osap-muted">{row.code}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Bloque 4: Gestores */}
           <section className="rounded-2xl border border-osap-border bg-osap-surface p-6 shadow-card">
             <h2 className="text-xl text-osap-ink">Gestores de Chorus</h2>
             {creating ? (
               <label className="mt-3 block max-w-md text-sm">
-                <span className="block font-medium">Gestor inicial (opcional)</span>
+                <span className={FIELD_LABEL_CLS}>Gestor inicial (opcional)</span>
                 <select
-                  className="mt-1 w-full rounded-lg border border-osap-border bg-white px-3 py-2 text-sm"
+                  className={FIELD_INPUT_CLS}
                   value={draft.manager_user_id}
                   onChange={(e) => setDraft({ ...draft, manager_user_id: e.target.value })}
                 >

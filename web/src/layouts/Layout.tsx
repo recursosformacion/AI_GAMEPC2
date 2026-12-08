@@ -323,7 +323,7 @@ function TopBar() {
               />
             ))}
             <a
-              href={chorusSessionUrl()}
+              href={chorusSessionUrl(Boolean(user))}
               target="_blank"
               rel="noopener noreferrer"
               referrerPolicy="no-referrer"
@@ -488,7 +488,7 @@ function TopBar() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <a
-                href={chorusSessionUrl()}
+                href={chorusSessionUrl(Boolean(user))}
                 target="_blank"
                 rel="noopener noreferrer"
                 referrerPolicy="no-referrer"

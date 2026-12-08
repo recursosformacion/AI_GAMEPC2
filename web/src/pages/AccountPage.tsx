@@ -173,34 +173,34 @@ export function AccountPage() {
       <section className="space-y-3 rounded border border-osap-border bg-osap-surface p-4">
         <h2 className="text-sm font-semibold">Datos de cuenta</h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm text-osap-muted">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
             Nombre visible
             <input
               value={name}
               disabled={busy}
               onChange={(e) => setName(e.target.value)}
-              className="rounded border border-osap-border bg-osap-bg px-3 py-2 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20"
             />
           </label>
-          <label className="grid gap-1 text-sm text-osap-muted">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
             Nickname
             <input
               value={nickname}
               disabled={busy}
               onChange={(e) => setNickname(e.target.value)}
-              className="rounded border border-osap-border bg-osap-bg px-3 py-2 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20"
             />
           </label>
         </div>
         <button
-          className="rounded bg-osap-accent px-3 py-1 text-sm text-white"
+          className="rounded-lg bg-osap-accent px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-95"
           disabled={busy}
           onClick={saveName}
         >
           Guardar nombre y nickname
         </button>
-        <p className="text-sm text-osap-muted">Email: {profile?.email ?? user?.email ?? "—"}</p>
-        <label className="grid gap-1 text-sm text-osap-muted">
+        <p className="text-sm text-osap-muted">Email: <strong className="text-osap-ink">{profile?.email ?? user?.email ?? "—"}</strong></p>
+        <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
           Teléfono (opcional, para WhatsApp)
           <div className="flex gap-2">
             <input
@@ -209,10 +209,10 @@ export function AccountPage() {
               maxLength={32}
               placeholder="+34 600 123 456"
               onChange={(e) => setPhone(e.target.value)}
-              className="flex-1 rounded border border-osap-border bg-osap-bg px-3 py-2 text-sm"
+              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20"
             />
             <button
-              className="rounded border border-osap-border px-3 py-1 text-sm"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-osap-ink hover:bg-slate-50"
               disabled={busy}
               onClick={savePhone}
             >
@@ -287,12 +287,12 @@ export function AccountPage() {
           {selectedMembership ? "Roles y sección en el grupo" : "Solicitar acceso o configurar grupo"}
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm text-osap-muted">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
             Nombre del grupo
             <select
               value={requestGroupId}
               onChange={(e) => setRequestGroupId(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20"
             >
               <option value="">— Elegir grupo —</option>
               {allGroups.map((group) => {
@@ -306,13 +306,13 @@ export function AccountPage() {
               })}
             </select>
           </label>
-          <label className="text-sm text-osap-muted">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
             Cargo administrativo
             <select
               value={requestAdmin}
               disabled={!requestGroupId}
               onChange={(e) => setRequestAdmin(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20 disabled:bg-slate-100 disabled:opacity-60"
             >
               <option value="">Sin cargo</option>
               {requestCatalog.admin.map((item) => (
@@ -320,13 +320,13 @@ export function AccountPage() {
               ))}
             </select>
           </label>
-          <label className="text-sm text-osap-muted">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
             Rol musical
             <select
               value={requestMusical}
               disabled={!requestGroupId}
               onChange={(e) => setRequestMusical(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20 disabled:bg-slate-100 disabled:opacity-60"
             >
               <option value="">Sin rol musical</option>
               {requestCatalog.musical.map((item) => (
@@ -335,18 +335,18 @@ export function AccountPage() {
             </select>
           </label>
           {!selectedMembership ? (
-            <label className="text-sm text-osap-muted">
+            <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
               Código de invitación (opcional)
-              <input value={requestCode} onChange={(e) => setRequestCode(e.target.value)} className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm" placeholder="Ej. 7KQ4M2" />
+              <input value={requestCode} onChange={(e) => setRequestCode(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20" placeholder="Ej. 7KQ4M2" />
             </label>
           ) : null}
-          <label className="text-sm text-osap-muted">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
             Sección / cuerda
             <select
               value={requestSection}
               disabled={!requestGroupId}
               onChange={(e) => setRequestSection(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20 disabled:bg-slate-100 disabled:opacity-60"
             >
               <option value="">Sin sección</option>
               {requestCatalog.section.map((item) => (
