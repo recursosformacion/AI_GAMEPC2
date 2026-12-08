@@ -85,11 +85,11 @@ export function ExplorePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <section className="osap-hero-band rounded-2xl px-6 py-8 text-center shadow-md sm:px-10">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#f3d89b]">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ffe29a]">
           Explorar el ecosistema musical
         </p>
         <h1 className="mt-2 text-3xl text-white sm:text-4xl">{t("nav.explore")}</h1>
-        <p className="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-white/80">
+        <p className="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-[#f3eefc]">
           {t("explore.intro")}
         </p>
       </section>
@@ -128,7 +128,7 @@ export function ExplorePage() {
             </span>
             <span>
               <span className="block text-base font-semibold text-white">{t("explore.videos")}</span>
-              <span className="block text-xs text-white/80">{t("explore.videosHint")}</span>
+              <span className="block text-xs text-[#e8f6f0]">{t("explore.videosHint")}</span>
             </span>
           </span>
           <span className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white">

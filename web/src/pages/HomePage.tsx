@@ -88,13 +88,13 @@ export function HomePage() {
         </svg>
 
         <div className="relative z-10 mx-auto max-w-2xl">
-          <p className="inline-flex items-center gap-2 rounded-full border border-[#e6c37a]/40 bg-white/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#f3d89b]">
+          <p className="inline-flex items-center gap-2 rounded-full border border-[#ffe29a]/50 bg-black/25 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ffe29a]">
             OpenMusicRepository · Catálogo abierto
           </p>
           <h1 className="mt-4 text-3xl leading-[1.12] text-white sm:text-5xl">
             {t("home.headline")}
           </h1>
-          <p className="mx-auto mt-3.5 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
+          <p className="mx-auto mt-3.5 max-w-xl text-sm leading-relaxed text-[#f3eefc] sm:text-base">
             {t("home.subtitle")}
           </p>
 
@@ -120,14 +120,14 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setAdvanced((v) => !v)}
-                className="font-medium text-[#f3d89b] hover:underline"
+                className="font-semibold text-[#ffe29a] hover:underline"
               >
                 {advanced ? t("home.advancedMinus") : t("home.advanced")}
               </button>
-              <Link to="/obras" className="text-white/85 hover:text-white hover:underline">
+              <Link to="/obras" className="font-medium text-white hover:underline">
                 Explorar obras →
               </Link>
-              <Link to="/composers" className="text-white/85 hover:text-white hover:underline">
+              <Link to="/composers" className="font-medium text-white hover:underline">
                 Explorar compositores →
               </Link>
             </div>
@@ -151,15 +151,15 @@ export function HomePage() {
           </form>
 
           {/* Cifras de escala del repositorio */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs text-white/90">
-            <span className="rounded-full bg-white/10 px-3 py-1 backdrop-blur-sm">
-              <strong className="font-semibold text-[#f3d89b]">578.000+</strong> obras catalogadas
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs text-white">
+            <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1">
+              <strong className="font-semibold text-[#ffe29a]">578.000+</strong> obras catalogadas
             </span>
-            <span className="rounded-full bg-white/10 px-3 py-1 backdrop-blur-sm">
-              <strong className="font-semibold text-[#f3d89b]">38.000+</strong> compositores
+            <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1">
+              <strong className="font-semibold text-[#ffe29a]">38.000+</strong> compositores
             </span>
-            <span className="rounded-full bg-white/10 px-3 py-1 backdrop-blur-sm">
-              Visor <strong className="font-semibold text-[#f3d89b]">MusicXML</strong> integrado
+            <span className="rounded-full border border-white/20 bg-black/25 px-3 py-1">
+              Visor <strong className="font-semibold text-[#ffe29a]">MusicXML</strong> integrado
             </span>
           </div>
         </div>
@@ -213,13 +213,13 @@ export function HomePage() {
       {/* Banner destacado de Chorus (en su identidad verde bosque editorial) */}
       <section className="osap-chorus-band flex flex-col items-start justify-between gap-4 rounded-2xl px-6 py-5 shadow-md sm:flex-row sm:items-center">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a7d7c5]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#bfead8]">
             Chorus · Espacio para coros y agrupaciones
           </p>
           <h2 className="mt-1 text-xl text-white sm:text-2xl">
             ¿Diriges un coro o agrupación musical?
           </h2>
-          <p className="mt-1 text-sm text-white/80">
+          <p className="mt-1 text-sm text-[#e8f6f0]">
             Organiza ensayos, repertorio, particellas por cuerda y avisos en un solo lugar conectado con OSAP.
           </p>
         </div>

@@ -11,11 +11,11 @@ html {
 
 
 @theme {
-  --color-osap-bg: #f7f4ee;
-  --color-osap-bg-transparent: #f7f4ee; /* papel marfil editorial alineado con Blog y Chorus */
+  --color-osap-bg: #f6f2ea;
+  --color-osap-bg-transparent: #f6f2ea; /* papel marfil editorial alineado con Blog y Chorus */
   --color-osap-surface: #ffffff;
-  --color-osap-ink: #1a1a1d;
-  --color-osap-muted: #52525b;
+  --color-osap-ink: #111114;
+  --color-osap-muted: #374151;
   --text-xs: 0.8125rem;
   --text-sm: 0.9375rem;
   --color-osap-accent: #5b2d90;
@@ -115,13 +115,21 @@ footer {
   background-color: var(--color-osap-bg);
 }
 
-/* Banda editorial de alto impacto (morado-noche concierto + acento dorado) */
+/* Banda editorial de alto impacto (contraste WCAG AAA sobre morado-noche y verde bosque) */
 .osap-hero-band {
-  background: linear-gradient(135deg, #1d0f35 0%, #371a64 52%, #5b2d90 100%);
+  background: linear-gradient(135deg, #140a26 0%, #261248 52%, #3d1d70 100%);
+  color: #ffffff;
+}
+.osap-hero-band h1,
+.osap-hero-band h2 {
   color: #ffffff;
 }
 .osap-chorus-band {
-  background: linear-gradient(135deg, #18362c 0%, #244f40 60%, #2f6653 100%);
+  background: linear-gradient(135deg, #102921 0%, #193e32 60%, #235444 100%);
+  color: #ffffff;
+}
+.osap-chorus-band h1,
+.osap-chorus-band h2 {
   color: #ffffff;
 }
 
