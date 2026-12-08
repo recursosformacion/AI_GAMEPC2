@@ -155,13 +155,25 @@ export function WorkPage() {
             {sheet.representations.length} representaciones
           </span>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <VideosLink
             workId={videosWorkId}
             title={work.title}
             composer={composerText || work.composer}
             label="Buscar vídeos en YouTube"
           />
+          <Link
+            to={`/corrections?kind=work&entity_id=${encodeURIComponent(canonicalId)}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-osap-border bg-white px-3 py-1.5 text-xs font-semibold text-osap-ink shadow-sm transition hover:border-osap-accent hover:text-osap-accent"
+          >
+            Solicitar modificación
+          </Link>
+          <Link
+            to={`/mis/aportaciones?target_id=${encodeURIComponent(canonicalId)}&title=${encodeURIComponent(work.title)}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-osap-accent/40 bg-osap-accent-soft/50 px-3 py-1.5 text-xs font-semibold text-osap-accent transition hover:bg-osap-accent-soft"
+          >
+            + Aportar partitura / recurso
+          </Link>
         </div>
       </header>
 

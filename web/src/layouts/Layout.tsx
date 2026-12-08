@@ -359,6 +359,16 @@ function TopBar() {
             </Link>
           ) : null}
 
+          <a
+            href="/manual/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t("nav.manual")}
+            title={t("nav.manual")}
+            className="hidden h-8 w-8 items-center justify-center rounded-full border border-white/25 text-xs font-bold text-white/90 transition hover:bg-white/15 hover:text-[#ffe29a] sm:inline-flex"
+          >
+            ?
+          </a>
           <div className="hidden text-osap-ink sm:block">
             <LanguageSelect />
           </div>

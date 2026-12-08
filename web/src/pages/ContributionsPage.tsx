@@ -7,6 +7,8 @@ import type {
   ContributionCreateInput,
   ContributionRead,
   ContributionRelationInput,
+  Epoch,
+  Genre,
   WorkSearchItem,
 } from "../api/types";
 import { Spinner } from "../components/Spinner";
@@ -80,6 +82,19 @@ export function ContributionsPage() {
   const [license, setLicense] = useState("PD");
   const [declaredSource, setDeclaredSource] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+
+  // Campos opcionales de ficha (cuando la obra o el compositor son nuevos)
+  const [epochs, setEpochs] = useState<Epoch[]>([]);
+  const [genres, setGenres] = useState<Genre[]>([]);
+  const [workYear, setWorkYear] = useState("");
+  const [workCatalogue, setWorkCatalogue] = useState("");
+  const [workKey, setWorkKey] = useState("");
+  const [workEpochId, setWorkEpochId] = useState("");
+  const [workGenreId, setWorkGenreId] = useState("");
+  const [workDescription, setWorkDescription] = useState("");
+  const [composerBirthYear, setComposerBirthYear] = useState("");
+  const [composerDeathYear, setComposerDeathYear] = useState("");
+  const [composerNationality, setComposerNationality] = useState("");
   const idempotencyKeyRef = useRef<string>(newBatchKey());
 
   const load = useCallback(async () => {
@@ -102,6 +117,16 @@ export function ContributionsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void Promise.all([
+      apiClient.getEpochs().catch(() => [] as Epoch[]),
+      apiClient.getGenres().catch(() => [] as Genre[]),
+    ]).then(([ep, gn]) => {
+      setEpochs(ep);
+      setGenres(gn);
+    });
+  }, []);
 
   // Búsqueda en vivo de compositores
   useEffect(() => {
@@ -212,6 +237,8 @@ export function ContributionsPage() {
         });
       }
 
+      const isNewComposer = attribution === "composer" && !selectedComposer && Boolean(resolvedComposerName);
+      const parsedWorkYear = workYear.trim() ? Number(workYear.trim()) : null;
       const payload: Record<string, unknown> =
         effectiveOperation === "create_work"
           ? {
@@ -220,6 +247,21 @@ export function ContributionsPage() {
               attribution: attribution === "composer" ? null : attribution,
               type: repType.trim() || "edition",
               license: license.trim() || null,
+              year: parsedWorkYear && Number.isFinite(parsedWorkYear) ? parsedWorkYear : null,
+              catalogue: workCatalogue.trim() || null,
+              musical_key: workKey.trim() || null,
+              epoch_id: workEpochId ? Number(workEpochId) : null,
+              genre_id: workGenreId ? Number(workGenreId) : null,
+              description: workDescription.trim() || null,
+              ...(isNewComposer
+                ? {
+                    composer_details: {
+                      birth_year: composerBirthYear.trim() || null,
+                      death_year: composerDeathYear.trim() || null,
+                      nationality: composerNationality.trim() || null,
+                    },
+                  }
+                : {}),
             }
           : {
               origin: "user",
@@ -250,6 +292,15 @@ export function ContributionsPage() {
       setComposerQuery("");
       setAttribution("composer");
       setDeclaredSource("");
+      setWorkYear("");
+      setWorkCatalogue("");
+      setWorkKey("");
+      setWorkEpochId("");
+      setWorkGenreId("");
+      setWorkDescription("");
+      setComposerBirthYear("");
+      setComposerDeathYear("");
+      setComposerNationality("");
       setFiles([]);
       setNotice(
         effectiveOperation === "create_work"
@@ -410,9 +461,43 @@ export function ContributionsPage() {
                     </ul>
                   )}
                   {!composerSearching && composerQuery.trim().length >= 2 && composerResults.length === 0 && (
-                    <p className="mt-1.5 text-xs text-amber-800">
-                      No aparece en el catálogo: se enviará «{composerQuery.trim()}» para que el equipo cree o vincule su ficha.
-                    </p>
+                    <div className="mt-2 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/70 p-3.5">
+                      <p className="text-xs font-medium text-amber-900">
+                        No aparece en el catálogo: se enviará «{composerQuery.trim()}» como compositor nuevo. Si conoces algún dato adicional (opcional), nos ayudará a completar su ficha:
+                      </p>
+                      <div className="grid gap-2.5 sm:grid-cols-3">
+                        <label className="text-xs">
+                          <span className={FIELD_LABEL_CLS}>Año nacimiento</span>
+                          <input
+                            type="text"
+                            value={composerBirthYear}
+                            onChange={(e) => setComposerBirthYear(e.target.value)}
+                            placeholder="Ej. 1756"
+                            className={FIELD_INPUT_CLS}
+                          />
+                        </label>
+                        <label className="text-xs">
+                          <span className={FIELD_LABEL_CLS}>Año fallecimiento</span>
+                          <input
+                            type="text"
+                            value={composerDeathYear}
+                            onChange={(e) => setComposerDeathYear(e.target.value)}
+                            placeholder="Ej. 1791"
+                            className={FIELD_INPUT_CLS}
+                          />
+                        </label>
+                        <label className="text-xs">
+                          <span className={FIELD_LABEL_CLS}>Nacionalidad</span>
+                          <input
+                            type="text"
+                            value={composerNationality}
+                            onChange={(e) => setComposerNationality(e.target.value)}
+                            placeholder="Ej. Austriaca, Española…"
+                            className={FIELD_INPUT_CLS}
+                          />
+                        </label>
+                      </div>
+                    </div>
                   )}
                 </>
               )}
@@ -517,9 +602,83 @@ export function ContributionsPage() {
               )}
 
               {workQuery.trim().length >= 2 && (confirmedNewWork || (!workSearching && workResults.length === 0)) && (
-                <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-                  Se registrará automáticamente como <strong>obra nueva</strong>: «{workQuery.trim()}»
-                  {resolvedComposerName ? ` (${resolvedComposerName})` : ""}.
+                <div className="mt-2 space-y-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4">
+                  <p className="text-xs text-amber-900">
+                    Se registrará automáticamente como <strong>obra nueva</strong>: «{workQuery.trim()}»
+                    {resolvedComposerName ? ` (${resolvedComposerName})` : ""}. Rellena lo que conozcas de la ficha (todos los campos son opcionales):
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="text-xs">
+                      <span className={FIELD_LABEL_CLS}>Época</span>
+                      <select
+                        value={workEpochId}
+                        onChange={(e) => setWorkEpochId(e.target.value)}
+                        className={FIELD_INPUT_CLS}
+                      >
+                        <option value="">— Sin especificar —</option>
+                        {epochs.map((ep) => (
+                          <option key={ep.id} value={String(ep.id)}>
+                            {ep.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-xs">
+                      <span className={FIELD_LABEL_CLS}>Género</span>
+                      <select
+                        value={workGenreId}
+                        onChange={(e) => setWorkGenreId(e.target.value)}
+                        className={FIELD_INPUT_CLS}
+                      >
+                        <option value="">— Sin especificar —</option>
+                        {genres.map((g) => (
+                          <option key={g.id} value={String(g.id)}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-xs">
+                      <span className={FIELD_LABEL_CLS}>Año de composición</span>
+                      <input
+                        type="text"
+                        value={workYear}
+                        onChange={(e) => setWorkYear(e.target.value)}
+                        placeholder="Ej. 1791"
+                        className={FIELD_INPUT_CLS}
+                      />
+                    </label>
+                    <label className="text-xs">
+                      <span className={FIELD_LABEL_CLS}>Catálogo (Op. / BWV / KV)</span>
+                      <input
+                        type="text"
+                        value={workCatalogue}
+                        onChange={(e) => setWorkCatalogue(e.target.value)}
+                        placeholder="Ej. K. 618, Op. 42"
+                        className={FIELD_INPUT_CLS}
+                      />
+                    </label>
+                    <label className="text-xs">
+                      <span className={FIELD_LABEL_CLS}>Tonalidad</span>
+                      <input
+                        type="text"
+                        value={workKey}
+                        onChange={(e) => setWorkKey(e.target.value)}
+                        placeholder="Ej. Re mayor, Mi bemol mayor"
+                        className={FIELD_INPUT_CLS}
+                      />
+                    </label>
+                  </div>
+                  <label className="block text-xs">
+                    <span className={FIELD_LABEL_CLS}>Descripción o notas sobre la obra</span>
+                    <textarea
+                      rows={2}
+                      value={workDescription}
+                      onChange={(e) => setWorkDescription(e.target.value)}
+                      placeholder="Breve contexto, formación original, texto litúrgico…"
+                      className={FIELD_INPUT_CLS}
+                    />
+                  </label>
                 </div>
               )}
             </div>

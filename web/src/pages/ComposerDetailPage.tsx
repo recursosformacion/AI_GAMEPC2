@@ -109,14 +109,22 @@ export function ComposerDetailPage() {
       <header className="border-b border-osap-border pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="font-display text-3xl font-semibold text-osap-ink">{b.name}</h1>
-          {isAdmin ? (
+          <div className="flex flex-wrap items-center gap-2">
             <Link
-              to={`/admin/composers/${encodeURIComponent(personId)}`}
-              className="rounded border border-osap-border px-3 py-1 text-sm text-osap-accent hover:bg-osap-surface"
+              to={`/corrections?kind=composer&entity_id=${encodeURIComponent(personId)}`}
+              className="rounded-lg border border-osap-border bg-white px-3 py-1.5 text-xs font-semibold text-osap-ink shadow-sm transition hover:border-osap-accent hover:text-osap-accent"
             >
-              Editar
+              Solicitar modificación
             </Link>
-          ) : null}
+            {isAdmin ? (
+              <Link
+                to={`/admin/composers/${encodeURIComponent(personId)}`}
+                className="rounded-lg border border-osap-accent/40 bg-osap-accent-soft/60 px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
+              >
+                Editar (Admin)
+              </Link>
+            ) : null}
+          </div>
         </div>
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
           {years ? <span className="rounded bg-osap-accent-soft px-2 py-0.5">{years}</span> : null}
