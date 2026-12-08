@@ -70,7 +70,7 @@ export function HomePage() {
   return (
     <div className="space-y-8">
       {/* Hero editorial de alto impacto: clave de sol a la izquierda + instrumentos difuminados a la derecha */}
-      <section className="osap-hero-band relative overflow-hidden rounded-2xl px-5 py-10 text-center shadow-lg sm:px-10 sm:py-12">
+      <section className="osap-hero-band relative overflow-hidden rounded-2xl px-4 py-8 text-center shadow-lg sm:px-10 sm:py-12">
         {/* Pentagrama dorado + clave de sol izquierda + instrumentos difuminados derecha */}
         <svg
           aria-hidden="true"
@@ -139,7 +139,7 @@ export function HomePage() {
           <p className="inline-flex items-center gap-2 rounded-full border border-[#ffe29a]/50 bg-black/25 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ffe29a]">
             OpenMusicRepository · Catálogo abierto
           </p>
-          <h1 className="mt-4 text-3xl leading-[1.12] text-white sm:text-5xl">
+          <h1 className="mt-4 text-[1.7rem] leading-[1.15] text-white sm:text-5xl">
             {t("home.headline")}
           </h1>
           <p className="mx-auto mt-3.5 max-w-xl text-sm leading-relaxed text-[#f3eefc] sm:text-base">
@@ -147,16 +147,16 @@ export function HomePage() {
           </p>
 
           {/* Buscador protagonista elevado */}
-          <form onSubmit={submit} className="mx-auto mt-7 max-w-xl">
-            <div className="flex flex-col gap-2 rounded-full bg-white p-1.5 shadow-xl sm:flex-row">
+          <form onSubmit={submit} className="mx-auto mt-6 max-w-xl sm:mt-7">
+            <div className="flex flex-col gap-2 rounded-2xl bg-white p-2 shadow-xl sm:flex-row sm:rounded-full sm:p-1.5">
               <input
                 aria-label="home-search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t("home.searchPlaceholder")}
-                className="flex-1 bg-transparent px-4 py-2 text-sm text-[#1a1a1d] outline-none placeholder:text-[#71717a]"
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-[#1a1a1d] outline-none placeholder:text-[#71717a] sm:px-4"
               />
-              <Button type="submit" className="shrink-0 rounded-full px-6 py-2 font-semibold">
+              <Button type="submit" className="w-full shrink-0 rounded-xl px-6 py-2 font-semibold sm:w-auto sm:rounded-full">
                 {t("search")}
               </Button>
             </div>
@@ -290,7 +290,7 @@ export function HomePage() {
           href={`${chorusBaseUrl()}/alta.html`}
           target="_blank"
           rel="noopener noreferrer"
-          className="shrink-0 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-[#18362c] shadow transition hover:bg-[#f4f5f1]"
+          className="w-full shrink-0 rounded-lg bg-white px-4 py-2.5 text-center text-sm font-semibold text-[#18362c] shadow transition hover:bg-[#f4f5f1] sm:w-auto"
         >
           Solicitar alta en Chorus →
         </a>

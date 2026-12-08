@@ -298,7 +298,7 @@ function TopBar() {
             </svg>
           </button>
 
-          <Link to="/" className="flex shrink-0 items-center gap-2">
+          <Link to="/" className="flex min-w-0 items-center gap-1.5 sm:shrink-0 sm:gap-2">
             <img
               src="/android-chrome-192x192.png"
               alt=""
@@ -306,7 +306,7 @@ function TopBar() {
               height={30}
               className="h-7 w-7 shrink-0 rounded-lg bg-white/95 p-0.5 sm:h-8 sm:w-8"
             />
-            <span className="whitespace-nowrap font-display text-lg tracking-tight text-white sm:text-xl">
+            <span className="truncate font-display text-base tracking-tight text-white sm:text-xl">
               {t("app.name")}
             </span>
           </Link>
@@ -359,10 +359,10 @@ function TopBar() {
             </Link>
           ) : null}
 
-          <div className="text-osap-ink">
+          <div className="hidden text-osap-ink sm:block">
             <LanguageSelect />
           </div>
-          <div className="text-white">
+          <div className="hidden text-white sm:block">
             <DarkModeToggle />
           </div>
 
@@ -370,7 +370,7 @@ function TopBar() {
             <div className="relative">
               <button
                 onClick={openAuth}
-                className="whitespace-nowrap rounded-full bg-[#f2c968] px-3.5 py-1.5 text-sm font-semibold text-[#1a0d30] shadow-sm transition hover:bg-[#f7d88a]"
+                className="whitespace-nowrap rounded-full bg-[#f2c968] px-3 py-1.5 text-xs font-semibold text-[#1a0d30] shadow-sm transition hover:bg-[#f7d88a] sm:px-3.5 sm:text-sm"
               >
                 {t("auth.login")}
               </button>
@@ -406,10 +406,10 @@ function TopBar() {
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5">
               <Link
                 to="/account"
-                className="max-w-[9rem] truncate rounded-full border border-white/25 bg-white/10 px-3 py-1 text-sm text-white hover:bg-white/20"
+                className="max-w-[5.5rem] truncate rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-xs text-white hover:bg-white/20 sm:max-w-[9rem] sm:px-3 sm:text-sm"
                 title="Mi cuenta"
               >
                 {user.name || user.email || "…"}
@@ -417,7 +417,7 @@ function TopBar() {
               {isAdmin() && (
                 <Link
                   to="/admin"
-                  className="rounded-full bg-[#f2c968] px-3 py-1 text-xs font-semibold text-[#1a0d30] hover:bg-[#f7d88a]"
+                  className="rounded-full bg-[#f2c968] px-2.5 py-1 text-[11px] font-semibold text-[#1a0d30] hover:bg-[#f7d88a] sm:px-3 sm:text-xs"
                 >
                   {t("admin.title")}
                 </Link>
@@ -485,28 +485,47 @@ function TopBar() {
               </div>
             ))}
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
-            <a
-              href={chorusSessionUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-              className="rounded-lg bg-[#1d4537] px-3 py-1.5 text-sm font-medium text-[#d7f5e8]"
-            >
-              {t("nav.chorus")} →
-            </a>
-            {user ? (
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  window.location.assign(blogLogoutUrl(`${window.location.origin}/`));
-                }}
-                className="rounded-lg border border-white/25 px-3 py-1.5 text-xs text-white/90"
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={chorusSessionUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+                className="rounded-lg bg-[#1d4537] px-3 py-1.5 text-sm font-medium text-[#d7f5e8]"
               >
-                {t("auth.logout")}
-              </button>
-            ) : null}
+                {t("nav.chorus")} →
+              </a>
+              {user ? (
+                <>
+                  <Link
+                    to="/notifications"
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-lg border border-white/25 px-3 py-1.5 text-xs text-white/90 sm:hidden"
+                  >
+                    {t("notifications.title")}{unread > 0 ? ` (${unread})` : ""}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      window.location.assign(blogLogoutUrl(`${window.location.origin}/`));
+                    }}
+                    className="rounded-lg border border-white/25 px-3 py-1.5 text-xs text-white/90"
+                  >
+                    {t("auth.logout")}
+                  </button>
+                </>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2 sm:hidden">
+              <div className="text-osap-ink">
+                <LanguageSelect />
+              </div>
+              <div className="text-white">
+                <DarkModeToggle />
+              </div>
+            </div>
           </div>
         </div>
       ) : null}
@@ -600,10 +619,10 @@ export function Layout(): ReactNode {
   }, [location.pathname]);
 
   return (
-    <div className="osap-score-bg flex min-h-screen flex-col text-osap-ink">
+    <div className="osap-score-bg flex min-h-screen flex-col overflow-x-clip text-osap-ink">
       <StorageBanner />
       <TopBar />
-      <main className="mx-auto my-5 w-full max-w-6xl flex-1 rounded-2xl border border-osap-border bg-osap-surface px-4 py-6 shadow-card sm:my-7 sm:px-8 sm:py-8">
+      <main className="mx-auto my-0 w-full max-w-6xl flex-1 rounded-none border-y border-osap-border bg-osap-surface px-3.5 py-5 shadow-card sm:my-7 sm:rounded-2xl sm:border sm:px-8 sm:py-8">
         <Outlet />
         {showFooterAd ? (
           <AdSlot
