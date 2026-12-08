@@ -146,7 +146,7 @@ function DesktopDropdown({
         type="button"
         onClick={onToggle}
         aria-expanded={isOpen}
-        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium transition ${
           isOpen ? "bg-white/15 text-[#ffe29a]" : "text-white/90 hover:bg-white/10 hover:text-white"
         }`}
       >
@@ -283,9 +283,9 @@ function TopBar() {
 
   return (
     <header ref={navRef} className="osap-topbar sticky top-0 z-30 border-b border-white/10 shadow-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 lg:px-6">
+      <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 lg:px-4">
         {/* Izquierda: Hamburguesa móvil + Marca */}
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
@@ -298,21 +298,21 @@ function TopBar() {
             </svg>
           </button>
 
-          <Link to="/" className="flex items-center gap-2.5">
+          <Link to="/" className="flex shrink-0 items-center gap-2">
             <img
               src="/android-chrome-192x192.png"
               alt=""
-              width={32}
-              height={32}
-              className="h-8 w-8 shrink-0 rounded-lg bg-white/95 p-0.5"
+              width={30}
+              height={30}
+              className="h-7 w-7 shrink-0 rounded-lg bg-white/95 p-0.5 sm:h-8 sm:w-8"
             />
-            <span className="font-display text-lg tracking-tight text-white sm:text-xl">
+            <span className="whitespace-nowrap font-display text-lg tracking-tight text-white sm:text-xl">
               {t("app.name")}
             </span>
           </Link>
 
           {/* Navegación principal (4 entradas limpias con desplegables) */}
-          <nav aria-label="Navegación principal" className="ml-4 hidden items-center gap-1 lg:flex">
+          <nav aria-label="Navegación principal" className="ml-2 hidden items-center gap-0.5 lg:flex">
             {NAV_GROUPS.map((group) => (
               <DesktopDropdown
                 key={group.id}
@@ -327,7 +327,7 @@ function TopBar() {
               target="_blank"
               rel="noopener noreferrer"
               referrerPolicy="no-referrer"
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-[#bfead8] transition hover:bg-white/10 hover:text-white"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#bfead8] transition hover:bg-white/10 hover:text-white"
             >
               {t("nav.chorus")}
             </a>
@@ -335,8 +335,8 @@ function TopBar() {
         </div>
 
         {/* Centro-derecha: Buscador compacto + utilidades + sesión */}
-        <div className="flex items-center gap-2">
-          <div className="hidden w-56 text-osap-ink xl:block">
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden w-52 shrink-0 text-osap-ink xl:block 2xl:w-64">
             <GlobalSearch />
           </div>
 
@@ -370,7 +370,7 @@ function TopBar() {
             <div className="relative">
               <button
                 onClick={openAuth}
-                className="rounded-full bg-[#f2c968] px-4 py-1.5 text-sm font-semibold text-[#1a0d30] shadow-sm transition hover:bg-[#f7d88a]"
+                className="whitespace-nowrap rounded-full bg-[#f2c968] px-3.5 py-1.5 text-sm font-semibold text-[#1a0d30] shadow-sm transition hover:bg-[#f7d88a]"
               >
                 {t("auth.login")}
               </button>
