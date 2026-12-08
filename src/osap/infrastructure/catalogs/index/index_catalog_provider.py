@@ -497,7 +497,7 @@ class IndexCatalogProvider(ICatalogProvider):
                     "  (SELECT COUNT(DISTINCT r.provider) FROM index_representations r "
                     "   WHERE r.work_id = i.id) AS providers "
                     f"FROM index_works i WHERE {where} "
-                    "ORDER BY i.title, i.id LIMIT %s OFFSET %s",
+                    "ORDER BY representations DESC, providers DESC, i.title, i.id LIMIT %s OFFSET %s",
                     [*params, limit, offset],
                 )
                 return [dict(row) for row in cur.fetchall()]
