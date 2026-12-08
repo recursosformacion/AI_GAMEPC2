@@ -618,7 +618,7 @@ export function ContributionsPage() {
                         <option value="">— Sin especificar —</option>
                         {epochs.map((ep) => (
                           <option key={ep.id} value={String(ep.id)}>
-                            {ep.name}
+                            {ep.title}
                           </option>
                         ))}
                       </select>
