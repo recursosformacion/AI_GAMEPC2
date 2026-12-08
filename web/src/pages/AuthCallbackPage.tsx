@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AUTH_RETURN_PATH_KEY } from "../components/useOidcLogin";
 import { useI18n } from "../i18n/I18n";
 import { useAuth } from "../state/auth";
 
 // Recibe el resultado del callback OIDC:
 // - éxito: spa_origin/auth/callback#access_token=...&refresh_token=...
 // - error:  spa_origin/auth/callback?error=...
-// En el popup, envía el resultado a la ventana que lo abrió (postMessage) y cierra.
-// Si se accede directo (sin opener), completa el login o muestra el error aquí.
+// Si se abrió en popup (compatibilidad), envía el resultado al opener; si no,
+// completa el login directamente en esta pestaña y vuelve a la página de origen.
 export function AuthCallbackPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -38,8 +39,18 @@ export function AuthCallbackPage() {
     if (access && refresh) {
       if (send({ type: "osap-oidc", access_token: access, refresh_token: refresh })) return;
       useAuth.getState().completeOidc(access, refresh);
-      window.history.replaceState(null, "", "/");
-      navigate("/", { replace: true });
+      let dest = "/";
+      try {
+        const saved = sessionStorage.getItem(AUTH_RETURN_PATH_KEY);
+        sessionStorage.removeItem(AUTH_RETURN_PATH_KEY);
+        if (saved && saved.startsWith("/") && !saved.startsWith("//") && !saved.startsWith("/auth/")) {
+          dest = saved;
+        }
+      } catch {
+        // noop
+      }
+      window.history.replaceState(null, "", dest);
+      navigate(dest, { replace: true });
       return;
     }
 
