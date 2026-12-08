@@ -33,6 +33,7 @@ export function InstrumentsPage() {
     };
     const map = new Map<string, { sort: number; items: Instrument[] }>();
     for (const instrument of instruments.data ?? ssrInstruments ?? []) {
+      if ((instrument.works_count ?? 0) <= 0) continue;
       const root = rootOf(instrument.category_id);
       const key = root?.name ?? t("instruments.other");
       const entry = map.get(key) ?? { sort: root?.sort ?? 999, items: [] };

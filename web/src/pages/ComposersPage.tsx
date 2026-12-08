@@ -86,10 +86,10 @@ export function ComposersPage() {
     setOpenWorks((current) => (current === personId ? null : personId));
   };
 
-  const epochOptions = (epochs ?? []).filter((item) => (item.works_count ?? 1) > 0);
-  const genreOptions = (genres.data ?? []).filter((item) => (item.works_count ?? 1) > 0);
+  const epochOptions = (epochs ?? []).filter((item) => (item.works_count ?? 0) > 0);
+  const genreOptions = (genres.data ?? []).filter((item) => (item.works_count ?? 0) > 0);
   const instrumentOptions = [...(instruments.data ?? [])]
-    .filter((item) => (item.works_count ?? 1) > 0)
+    .filter((item) => (item.works_count ?? 0) > 0)
     .sort(
       (a, b) =>
         (b.works_count ?? 0) - (a.works_count ?? 0) ||
