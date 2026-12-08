@@ -1124,6 +1124,9 @@ export interface AmigosMemberList {
 export interface AmigosMyGroup {
   group: AmigosGroup;
   role: AmigosMemberRole | string;
+  admin_role_id?: string | null;
+  musical_role_id?: string | null;
+  section_id?: string | null;
 }
 
 export interface AmigosArticleCreateInput {

@@ -49,6 +49,32 @@ export function AccountPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
+  useEffect(() => {
+    if (!requestGroupId) {
+      setRequestCatalog({ admin: [], musical: [], section: [] });
+      setRequestAdmin("");
+      setRequestMusical("");
+      setRequestSection("");
+      return;
+    }
+    const existing = groups.find(({ group }) => group.id === requestGroupId);
+    setRequestAdmin(existing?.admin_role_id ?? "");
+    setRequestMusical(existing?.musical_role_id ?? "");
+    setRequestSection(existing?.section_id ?? "");
+    let cancelled = false;
+    void apiClient
+      .getAmigosGroupCatalog(requestGroupId)
+      .then((cat) => {
+        if (!cancelled) setRequestCatalog(cat);
+      })
+      .catch(() => {
+        if (!cancelled) setRequestCatalog({ admin: [], musical: [], section: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestGroupId, groups]);
+
   if (!isAuthenticated()) {
     return (
       <div className="mx-auto max-w-2xl">
@@ -77,37 +103,38 @@ export function AccountPage() {
     }
   };
 
+  const selectedMembership = groups.find(({ group }) => group.id === requestGroupId) ?? null;
+
   const submitRequest = async () => {
     if (!requestGroupId) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
     try {
       const result = await apiClient.requestAmigosMembership(requestGroupId, {
-        code: requestCode.trim() || null,
+        code: selectedMembership ? null : requestCode.trim() || null,
         admin_role_id: requestAdmin || null,
         musical_role_id: requestMusical || null,
         section_id: requestSection || null,
       });
+      await reload();
       setMessage(
-        result.status === "active"
-          ? "Acceso concedido con el código de invitación."
-          : "Solicitud enviada; la administración del grupo debe aprobarla.",
+        selectedMembership
+          ? "Roles en el grupo actualizados."
+          : result.status === "active"
+            ? "Acceso concedido con el código de invitación."
+            : "Solicitud enviada; la administración del grupo debe aprobarla.",
       );
-      setRequestGroupId("");
+      if (!selectedMembership) {
+        setRequestGroupId("");
+        setRequestCode("");
+      }
     } catch {
-      setError("No se pudo enviar la solicitud.");
+      setError("No se pudo guardar la solicitud o los roles en el grupo.");
     } finally {
       setBusy(false);
     }
   };
-
-  useEffect(() => {
-    if (!requestGroupId) return;
-    void apiClient
-      .getAmigosGroupCatalog(requestGroupId)
-      .then(setRequestCatalog)
-      .catch(() => setRequestCatalog({ admin: [], musical: [], section: [] }));
-  }, [requestGroupId]);
 
   const saveName = () => {
     if (!accessToken || !name.trim()) {
@@ -256,7 +283,9 @@ export function AccountPage() {
       ) : null}
 
       <section className="space-y-3 rounded border border-osap-border bg-osap-surface p-4">
-        <h2 className="text-sm font-semibold">Solicitar acceso a un grupo</h2>
+        <h2 className="text-sm font-semibold">
+          {selectedMembership ? "Roles y sección en el grupo" : "Solicitar acceso o configurar grupo"}
+        </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm text-osap-muted">
             Nombre del grupo
@@ -266,24 +295,24 @@ export function AccountPage() {
               className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm"
             >
               <option value="">— Elegir grupo —</option>
-              {allGroups
-                .filter(
-                  (group) =>
-                    !groups.some(({ group: mine, role }) => mine.id === group.id && role),
-                )
-                .map((group) => (
+              {allGroups.map((group) => {
+                const isMine = groups.some(({ group: mine }) => mine.id === group.id);
+                return (
                   <option key={group.id} value={group.id}>
-                    {group.name} ({group.kind})
+                    {group.name} ({group.kind === "coral" ? "Coral" : group.kind})
+                    {isMine ? " · Miembro" : ""}
                   </option>
-                ))}
+                );
+              })}
             </select>
           </label>
           <label className="text-sm text-osap-muted">
             Cargo administrativo
             <select
               value={requestAdmin}
+              disabled={!requestGroupId}
               onChange={(e) => setRequestAdmin(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm"
+              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm disabled:opacity-60"
             >
               <option value="">Sin cargo</option>
               {requestCatalog.admin.map((item) => (
@@ -295,8 +324,9 @@ export function AccountPage() {
             Rol musical
             <select
               value={requestMusical}
+              disabled={!requestGroupId}
               onChange={(e) => setRequestMusical(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm"
+              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm disabled:opacity-60"
             >
               <option value="">Sin rol musical</option>
               {requestCatalog.musical.map((item) => (
@@ -304,16 +334,19 @@ export function AccountPage() {
               ))}
             </select>
           </label>
-          <label className="text-sm text-osap-muted">
-            Código de invitación (opcional)
-            <input value={requestCode} onChange={(e) => setRequestCode(e.target.value)} className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm" placeholder="Ej. 7KQ4M2" />
-          </label>
+          {!selectedMembership ? (
+            <label className="text-sm text-osap-muted">
+              Código de invitación (opcional)
+              <input value={requestCode} onChange={(e) => setRequestCode(e.target.value)} className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm" placeholder="Ej. 7KQ4M2" />
+            </label>
+          ) : null}
           <label className="text-sm text-osap-muted">
             Sección / cuerda
             <select
               value={requestSection}
+              disabled={!requestGroupId}
               onChange={(e) => setRequestSection(e.target.value)}
-              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm"
+              className="mt-1 w-full rounded border border-osap-border bg-osap-bg px-2 py-2 text-sm disabled:opacity-60"
             >
               <option value="">Sin sección</option>
               {requestCatalog.section.map((item) => (
@@ -328,7 +361,7 @@ export function AccountPage() {
           onClick={() => void submitRequest()}
           className="rounded bg-osap-accent px-3 py-2 text-sm text-white disabled:opacity-50"
         >
-          Enviar solicitud
+          {selectedMembership ? "Guardar roles en el grupo" : "Enviar solicitud"}
         </button>
       </section>
 

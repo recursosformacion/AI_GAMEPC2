@@ -245,6 +245,9 @@ class AmigosMixin(PlatformApiCore):
                 {
                     "group": self._amigos_group_read(group).model_dump(),
                     "role": str(membership.get("role") or "collaborator"),
+                    "admin_role_id": membership.get("admin_role_id"),
+                    "musical_role_id": membership.get("musical_role_id"),
+                    "section_id": membership.get("section_id"),
                 }
             )
         return out

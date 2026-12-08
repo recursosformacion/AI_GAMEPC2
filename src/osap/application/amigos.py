@@ -351,7 +351,17 @@ class AmigosService:
             raise AmigosError(404, "GROUP_NOT_FOUND", "Grupo no encontrado")
         current = self._store.get_amigos_member(group_id, user_id)
         if current is not None and str(current.get("status")) == "active":
-            raise AmigosError(409, "ALREADY_MEMBER", "Ya perteneces a este grupo")
+            row = self._store.set_amigos_member(
+                group_id=group_id,
+                user_id=user_id,
+                role=str(current.get("role") or "collaborator"),
+                status="active",
+                granted_by=str(current.get("granted_by") or user_id),
+                admin_role_id=admin_role_id,
+                musical_role_id=musical_role_id,
+                section_id=section_id,
+            )
+            return row  # type: ignore[no-any-return]
         code_ok = False
         if code and str(code).strip() == str(group.get("join_code") or "").strip():
             expires_raw = str(group.get("join_code_expires_at") or "")
