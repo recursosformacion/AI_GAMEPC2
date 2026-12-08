@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Envelope } from "../components/Envelope";
+import { PageHero } from "../components/PageHero";
 import { useI18n } from "../i18n/I18n";
 import { ssrClassification } from "../ssr/classification";
 import { useCatalogues } from "../state/classification";
@@ -15,28 +17,43 @@ export function CataloguesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-osap-border pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-accent">
-          {t("classification.label")}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-osap-ink">{t("catalogues.title")}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-osap-muted">{t("catalogues.subtitle")}</p>
-      </header>
+      <PageHero
+        eyebrow={t("classification.label")}
+        title={t("catalogues.title")}
+        subtitle={t("catalogues.subtitle")}
+        pills={["Prefijos temáticos (BWV, KV, Op., Hob., RV…)", "Pulsa un catálogo para buscar sus obras"]}
+      />
 
       <Envelope loading={loading} error={error} data={rows} emptyMessage={t("states.empty")}>
         {(catalogues) => (
-          <ul className="divide-y divide-osap-border overflow-hidden rounded-card border border-osap-border bg-osap-surface shadow-card">
+          <ul className="grid gap-4 sm:grid-cols-2">
             {catalogues.map((cat) => (
-              <li key={cat.id} className="px-5 py-4">
-                <div className="flex items-baseline gap-2">
-                  <span className="rounded bg-osap-accent-soft px-2 py-0.5 text-xs font-semibold text-osap-accent">
-                    {cat.prefix}
-                  </span>
-                  <h2 className="text-lg text-osap-ink">{cat.catalogue_name}</h2>
+              <li
+                key={cat.id}
+                className="flex flex-col justify-between rounded-2xl border border-osap-border bg-osap-surface p-5 shadow-card transition hover:-translate-y-0.5 hover:border-osap-accent/40"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="rounded-lg bg-osap-accent-soft px-2.5 py-1 text-xs font-bold tracking-wide text-osap-accent">
+                      {cat.prefix}
+                    </span>
+                    <h2 className="text-xl text-osap-ink">{cat.catalogue_name}</h2>
+                  </div>
+                  {cat.composer ? (
+                    <p className="mt-1.5 text-xs font-medium text-osap-muted">{cat.composer}</p>
+                  ) : null}
+                  {cat.description ? (
+                    <p className="mt-2 text-sm leading-relaxed text-osap-muted">{cat.description}</p>
+                  ) : null}
                 </div>
-                {cat.description ? (
-                  <p className="mt-1 text-sm leading-relaxed text-osap-ink">{cat.description}</p>
-                ) : null}
+                <div className="mt-4 border-t border-osap-border pt-3 text-xs font-semibold">
+                  <Link
+                    to={`/obras?q=${encodeURIComponent(cat.prefix)}`}
+                    className="text-osap-accent hover:underline"
+                  >
+                    Buscar obras «{cat.prefix}» →
+                  </Link>
+                </div>
               </li>
             ))}
           </ul>
@@ -45,4 +62,3 @@ export function CataloguesPage() {
     </div>
   );
 }
-

@@ -1,10 +1,11 @@
 import { useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Envelope } from "../components/Envelope";
+import { PageHero } from "../components/PageHero";
 import { useI18n } from "../i18n/I18n";
 import { ssrClassification } from "../ssr/classification";
 import { useEpochs } from "../state/epochs";
 
-// "476–1450" | "desde X" | "hasta Y" | "" según los años disponibles.
 function formatRange(
   start: number | null,
   end: number | null,
@@ -28,17 +29,16 @@ export function EpochsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-osap-border pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-accent">
-          {t("epochs.label")}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-osap-ink">{t("epochs.title")}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-osap-muted">{t("epochs.subtitle")}</p>
-      </header>
+      <PageHero
+        eyebrow={t("epochs.label")}
+        title={t("epochs.title")}
+        subtitle={t("epochs.subtitle")}
+        pills={["Recorrido cronológico", "Pulsa cualquier periodo para filtrar el catálogo"]}
+      />
 
       <Envelope loading={loading} error={error} data={rows} emptyMessage={t("states.empty")}>
         {(epochs) => (
-          <ul className="space-y-3">
+          <ul className="grid gap-4 sm:grid-cols-2">
             {epochs.map((epoch) => {
               const range = formatRange(
                 epoch.year_start,
@@ -49,15 +49,43 @@ export function EpochsPage() {
               return (
                 <li
                   key={epoch.id}
-                  className="rounded-card border border-osap-border bg-osap-surface p-5 shadow-card"
+                  className="flex flex-col justify-between rounded-2xl border border-osap-border bg-osap-surface p-5 shadow-card transition hover:-translate-y-0.5 hover:border-osap-accent/40"
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-xl text-osap-ink">{epoch.title}</h2>
-                    {range ? <span className="text-sm text-osap-muted">{range}</span> : null}
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-2xl text-osap-ink">{epoch.title}</h2>
+                      {range ? (
+                        <span className="rounded-full bg-[#fbf4e4] px-3 py-0.5 text-xs font-semibold text-[#8a611e]">
+                          {range}
+                        </span>
+                      ) : null}
+                    </div>
+                    {epoch.description ? (
+                      <p className="mt-2 text-sm leading-relaxed text-osap-muted">{epoch.description}</p>
+                    ) : null}
                   </div>
-                  {epoch.description ? (
-                    <p className="mt-2 text-sm leading-relaxed text-osap-ink">{epoch.description}</p>
-                  ) : null}
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-osap-border pt-3 text-xs">
+                    <span className="text-osap-muted">
+                      {epoch.works_count != null
+                        ? `${epoch.works_count.toLocaleString("es-ES")} obras`
+                        : "Catálogo disponible"}
+                    </span>
+                    <div className="flex items-center gap-3 font-semibold">
+                      <Link
+                        to={`/obras?epoch=${epoch.id}`}
+                        className="text-osap-accent hover:underline"
+                      >
+                        Ver obras →
+                      </Link>
+                      <Link
+                        to={`/composers?epoch=${epoch.id}`}
+                        className="text-osap-muted hover:text-osap-accent hover:underline"
+                      >
+                        Compositores →
+                      </Link>
+                    </div>
+                  </div>
                 </li>
               );
             })}
@@ -67,4 +95,3 @@ export function EpochsPage() {
     </div>
   );
 }
-

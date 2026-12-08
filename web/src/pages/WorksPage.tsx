@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import type { WorkSearchItem } from "../api/types";
+import { PageHero } from "../components/PageHero";
 import { SearchHelp } from "../components/SearchHelp";
 import { VideosLink } from "../components/VideosLink";
 import { useGenres, useInstruments } from "../state/classification";
@@ -32,16 +33,18 @@ function attributionLabel(value?: string | null): string | null {
 }
 
 export function WorksPage() {
+  const [searchParams] = useSearchParams();
   const epochs = useEpochs((s) => s.data);
   const loadEpochs = useEpochs((s) => s.list);
   const genres = useGenres();
   const instruments = useInstruments();
 
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
-  const [epoch, setEpoch] = useState("");
-  const [genre, setGenre] = useState("");
-  const [instrument, setInstrument] = useState("");
+  const initialQ = searchParams.get("q") ?? "";
+  const [input, setInput] = useState(initialQ);
+  const [query, setQuery] = useState(initialQ);
+  const [epoch, setEpoch] = useState(searchParams.get("epoch") ?? "");
+  const [genre, setGenre] = useState(searchParams.get("genre") ?? "");
+  const [instrument, setInstrument] = useState(searchParams.get("instrument") ?? "");
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<WorkSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,15 +107,24 @@ export function WorksPage() {
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-osap-border pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-accent">
-          Catálogo de obras
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-osap-ink">Obras</h1>
-        <p className="mt-2 max-w-2xl text-sm text-osap-muted">
-          Busca por título o compositor y combina época, género e instrumento.
-        </p>
-      </header>
+      <PageHero
+        eyebrow="Catálogo de obras"
+        title="Obras y partituras"
+        subtitle="Busca entre más de 578.000 obras por título, compositor o referencia de catálogo (BWV, KV, Op.) y combina filtros por época, género e instrumento."
+        pills={["MusicXML, PDF y MIDI", "Filtros combinables", "Acceso directo a fichas"]}
+      >
+        <div className="flex flex-wrap gap-2 text-xs">
+          <Link to="/epochs" className="rounded-full bg-white/15 px-3 py-1 font-medium text-white hover:bg-white/25">
+            Explorar por épocas →
+          </Link>
+          <Link to="/genres" className="rounded-full bg-white/15 px-3 py-1 font-medium text-white hover:bg-white/25">
+            Explorar por géneros →
+          </Link>
+          <Link to="/instruments" className="rounded-full bg-white/15 px-3 py-1 font-medium text-white hover:bg-white/25">
+            Explorar por instrumentos →
+          </Link>
+        </div>
+      </PageHero>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex flex-1 gap-2">

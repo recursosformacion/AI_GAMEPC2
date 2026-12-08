@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { PageHero } from "../components/PageHero";
 import { Envelope } from "../components/Envelope";
 import { SearchHelp } from "../components/SearchHelp";
 import { WorksListModule, groupWorks } from "../components/WorksListModule";
@@ -97,13 +98,21 @@ export function ComposersPage() {
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-osap-border pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-accent">
-          {t("composers.indexLabel")}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-osap-ink">{t("composers.title")}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-osap-muted">{t("composers.subtitle")}</p>
-      </header>
+      <PageHero
+        eyebrow={t("composers.indexLabel")}
+        title={t("composers.title")}
+        subtitle={t("composers.subtitle")}
+        pills={["38.000+ compositores y autores", "Biografías y épocas", "Obras vinculadas"]}
+      >
+        <div className="flex flex-wrap gap-2 text-xs">
+          <Link to="/obras" className="rounded-full bg-white/15 px-3 py-1 font-medium text-white hover:bg-white/25">
+            Ir al buscador de obras →
+          </Link>
+          <Link to="/epochs" className="rounded-full bg-white/15 px-3 py-1 font-medium text-white hover:bg-white/25">
+            Ver épocas históricas →
+          </Link>
+        </div>
+      </PageHero>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex flex-1 gap-2">

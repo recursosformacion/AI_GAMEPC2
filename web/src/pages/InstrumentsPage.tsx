@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import type { Instrument, InstrumentCategory } from "../api/types";
 import { Envelope } from "../components/Envelope";
+import { PageHero } from "../components/PageHero";
 import { useI18n } from "../i18n/I18n";
 import { ssrClassification } from "../ssr/classification";
 import { useInstrumentCategories, useInstruments } from "../state/classification";
 
-// Instrumentos presentados por familias comprensibles. `category_id` se usa SOLO para
-// agrupar: no se expone la taxonomía técnica ni el id de categoría al usuario.
 export function InstrumentsPage() {
   const { t } = useI18n();
   const instruments = useInstruments();
@@ -52,30 +52,46 @@ export function InstrumentsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-osap-border pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-osap-accent">
-          {t("classification.label")}
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-osap-ink">{t("instruments.title")}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-osap-muted">{t("instruments.subtitle")}</p>
-      </header>
+      <PageHero
+        eyebrow={t("classification.label")}
+        title={t("instruments.title")}
+        subtitle={t("instruments.subtitle")}
+        pills={["Agrupados por familia instrumental", "Pulsa un instrumento para ver sus partituras"]}
+      />
 
       <Envelope loading={loading} error={error} data={grupos} emptyMessage={t("states.empty")}>
         {(groups) => (
           <div className="space-y-8">
             {groups.map((group) => (
               <section key={group.name}>
-                <h2 className="text-xl text-osap-ink">{group.name}</h2>
-                <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="flex items-baseline justify-between border-b border-osap-border pb-2">
+                  <h2 className="text-2xl text-osap-ink">{group.name}</h2>
+                  <span className="text-xs text-osap-muted">{group.items.length} instrumentos</span>
+                </div>
+                <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {group.items.map((instrument) => (
-                    <li
-                      key={instrument.id}
-                      className="rounded-card border border-osap-border bg-osap-surface px-4 py-3 shadow-card"
-                    >
-                      <p className="text-sm text-osap-ink">{instrument.name_es}</p>
-                      {instrument.name_en && instrument.name_en !== instrument.name_es ? (
-                        <p className="text-xs text-osap-muted">{instrument.name_en}</p>
-                      ) : null}
+                    <li key={instrument.id}>
+                      <Link
+                        to={`/obras?instrument=${instrument.id}`}
+                        className="group flex items-center justify-between gap-3 rounded-xl border border-osap-border bg-osap-surface px-4 py-3.5 shadow-card transition hover:-translate-y-0.5 hover:border-osap-accent/50"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-osap-ink group-hover:text-osap-accent">
+                            {instrument.name_es}
+                          </p>
+                          {instrument.name_en && instrument.name_en !== instrument.name_es ? (
+                            <p className="truncate text-xs text-osap-muted">{instrument.name_en}</p>
+                          ) : null}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2 text-xs">
+                          {instrument.works_count != null && instrument.works_count > 0 ? (
+                            <span className="rounded-full bg-osap-accent-soft px-2 py-0.5 font-semibold text-osap-accent">
+                              {instrument.works_count.toLocaleString("es-ES")}
+                            </span>
+                          ) : null}
+                          <span className="text-osap-accent transition group-hover:translate-x-0.5">→</span>
+                        </div>
+                      </Link>
                     </li>
                   ))}
                 </ul>
