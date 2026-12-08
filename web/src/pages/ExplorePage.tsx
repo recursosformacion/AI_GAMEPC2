@@ -49,54 +49,91 @@ function AreaIcon({ name }: { name: "discover" | "catalog" | "sources" | "studio
 }
 
 const AREAS = [
-  { to: "/discover", titleKey: "nav.discover", icon: "discover" as const },
-  { to: "/catalog", titleKey: "nav.catalog", icon: "catalog" as const },
-  { to: "/sources", titleKey: "nav.sources", icon: "sources" as const },
-  { to: "/studio", titleKey: "nav.studio", icon: "studio" as const },
+  {
+    to: "/discover",
+    titleKey: "nav.discover",
+    hint: "Recorridos por épocas, géneros y repertorios destacados",
+    icon: "discover" as const,
+    accent: "bg-[#f3eef9] text-[#5b2d90] group-hover:bg-[#5b2d90] group-hover:text-white",
+  },
+  {
+    to: "/catalog",
+    titleKey: "nav.catalog",
+    hint: "Explora el catálogo completo de obras y fuentes",
+    icon: "catalog" as const,
+    accent: "bg-[#edf6f3] text-[#0f7b6c] group-hover:bg-[#0f7b6c] group-hover:text-white",
+  },
+  {
+    to: "/sources",
+    titleKey: "nav.sources",
+    hint: "IMSLP, PDMX, CPDL y repositorios conectados",
+    icon: "sources" as const,
+    accent: "bg-[#fbf4e4] text-[#9a6f28] group-hover:bg-[#b08d57] group-hover:text-white",
+  },
+  {
+    to: "/studio",
+    titleKey: "nav.studio",
+    hint: "Búsqueda avanzada y resolución de referencias",
+    icon: "studio" as const,
+    accent: "bg-[#eef2ff] text-[#3730a3] group-hover:bg-[#3730a3] group-hover:text-white",
+  },
 ] as const;
 
 export function ExplorePage() {
   const { t } = useI18n();
   const videosHome = videosHomeUrl();
   return (
-    <div className="mx-auto max-w-3xl space-y-6 py-4">
-      <div className="text-center">
-        <h1 className="text-3xl text-osap-ink">{t("nav.explore")}</h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-osap-muted">
+    <div className="mx-auto max-w-4xl space-y-6">
+      <section className="osap-hero-band rounded-2xl px-6 py-8 text-center shadow-md sm:px-10">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#f3d89b]">
+          Explorar el ecosistema musical
+        </p>
+        <h1 className="mt-2 text-3xl text-white sm:text-4xl">{t("nav.explore")}</h1>
+        <p className="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-white/80">
           {t("explore.intro")}
         </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      </section>
+
+      <div className="grid gap-4 sm:grid-cols-2">
         {AREAS.map((area) => (
           <Link
             key={area.to}
             to={area.to}
-            className="group flex flex-col items-center rounded-xl border border-osap-border bg-osap-surface p-5 text-center shadow-card transition hover:-translate-y-0.5 hover:border-osap-accent/50"
+            className="group flex items-start gap-4 rounded-xl border border-osap-border bg-osap-surface p-5 shadow-card transition hover:-translate-y-0.5 hover:border-osap-accent/50"
           >
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-osap-accent-soft text-osap-accent transition group-hover:bg-osap-accent group-hover:text-white">
+            <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${area.accent}`}>
               <AreaIcon name={area.icon} />
             </span>
-            <span className="mt-3 text-sm font-semibold text-osap-ink">{t(area.titleKey)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center justify-between text-base font-semibold text-osap-ink">
+                {t(area.titleKey)}
+                <span className="text-sm text-osap-accent transition group-hover:translate-x-0.5">→</span>
+              </span>
+              <span className="mt-1 block text-xs leading-relaxed text-osap-muted">{area.hint}</span>
+            </span>
           </Link>
         ))}
       </div>
+
       {videosHome ? (
         <a
           href={videosHome}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-between gap-4 rounded-xl border border-osap-border bg-osap-surface p-4 shadow-card transition hover:border-osap-accent/50"
+          className="osap-chorus-band flex items-center justify-between gap-4 rounded-2xl p-5 shadow-md transition hover:opacity-95"
         >
-          <span className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-osap-accent-soft text-osap-accent">
-              <VideosIcon size={20} />
+          <span className="flex items-center gap-4">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-[#a7d7c5]">
+              <VideosIcon size={22} />
             </span>
             <span>
-              <span className="block text-sm font-semibold text-osap-ink">{t("explore.videos")}</span>
-              <span className="block text-xs text-osap-muted">{t("explore.videosHint")}</span>
+              <span className="block text-base font-semibold text-white">{t("explore.videos")}</span>
+              <span className="block text-xs text-white/80">{t("explore.videosHint")}</span>
             </span>
           </span>
-          <span className="text-sm font-medium text-osap-accent">→</span>
+          <span className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white">
+            Abrir →
+          </span>
         </a>
       ) : null}
     </div>

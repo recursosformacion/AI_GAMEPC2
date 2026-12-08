@@ -102,11 +102,27 @@ html {
   background-position: 0 0;
 }
 
-/* Cabecera, contenido y pie: solo color base, SIN imagen (la partitura viene del fondo). */
-header,
-main,
+/* Cabecera blanca translúcida, contenido sobre papel blanco y pie integrado con el fondo. */
+header {
+  background-color: color-mix(in srgb, var(--color-osap-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+main {
+  background-color: var(--color-osap-surface);
+}
 footer {
   background-color: var(--color-osap-bg);
+}
+
+/* Banda editorial de alto impacto (morado-noche concierto + acento dorado) */
+.osap-hero-band {
+  background: linear-gradient(135deg, #1d0f35 0%, #371a64 52%, #5b2d90 100%);
+  color: #ffffff;
+}
+.osap-chorus-band {
+  background: linear-gradient(135deg, #18362c 0%, #244f40 60%, #2f6653 100%);
+  color: #ffffff;
 }
 
 /* Superficies translúcidas para que se vea la partitura del fondo. */
