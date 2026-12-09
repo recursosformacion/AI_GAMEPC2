@@ -503,6 +503,10 @@ class AmigosMixin(PlatformApiCore):
         )
         return AmigosMemberListRead(items=[self._amigos_member_read(row) for row in rows], total=len(rows))
 
+    def amigos_find_group_by_join_code(self, code: str) -> AmigosGroupRead:
+        group = self._amigos_service().find_group_by_join_code(code)
+        return self._amigos_group_read(group)
+
     def amigos_get_join_code(
         self, token: str | None, group_id: str
     ) -> dict[str, object]:

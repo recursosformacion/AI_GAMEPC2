@@ -413,6 +413,26 @@ class AmigosService:
             "join_code": group.get("join_code"),
             "join_code_expires_at": group.get("join_code_expires_at"),
         }
+
+    def find_group_by_join_code(self, code: str) -> dict[str, object]:
+        """Localiza un grupo activo por su código de invitación vigente (sin exponer otros códigos)."""
+        clean = (code or "").strip().upper()
+        if not clean:
+            raise AmigosError(404, "JOIN_CODE_INVALID", "Código de invitación no válido")
+        now = datetime.now(UTC)
+        for group in self._store.list_amigos_groups(include_inactive=False):
+            stored = str(group.get("join_code") or "").strip().upper()
+            if not stored or stored != clean:
+                continue
+            expires_raw = str(group.get("join_code_expires_at") or "")
+            if expires_raw:
+                try:
+                    if datetime.fromisoformat(expires_raw) < now:
+                        raise AmigosError(410, "JOIN_CODE_EXPIRED", "El código de invitación ha caducado")
+                except ValueError:
+                    pass
+            return group
+        raise AmigosError(404, "JOIN_CODE_INVALID", "Código de invitación no encontrado o caducado")
     def rotate_join_code(
         self, *, actor_user_id: str, is_global_admin: bool, group_id: str
     ) -> dict[str, object]:

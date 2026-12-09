@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
+import type { AmigosGroup, AmigosGroupCatalog } from "../api/types";
 import { Button } from "../components/Button";
 import { useI18n } from "../i18n/I18n";
 import type { AdminUser } from "./AdminUsersPage";
@@ -67,6 +68,23 @@ export function AdminUserDetailPage() {
   const [savingConsent, setSavingConsent] = useState(false);
   const [recognitions, setRecognitions] = useState<AdminRecognition[]>([]);
   const [savingRec, setSavingRec] = useState(false);
+  // Gestión completa de grupos/entidades del usuario (acceso total para admin global)
+  const [userGroups, setUserGroups] = useState<
+    Array<{ group_id: string; name: string; kind: string; role: string; status: string }>
+  >([]);
+  const [allGroups, setAllGroups] = useState<AmigosGroup[]>([]);
+  const [addGroupId, setAddGroupId] = useState("");
+  const [addGroupRole, setAddGroupRole] = useState<"collaborator" | "admin">("collaborator");
+  const [addGroupCatalog, setAddGroupCatalog] = useState<AmigosGroupCatalog>({
+    admin: [],
+    musical: [],
+    section: [],
+  });
+  const [addAdminRoleId, setAddAdminRoleId] = useState("");
+  const [addMusicalRoleId, setAddMusicalRoleId] = useState("");
+  const [addSectionId, setAddSectionId] = useState("");
+  const [savingGroup, setSavingGroup] = useState(false);
+  const [groupNotice, setGroupNotice] = useState<string | null>(null);
   const user_id = userId;
 
   const loadRecognitions = (id: string) => {
@@ -74,6 +92,78 @@ export function AdminUserDetailPage() {
       .get<AdminRecognition[]>(`/admin/users/${encodeURIComponent(id)}/recognitions`)
       .then(setRecognitions)
       .catch(() => setRecognitions([]));
+  };
+
+  const loadUserGroups = (id: string) => {
+    void Promise.all([
+      apiClient.getAmigosUserGroups(id).catch(() => []),
+      apiClient.getAmigosGroups(true).catch(() => []),
+    ]).then(([mine, all]) => {
+      setUserGroups(mine);
+      setAllGroups(all);
+    });
+  };
+
+  useEffect(() => {
+    if (!addGroupId) {
+      setAddGroupCatalog({ admin: [], musical: [], section: [] });
+      setAddAdminRoleId("");
+      setAddMusicalRoleId("");
+      setAddSectionId("");
+      return;
+    }
+    let cancelled = false;
+    void apiClient
+      .getAmigosGroupCatalog(addGroupId)
+      .then((cat) => {
+        if (!cancelled) setAddGroupCatalog(cat);
+      })
+      .catch(() => {
+        if (!cancelled) setAddGroupCatalog({ admin: [], musical: [], section: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [addGroupId]);
+
+  const handleAddUserGroup = async () => {
+    if (!user_id || !addGroupId) return;
+    setSavingGroup(true);
+    setGroupNotice(null);
+    setError(null);
+    try {
+      await apiClient.grantAmigosMember(addGroupId, user_id, addGroupRole, {
+        admin_role_id: addAdminRoleId || null,
+        musical_role_id: addMusicalRoleId || null,
+        section_id: addSectionId || null,
+      });
+      setAddGroupId("");
+      setAddAdminRoleId("");
+      setAddMusicalRoleId("");
+      setAddSectionId("");
+      setGroupNotice("Usuario añadido / actualizado en el grupo.");
+      loadUserGroups(user_id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo añadir el usuario al grupo.");
+    } finally {
+      setSavingGroup(false);
+    }
+  };
+
+  const handleRemoveUserGroup = async (groupId: string) => {
+    if (!user_id) return;
+    setSavingGroup(true);
+    setGroupNotice(null);
+    setError(null);
+    try {
+      await apiClient.revokeAmigosMember(groupId, user_id);
+      setGroupNotice("Usuario retirado del grupo.");
+      loadUserGroups(user_id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo retirar al usuario del grupo.");
+    } finally {
+      setSavingGroup(false);
+    }
   };
 
   useEffect(() => {
@@ -93,6 +183,7 @@ export function AdminUserDetailPage() {
         setNewsLanguages(data.news_languages?.length ? data.news_languages : [data.news_language ?? "es"]);
         setNewsTopics(data.news_topics ?? []);
         loadRecognitions(user_id);
+        loadUserGroups(user_id);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "admin.error"));
   }, [user_id]);
@@ -374,6 +465,110 @@ export function AdminUserDetailPage() {
           </div>
         </div>
       )}
+
+      <fieldset className="space-y-3 rounded border border-osap-border bg-osap-surface p-4">
+        <legend className="px-1 text-sm font-semibold text-osap-ink">Grupos y entidades del usuario</legend>
+        {groupNotice && <p className="text-xs font-medium text-emerald-700">{groupNotice}</p>}
+        {userGroups.length === 0 ? (
+          <p className="text-sm text-osap-muted">Este usuario no pertenece a ningún grupo todavía.</p>
+        ) : (
+          <ul className="divide-y divide-osap-border rounded-lg border border-osap-border bg-white">
+            {userGroups.map((g) => (
+              <li key={g.group_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span>
+                  <strong className="text-osap-ink">{g.name}</strong>{" "}
+                  <span className="text-xs text-osap-muted">
+                    ({g.kind === "coral" ? "Coral" : g.kind}) ·{" "}
+                    {g.role === "admin" ? "administración" : "miembro"} · {g.status}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={savingGroup}
+                  onClick={() => void handleRemoveUserGroup(g.group_id)}
+                  className="rounded border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                >
+                  Quitar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid gap-3 pt-2 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
+            Añadir o actualizar en grupo
+            <select
+              value={addGroupId}
+              onChange={(e) => setAddGroupId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm"
+            >
+              <option value="">— Elegir grupo / entidad —</option>
+              {allGroups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} ({g.kind === "coral" ? "Coral" : g.kind})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
+            Permiso en el grupo
+            <select
+              value={addGroupRole}
+              onChange={(e) => setAddGroupRole(e.target.value as "collaborator" | "admin")}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm"
+            >
+              <option value="collaborator">Miembro / colaborador</option>
+              <option value="admin">Administrador del grupo</option>
+            </select>
+          </label>
+          {addGroupId ? (
+            <>
+              <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
+                Cargo administrativo
+                <select
+                  value={addAdminRoleId}
+                  onChange={(e) => setAddAdminRoleId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm"
+                >
+                  <option value="">Sin cargo</option>
+                  {addGroupCatalog.admin.map((item) => (
+                    <option key={item.id ?? item.name} value={item.id ?? ""}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
+                Rol musical
+                <select
+                  value={addMusicalRoleId}
+                  onChange={(e) => setAddMusicalRoleId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm"
+                >
+                  <option value="">Sin rol musical</option>
+                  {addGroupCatalog.musical.map((item) => (
+                    <option key={item.id ?? item.name} value={item.id ?? ""}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink sm:col-span-2">
+                Sección / cuerda
+                <select
+                  value={addSectionId}
+                  onChange={(e) => setAddSectionId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm"
+                >
+                  <option value="">Sin sección</option>
+                  {addGroupCatalog.section.map((item) => (
+                    <option key={item.id ?? item.name} value={item.id ?? ""}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : null}
+        </div>
+        <Button disabled={savingGroup || !addGroupId} onClick={() => void handleAddUserGroup()}>
+          {savingGroup ? "Guardando…" : "Añadir / actualizar grupo"}
+        </Button>
+      </fieldset>
 
       <fieldset className="space-y-3 rounded border border-osap-border bg-osap-surface p-4">
         <legend className="px-1 text-sm font-medium">{t("adminUsers.recognitions")}</legend>

@@ -82,6 +82,17 @@ def build_amigos_router(ctx: HttpContext) -> APIRouter:
             lambda: ctx.api.amigos_list_groups(token=authorization, include_inactive=include_inactive, kind=kind),
         )
 
+    @router.get(
+        "/api/v1/amigos/groups/by-code/{code}",
+        tags=["Friends"],
+        summary="Resolver grupo activo por código de invitación",
+        response_model=SuccessEnvelope[object] | ErrorEnvelope,
+    )
+    def resolve_group_by_code(
+        code: str, response: Response
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        return _call(ctx, response, lambda: ctx.api.amigos_find_group_by_join_code(code))
+
     @router.post(
         "/api/v1/admin/amigos/groups/{group_id}/join-code",
         tags=["Friends"],

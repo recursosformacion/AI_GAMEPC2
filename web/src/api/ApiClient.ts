@@ -521,6 +521,10 @@ export class ApiClient {
     return this.get(`/admin/users/${encodeURIComponent(userId)}/friends-groups`);
   }
 
+  async resolveAmigosGroupByCode(code: string): Promise<AmigosGroup> {
+    return this.get<AmigosGroup>(`/amigos/groups/by-code/${encodeURIComponent(code.trim())}`);
+  }
+
   async requestAmigosMembership(
     groupId: string,
     input: { code?: string | null; admin_role_id?: string | null; musical_role_id?: string | null; section_id?: string | null },
