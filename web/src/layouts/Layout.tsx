@@ -283,9 +283,9 @@ function TopBar() {
 
   return (
     <header ref={navRef} className="osap-topbar sticky top-0 z-30 border-b border-white/10 shadow-sm">
-      <div className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 lg:px-4">
+      <div className="mx-auto flex w-full max-w-[1520px] items-center justify-between gap-2 px-3 py-2.5 lg:px-4">
         {/* Izquierda: Hamburguesa móvil + Marca */}
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 lg:shrink-0">
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
@@ -312,7 +312,7 @@ function TopBar() {
           </Link>
 
           {/* Navegación principal (4 entradas limpias con desplegables) */}
-          <nav aria-label="Navegación principal" className="ml-2 hidden items-center gap-0.5 lg:flex">
+          <nav aria-label="Navegación principal" className="ml-1.5 hidden shrink-0 items-center gap-0.5 lg:flex">
             {NAV_GROUPS.map((group) => (
               <DesktopDropdown
                 key={group.id}
@@ -327,18 +327,20 @@ function TopBar() {
               target="_blank"
               rel="noopener noreferrer"
               referrerPolicy="no-referrer"
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#bfead8] transition hover:bg-white/10 hover:text-white"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-medium text-[#bfead8] transition hover:bg-white/10 hover:text-white"
             >
               {t("nav.chorus")}
             </a>
           </nav>
         </div>
 
-        {/* Centro-derecha: Buscador compacto + utilidades + sesión */}
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden w-52 shrink-0 text-osap-ink xl:block 2xl:w-64">
-            <GlobalSearch />
-          </div>
+        {/* Centro: Buscador flexible (encoge suavemente sin pisar Chorus ni sesión) */}
+        <div className="hidden min-w-[120px] max-w-[220px] flex-1 text-osap-ink xl:block 2xl:max-w-[260px]">
+          <GlobalSearch />
+        </div>
+
+        {/* Derecha: utilidades + sesión */}
+        <div className="flex shrink-0 items-center gap-1.5">
 
           {user ? (
             <Link
@@ -440,7 +442,7 @@ function TopBar() {
                   }
                   window.location.assign(blogLogoutUrl(`${window.location.origin}/`));
                 }}
-                className="hidden rounded-full border border-white/25 px-3 py-1 text-xs text-white/90 hover:bg-white/10 sm:inline-block"
+                className="hidden whitespace-nowrap rounded-full border border-white/25 px-2.5 py-1 text-xs text-white/90 hover:bg-white/10 sm:inline-block"
               >
                 {t("auth.logout")}
               </button>
