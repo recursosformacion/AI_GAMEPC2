@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import type { CorrectionRequestRead } from "../api/types";
 import { Spinner } from "../components/Spinner";
@@ -58,6 +59,21 @@ export function AdminCorrectionsPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-osap-muted">{c.id}</span>
+                {c.entity_id && c.kind === "composer" ? (
+                  <Link
+                    to={`/admin/composers/${encodeURIComponent(c.entity_id)}`}
+                    className="rounded border border-osap-accent/40 bg-osap-accent-soft/50 px-2 py-1 text-xs font-medium text-osap-accent hover:bg-osap-accent-soft"
+                  >
+                    Abrir ficha →
+                  </Link>
+                ) : c.entity_id && c.kind === "work" ? (
+                  <Link
+                    to={`/obras/${encodeURIComponent(c.entity_id)}`}
+                    className="rounded border border-osap-accent/40 bg-osap-accent-soft/50 px-2 py-1 text-xs font-medium text-osap-accent hover:bg-osap-accent-soft"
+                  >
+                    Abrir obra →
+                  </Link>
+                ) : null}
                 {c.status === "pending" && (
                   <>
                     <button

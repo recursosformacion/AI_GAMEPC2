@@ -244,11 +244,13 @@ async function prefetch(pathname, searchParams) {
         name,
         jobTitle: "Compositor",
         url: `${PUBLIC_ORIGIN}${pathname}`,
-        ...(period ? { birthDate: biography.data?.birth_year ?? undefined } : {}),
-        ...(biography.data?.death_year ? { deathDate: biography.data.death_year } : {}),
+        description: truncate(personDescription),
+        ...(biography.data?.birth_year ? { birthDate: String(biography.data.birth_year) } : {}),
+        ...(biography.data?.death_year ? { deathDate: String(biography.data.death_year) } : {}),
         ...(biography.data?.biography_nationality
           ? { nationality: biography.data.biography_nationality }
           : {}),
+        ...(biography.data?.image_url ? { image: biography.data.image_url } : {}),
       },
     };
     return state;
@@ -334,8 +336,13 @@ async function prefetch(pathname, searchParams) {
         "@type": "MusicComposition",
         name: title,
         url: `${PUBLIC_ORIGIN}${canonicalPath}`,
+        description: truncate(workDescription),
+        isAccessibleForFree: true,
         ...(sheet.data?.work?.composer ? { composer: { "@type": "Person", name: sheet.data.work.composer } } : {}),
         ...(sheet.data?.work?.catalogue ? { catalogNumber: sheet.data.work.catalogue } : {}),
+        ...(sheet.data?.work?.musical_key ? { musicalKey: sheet.data.work.musical_key } : {}),
+        ...(sheet.data?.work?.year != null ? { dateCreated: String(sheet.data.work.year) } : {}),
+        ...(sheet.data?.work?.genres ? { genre: sheet.data.work.genres } : {}),
       },
     };
     return state;
