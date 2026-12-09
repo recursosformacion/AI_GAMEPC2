@@ -33,39 +33,41 @@ interface AdminItem {
 
 interface AdminSection {
   caption?: string;
+  danger?: boolean;
   items: AdminItem[];
 }
 
 const SECTIONS: AdminSection[] = [
   {
-    caption: "Administración",
+    caption: "Panel",
     items: [
       { to: "/admin", key: "admin.resumen", end: true },
       { to: "/admin/funnel", label: "Estadísticas" },
+      { to: "/admin/jobs", key: "jobs" },
     ],
   },
   {
-    caption: "Gestión de pagos",
+    caption: "Comunidad y negocio",
     items: [
+      { to: "/admin/users", key: "adminUsers.title" },
+      { to: "/admin/entities", label: "Entidades" },
+      { to: "/admin/amigos/eventos", key: "nav.events" },
+      { ads: "admin", label: "Publicidad" },
       { to: "/admin/payments", key: "admin.paymentsTitle" },
       { to: "/admin/quota", key: "admin.quota" },
     ],
   },
   {
-    caption: "Mantenimiento de datos",
+    caption: "Moderación",
     items: [
-      { to: "/admin/users", key: "adminUsers.title" },
-      { to: "/admin/entities", label: "Entidades" },
-      { to: "/admin/providers", key: "admin.providersAdmin" },
-      { ads: "admin", label: "Publicidad" },
+      { to: "/admin/contributions", label: "Aportaciones" },
+      { to: "/admin/corrections", key: "admin.corrections" },
+      { to: "/admin/source-suggestions", key: "admin.sourceSuggestions" },
+      { to: "/admin/work-person-ai", label: "Atribución IA (revisión)" },
     ],
   },
   {
-    caption: "Eventos",
-    items: [{ to: "/admin/amigos/eventos", key: "nav.events" }],
-  },
-  {
-    caption: "Mantenimiento storage",
+    caption: "Catálogo (Storage)",
     items: [
       {
         label: "Personas",
@@ -78,14 +80,14 @@ const SECTIONS: AdminSection[] = [
       {
         label: "Obras",
         children: [
-          { storage: "works", label: "Works" },
+          { storage: "works", label: "Obras" },
           { storage: "representations", label: "Representaciones" },
           { storage: "work-persons", label: "Obras → Personas" },
-          { to: "/admin/work-person-ai", label: "Atribución IA (revisión)" },
+          { to: "/admin/providers", key: "admin.providersAdmin" },
         ],
       },
       {
-        label: "Servicios",
+        label: "Tablas maestras",
         children: [
           { storage: "table:instruments", label: "Instrumentos" },
           { storage: "table:instrument_categories", label: "Tipos de instrumentos" },
@@ -101,15 +103,16 @@ const SECTIONS: AdminSection[] = [
     ],
   },
   {
-    caption: "Seguimiento del producto",
+    caption: "Emergencias",
+    danger: true,
     items: [
-      { to: "/admin/contributions", label: "Aportaciones" },
-      { to: "/admin/source-suggestions", key: "admin.sourceSuggestions" },
-      { to: "/admin/corrections", key: "admin.corrections" },
-      { to: "/admin/jobs", key: "jobs" },
+      {
+        storage: "multimantenimiento",
+        key: "admin.storageMaint",
+        title: "Acceso directo avanzado a bases de datos y tablas (usar con precaución)",
+      },
     ],
   },
-  { items: [{ storage: "multimantenimiento", key: "admin.storageMaint" }] },
 ];
 
 export function AdminLayout(): ReactNode {
@@ -268,9 +271,22 @@ export function AdminLayout(): ReactNode {
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
           {SECTIONS.filter((s) => s.items.length).map((section, i) => (
-            <div key={i} className="mb-4">
+            <div
+              key={i}
+              className={
+                section.danger
+                  ? "mt-5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2"
+                  : "mb-4"
+              }
+            >
               {section.caption && (
-                <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-osap-muted">
+                <p
+                  className={
+                    section.danger
+                      ? "px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400"
+                      : "px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-osap-muted"
+                  }
+                >
                   {section.caption}
                 </p>
               )}
@@ -278,16 +294,17 @@ export function AdminLayout(): ReactNode {
                 {section.items.map((item) => (
                   <li key={itemKey(item)}>
                     {item.children ? (
-                      <div>
-                        <p className="px-3 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                          {label(item)}
-                        </p>
-                        <ul className="space-y-0.5 pl-2">
+                      <details className="group">
+                        <summary className="flex cursor-pointer list-none items-center justify-between rounded px-3 py-1.5 text-sm font-bold text-osap-muted hover:bg-osap-border hover:text-osap-ink">
+                          <span>{label(item)}</span>
+                          <span className="text-[10px] transition-transform group-open:rotate-90">▶</span>
+                        </summary>
+                        <ul className="mt-0.5 space-y-0.5 pl-3">
                           {item.children.map((child) => (
                             <li key={itemKey(child)}>{renderLeaf(child)}</li>
                           ))}
                         </ul>
-                      </div>
+                      </details>
                     ) : (
                       renderLeaf(item)
                     )}
