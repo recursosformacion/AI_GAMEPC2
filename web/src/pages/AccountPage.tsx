@@ -249,11 +249,12 @@ export function AccountPage() {
             />
           </label>
           <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-osap-ink">
-            Nickname
+            Nickname (opcional)
             <input
               value={nickname}
               disabled={busy}
               onChange={(e) => setNickname(e.target.value)}
+              placeholder="Si lo dejas vacío, se genera automáticamente"
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal normal-case tracking-normal text-slate-900 shadow-sm focus:border-osap-accent focus:outline-none focus:ring-2 focus:ring-osap-accent/20"
             />
           </label>
