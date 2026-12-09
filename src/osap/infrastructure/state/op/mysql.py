@@ -350,7 +350,7 @@ class _MysqlStore(_MemoryStore):
             """
             CREATE TABLE IF NOT EXISTS amigos_events (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-                group_id CHAR(32),
+                group_id VARCHAR(36),
                 article_id CHAR(32),
                 event_type VARCHAR(48) NOT NULL,
                 actor CHAR(36),
@@ -431,7 +431,7 @@ class _MysqlStore(_MemoryStore):
             """
             CREATE TABLE IF NOT EXISTS amigos_uploads (
                 file_id BIGINT UNSIGNED NOT NULL,
-                group_id CHAR(32) NOT NULL,
+                group_id VARCHAR(36) NOT NULL,
                 mime_type VARCHAR(64),
                 size_bytes BIGINT UNSIGNED,
                 created_by CHAR(36),

@@ -1144,6 +1144,42 @@ export default function AdminEntitiesPage() {
           </div>
         </div>
       )}
+
+      {(error || message) ? (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => {
+            setError(null);
+            setMessage(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-osap-border bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p
+              className={`text-xs font-bold uppercase tracking-wider ${
+                error ? "text-red-700" : "text-emerald-700"
+              }`}
+            >
+              {error ? "No se pudieron guardar los cambios" : "Operación completada"}
+            </p>
+            <p className="mt-2 text-sm text-slate-900">{error || message}</p>
+            <div className="mt-5 flex justify-end">
+              <Button
+                onClick={() => {
+                  setError(null);
+                  setMessage(null);
+                }}
+              >
+                Entendido
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

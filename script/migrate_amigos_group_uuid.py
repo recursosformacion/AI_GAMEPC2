@@ -33,6 +33,8 @@ CHILD_COLUMNS: tuple[tuple[str, str], ...] = (
     ("amigos_coral_attributes", "group_id"),
     ("amigos_group_catalog", "group_id"),
     ("amigos_actuacion_groups", "group_id"),
+    ("amigos_events", "group_id"),
+    ("amigos_uploads", "group_id"),
 )
 
 
