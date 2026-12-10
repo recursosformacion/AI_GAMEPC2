@@ -2,8 +2,7 @@ search:
   method: GET
   path: /api/records
   query:
-    q: "musicxml OR mei OR kern OR musicxml"
-    type: "dataset"
+    q: "({query}) AND (musicxml OR mei OR kern OR score)"
     page: "{page}"
     size: "{limit}"
     sort: "bestmatch"
@@ -12,8 +11,7 @@ lookup:
   method: GET
   path: /api/records
   query:
-    q: "{query}"
-    type: "dataset"
+    q: "({query}) AND (musicxml OR mei OR kern OR score)"
     page: "1"
     size: "10"
     sort: "bestmatch"

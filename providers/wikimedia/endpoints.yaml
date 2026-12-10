@@ -1,0 +1,29 @@
+search:
+  method: GET
+  path: /w/api.php
+  query:
+    action: query
+    generator: search
+    gsrsearch: "{query}"
+    gsrnamespace: "6"
+    gsrlimit: "{limit}"
+    format: json
+
+lookup:
+  method: GET
+  path: /w/api.php
+  query:
+    action: query
+    generator: search
+    gsrsearch: "{query}"
+    gsrnamespace: "6"
+    gsrlimit: "10"
+    format: json
+
+resource:
+  method: GET
+  path: /w/api.php
+
+download:
+  method: GET
+  path: /w/api.php

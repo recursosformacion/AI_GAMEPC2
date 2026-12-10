@@ -1,0 +1,23 @@
+id: wikimedia
+name: Wikimedia Commons (Sheet Music)
+version: "1.3"
+enabled: true
+priority: 80
+base_url: https://commons.wikimedia.org
+native_formats: [pdf, midi, svg, musicxml, lilypond]
+conversion: "PDF, MIDI, SVG y partituras en dominio público o licencias libres con descarga directa"
+description:
+  es: "Wikimedia Commons: partituras en PDF, MIDI, SVG y MusicXML en dominio público o licencias Creative Commons."
+  en: "Wikimedia Commons: public-domain and Creative Commons sheet music in PDF, MIDI, SVG, and MusicXML."
+  ca: "Wikimedia Commons: partitures en PDF, MIDI, SVG i MusicXML en domini públic o llicències Creative Commons."
+  fr: "Wikimedia Commons : partitions en PDF, MIDI, SVG et MusicXML du domaine public ou sous licence libre."
+  de: "Wikimedia Commons: gemeinfreie und Creative-Commons-Noten in PDF, MIDI, SVG und MusicXML."
+authentication:
+  type: none
+protocol: wikimedia
+contract:
+  version: "1.3"
+  search_endpoint: search
+  lookup_endpoint: lookup
+  resource_endpoint: resource
+  download_endpoint: download

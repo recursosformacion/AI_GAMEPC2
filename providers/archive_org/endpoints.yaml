@@ -1,0 +1,24 @@
+search:
+  method: GET
+  path: /advancedsearch.php
+  query:
+    q: "{query}"
+    rows: "{limit}"
+    page: "{page}"
+    output: json
+
+lookup:
+  method: GET
+  path: /advancedsearch.php
+  query:
+    q: "{query}"
+    rows: "10"
+    output: json
+
+resource:
+  method: GET
+  path: /metadata/{id}
+
+download:
+  method: GET
+  path: /download/{id}

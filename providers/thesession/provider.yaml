@@ -1,0 +1,23 @@
+id: thesession
+name: The Session (ABC)
+version: "1.3"
+enabled: true
+priority: 75
+base_url: https://thesession.org
+native_formats: [abc]
+conversion: "Notación ABC editable de >40.000 melodías tradicionales en dominio público"
+description:
+  es: "The Session: más de 40.000 melodías tradicionales en notación ABC editable con API pública."
+  en: "The Session: over 40,000 traditional tunes in editable ABC notation via public API."
+  ca: "The Session: més de 40.000 melodies tradicionals en notació ABC editable amb API pública."
+  fr: "The Session : plus de 40 000 airs traditionnels en notation ABC éditable via API publique."
+  de: "The Session: über 40.000 traditionelle Melodien in editierbarer ABC-Notation über öffentliche API."
+authentication:
+  type: none
+protocol: thesession
+contract:
+  version: "1.3"
+  search_endpoint: search
+  lookup_endpoint: lookup
+  resource_endpoint: resource
+  download_endpoint: download

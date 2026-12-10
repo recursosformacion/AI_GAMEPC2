@@ -46,11 +46,15 @@ from src.osap.infrastructure.providers.adapters.generic_provider_adapter import 
     load_definition_from_config,
 )
 from src.osap.infrastructure.providers.fetchers import (
+    ArchiveOrgFetcher,
     GitHubFetcher,
     MediaWikiFetcher,
     MusicBrainzFetcher,
     MutopiaFetcher,
     OmrStorageFetcher,
+    TheSessionFetcher,
+    WikimediaFetcher,
+    ZenodoFetcher,
 )
 from src.osap.infrastructure.rankings import DefaultRankingEngine
 from src.osap.infrastructure.resolvers.canonical_resolver import CanonicalComposerResolver
@@ -76,6 +80,9 @@ DEFAULT_PROVIDER_ORDER = (
     "cpdl",
     "imslp",
     "openmusicrepository",
+    "archive_org",
+    "wikimedia",
+    "thesession",
     "zenodo",
     "hymnary",
     "iiif",
@@ -365,6 +372,37 @@ def wire(container: Container, configuration: Configuration | None = None) -> Co
         container.register_catalog_provider(
             RemoteCatalogProvider(
                 definition=zenodo_def,
+                fetcher=ZenodoFetcher(),
+            )
+        )
+    archive_org_def, archive_org_wired = _provider_definition(
+        op_store, "archive_org", providers_root / "archive_org"
+    )
+    if archive_org_wired:
+        container.register_catalog_provider(
+            RemoteCatalogProvider(
+                definition=archive_org_def,
+                fetcher=ArchiveOrgFetcher(),
+            )
+        )
+    wikimedia_def, wikimedia_wired = _provider_definition(
+        op_store, "wikimedia", providers_root / "wikimedia"
+    )
+    if wikimedia_wired:
+        container.register_catalog_provider(
+            RemoteCatalogProvider(
+                definition=wikimedia_def,
+                fetcher=WikimediaFetcher(),
+            )
+        )
+    thesession_def, thesession_wired = _provider_definition(
+        op_store, "thesession", providers_root / "thesession"
+    )
+    if thesession_wired:
+        container.register_catalog_provider(
+            RemoteCatalogProvider(
+                definition=thesession_def,
+                fetcher=TheSessionFetcher(),
             )
         )
     # CPDL: catálogo independiente sobre el corpus de páginas de osap-storage.

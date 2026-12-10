@@ -1,0 +1,26 @@
+search:
+  method: GET
+  path: /tunes/search
+  query:
+    q: "{query}"
+    format: json
+    perpage: "{limit}"
+    page: "{page}"
+
+lookup:
+  method: GET
+  path: /tunes/search
+  query:
+    q: "{query}"
+    format: json
+    perpage: "10"
+
+resource:
+  method: GET
+  path: /tunes/{id}
+  query:
+    format: json
+
+download:
+  method: GET
+  path: /tunes/{id}/abc
