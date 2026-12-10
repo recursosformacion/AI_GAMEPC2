@@ -103,6 +103,30 @@ async function prefetch(pathname, searchParams) {
     status: 200,
   };
 
+  if (pathname === "/") {
+    state.meta = {
+      title: "OpenMusicRepository — Partituras musicales de dominio público | OSAP",
+      description:
+        "OpenMusicRepository (OSAP) — catálogo abierto de partituras musicales de dominio público (IMSLP, PDMX, CPDL, OpenScore, Mutopia). Busca por obra, compositor, época, género o instrumento.",
+      canonical: `${PUBLIC_ORIGIN}/`,
+      canonicalPath: "/",
+      robots: "index, follow",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: "OpenMusicRepository",
+        alternateName: "OSAP",
+        url: `${PUBLIC_ORIGIN}/`,
+        potentialAction: {
+          "@type": "SearchAction",
+          target: `${PUBLIC_ORIGIN}/obras?q={search_term_string}`,
+          "query-input": "required name=search_term_string",
+        },
+      },
+    };
+    return state;
+  }
+
   const classificationPages = {
     "/genres": {
       title: "Géneros musicales — Clasificación | OpenMusicRepository",
@@ -492,6 +516,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   const isPublic =
+    pathname === "/" ||
     pathname === "/composers" ||
     pathname === "/obras" ||
     pathname === "/obras/" ||
