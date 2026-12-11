@@ -368,17 +368,37 @@ class SystemMixin(PlatformApiCore):
         except (OSError, ValueError):
             return {}
 
+    def _sync_oidc_pending_from_disk(self) -> None:
+        """Sincroniza estados OIDC desde disco para compartirlos entre workers de uvicorn."""
+        if not self._oidc_pending_path:
+            return
+        disk = self._load_oidc_pending()
+        if disk:
+            for k, v in disk.items():
+                self._oidc_pending.setdefault(k, v)
+        cutoff = datetime.now(UTC).timestamp() - 1800
+        expired = [
+            k
+            for k, v in self._oidc_pending.items()
+            if float(str(v.get("created_at") or 0)) < cutoff
+        ]
+        for k in expired:
+            self._oidc_pending.pop(k, None)
+
     def _persist_oidc_pending(self) -> None:
-        """Persiste los estados pendientes en disco (best-effort, nunca bloquea el login)."""
+        """Persiste los estados pendientes en disco de forma atómica (multi-worker safe)."""
         if not self._oidc_pending_path:
             return
         try:
+            import os
             from pathlib import Path
 
             path = Path(self._oidc_pending_path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, "w", encoding="utf-8") as fh:
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+            with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(self._oidc_pending, fh)
+            os.replace(tmp, path)
         except OSError:
             pass
 
@@ -392,6 +412,7 @@ class SystemMixin(PlatformApiCore):
         state = oidc.generate_state()
         nonce = oidc.generate_state()
         with self._oidc_pending_lock:
+            self._sync_oidc_pending_from_disk()
             self._oidc_pending[state] = {
                 "verifier": verifier,
                 "nonce": nonce,
@@ -409,6 +430,7 @@ class SystemMixin(PlatformApiCore):
 
         oidc = self._container.oidc_client()
         with self._oidc_pending_lock:
+            self._sync_oidc_pending_from_disk()
             if not state or state not in self._oidc_pending:
                 raise OidcError("OIDC state inválido o ausente")
             pending = self._oidc_pending.pop(state)
