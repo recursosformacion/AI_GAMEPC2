@@ -210,8 +210,8 @@ def main() -> int:
                 tk = item["norm"][:255] or slugify(item["title"])
                 cur.execute(
                     f"INSERT INTO `{args.db_api}`.index_works "
-                    "(title, title_key, composer_name, person_id, source_count) "
-                    "VALUES (%s, %s, 'Christoph Dalitz', %s, 1)",
+                    "(title, title_key, composer_name, person_id, source_count, updated_at) "
+                    "VALUES (%s, %s, 'Christoph Dalitz', %s, 1, NOW())",
                     (item["title"][:512], tk, DALITZ_PERSON_ID),
                 )
                 new_id = int(cur.lastrowid)
