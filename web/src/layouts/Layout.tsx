@@ -555,6 +555,10 @@ export function Footer() {
           {t("nav.howItWorks")}
         </Link>
         {" · "}
+        <Link to="/herramientas" className="text-osap-accent hover:underline">
+          Herramientas
+        </Link>
+        {" · "}
         <Link to="/collaborators" className="text-osap-accent hover:underline">
           {t("nav.collaborators")}
         </Link>

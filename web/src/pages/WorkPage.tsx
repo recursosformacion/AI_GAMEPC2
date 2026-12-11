@@ -275,7 +275,12 @@ export function WorkPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="font-display text-xl font-semibold text-osap-ink">Representaciones</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold text-osap-ink">Representaciones</h2>
+          <Link to="/herramientas" className="text-xs text-osap-accent hover:underline">
+            ¿Cómo abrir MXL, ABC, MEI o LilyPond? →
+          </Link>
+        </div>
         {sheet.representations.length === 0 ? (
           <p className="text-sm text-osap-muted">{t("work.noResources")}</p>
         ) : (

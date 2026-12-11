@@ -50,6 +50,16 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
     title: "Cómo funciona | OpenMusicRepository",
     description: "Cómo OSAP localiza, resuelve y ofrece partituras de dominio público.",
   },
+  "/herramientas": {
+    title: "Herramientas y formatos de partitura | OpenMusicRepository",
+    description:
+      "Software libre y gratuito para abrir, editar, ensayar y convertir partituras MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum y MIDI.",
+  },
+  "/tools": {
+    title: "Music Score Tools & Formats | OpenMusicRepository",
+    description:
+      "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores.",
+  },
   "/support": {
     title: "Apoyar el proyecto | OpenMusicRepository",
     description: "Apoya el mantenimiento y crecimiento de OpenMusicRepository.",
