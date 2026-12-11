@@ -20,6 +20,7 @@ import html
 import os
 import re
 import sys
+import time
 import tomllib
 import unicodedata
 from difflib import SequenceMatcher
@@ -72,9 +73,18 @@ def fetch_dalitz_catalogue() -> list[dict[str, str]]:
     seen_urls: set[str] = set()
     headers = {"User-Agent": USER_AGENT, "Connection": "close"}
     for section, page_url in _SECTIONS:
-        req = Request(page_url, headers=headers)
-        with urlopen(req, timeout=20) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
+        body = ""
+        for attempt in range(4):
+            try:
+                req = Request(page_url, headers=headers)
+                with urlopen(req, timeout=20) as resp:
+                    body = resp.read().decode("utf-8", errors="replace")
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+                time.sleep(3.0 * (attempt + 1))
+        time.sleep(1.5)
         pattern = re.compile(
             r'<a[^>]+href="((?:\./)?dalitz/([^"/]+)/index\.html)"[^>]*>(.*?)</a>',
             re.IGNORECASE | re.DOTALL,
