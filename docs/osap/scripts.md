@@ -20,6 +20,7 @@ El contenido de `script/oneoff/` es histórico. Antes de reutilizar una herramie
 | `sync_index.py` | Sincronización incremental (al finalizar refresca `catalog_public_stats` en `app_config`) | Verificar origen, rango y destino antes de ejecutarlo |
 | `refresh_catalog_stats.py` | Recalcula y guarda en `osap_api.app_config` (`catalog_public_stats`) las cifras públicas de obras y compositores | Seguro (solo actualiza 1 fila de `app_config`); uso: `python script/refresh_catalog_stats.py` |
 | `sync_open_works_metadata_to_index.py` | Propaga `instrumentation`, `year` y `person_id`/`composer_name` recién enriquecidos de `osap_storage` a `osap_api.index_works` (solo campos vacíos, sin tocar IDs ni slugs) | Seguro e idempotente; uso: `python script/sync_open_works_metadata_to_index.py` |
+| `sync_dalitio_primary_sources.py` | Incorpora `https://music.dalitio.de/` como fuente primaria (`provider='dalitio'`, `quality=100`) en las obras de Christoph Dalitz y enlaza su web oficial en `osap_storage.persons` | Seguro e idempotente; uso: `python script/sync_dalitio_primary_sources.py --dry-run` / `--apply` |
 | `rebuild_index_safe.py` | Rebuild en shadow y merge, conservando IDs y public_id | Revisar backup, métricas y mapa de IDs antes del corte |
 | `rebuild_index.py` | Upsert del índice; `--full` exige `--allow-id-change` | No usar `--full` sin plan explícito de IDs, aliases y redirects |
 | `weekly_novelties.py` | Rutina de novedades y reindexado seguro | Verificar timer y última ejecución |

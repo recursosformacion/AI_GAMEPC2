@@ -53,6 +53,7 @@ const SECTIONS: AdminSection[] = [
       { to: "/admin/entities", label: "Entidades" },
       { to: "/admin/amigos/eventos", key: "nav.events" },
       { to: "/admin/amigos/blog", label: "Blog" },
+      { to: "/admin/amigos/autorizaciones", label: "Autorizaciones" },
       { ads: "admin", label: "Publicidad" },
       { to: "/admin/payments", key: "admin.paymentsTitle" },
       { to: "/admin/quota", key: "admin.quota" },
