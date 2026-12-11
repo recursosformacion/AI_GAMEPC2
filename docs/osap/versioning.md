@@ -92,6 +92,14 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.6.3 (C) — osap-api (2026-12-11)**: prioriza la fuente primaria del compositor
+  (`provider='dalitio'`, `quality=100`) al ordenar las representaciones de una obra.
+  Antes el `ORDER BY provider, format` ponía CPDL/IMSLP por delante y el enlace oficial
+  de `music.dalitio.de` quedaba al final (o fuera de la vista). La sincronización de
+  las 78 obras del catálogo de Dalitz ya estaba aplicada (91 enlaces, 0 nuevas): las
+  obras sin `dalitio` no están en su repositorio. Sin cambios de datos ni de esquema.
+  Evidencia: `/api/v1/works/public/index-176601` devuelve `dalitio` primero y la ficha
+  enlaza `music.dalitio.de` antes que CPDL; ruff y tests del índice verdes.
 - **6.6.0 (B) — handoffs admin, storage y sesión propia del blog (2026-11-25)**: cierra
   la corrección de los cuatro handoffs administrativos y los fallos detectados al revisar
   el ecosistema. `ai_publicidad` 0.6.0, `osap-blog`, `osap-support` y `osap-storage` usan

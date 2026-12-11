@@ -620,9 +620,13 @@ class IndexCatalogProvider(ICatalogProvider):
                 internal_id = int(str(work.get("id") or 0))
                 public_id = str(work.get("public_id") or f"index-{internal_id}")
                 public_ref = public_id[len("index-") :] if public_id.startswith("index-") else public_id
+                # La fuente primaria del compositor (music.dalitio.de) va primero.
+                # `quality=100` la marca como preferente; el resto se ordena por
+                # calidad y proveedor para que CPDL/IMSLP no la desplacen.
                 cur.execute(
                     "SELECT provider, format, download_url, available, resource_id, title_provider, xml_title "
-                    "FROM index_representations WHERE work_id = %s ORDER BY provider, format",
+                    "FROM index_representations WHERE work_id = %s "
+                    "ORDER BY (provider = 'dalitio') DESC, quality DESC, provider, format, id",
                     (internal_id,),
                 )
                 rep_rows = cur.fetchall()
@@ -722,7 +726,8 @@ class IndexCatalogProvider(ICatalogProvider):
                     return None
                 cur.execute(
                     "SELECT provider, format, download_url, available, resource_id, title_provider, xml_title "
-                    "FROM legacy_index_representations WHERE work_id = %s ORDER BY provider, format",
+                    "FROM legacy_index_representations WHERE work_id = %s "
+                    "ORDER BY (provider = 'dalitio') DESC, quality DESC, provider, format",
                     (work_ref,),
                 )
                 rep_rows = cur.fetchall()
