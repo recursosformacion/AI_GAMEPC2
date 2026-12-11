@@ -17,7 +17,7 @@ interface CatalogStatsState {
 }
 
 const FALLBACK_WORKS = "864.000";
-const FALLBACK_COMPOSERS = "45.000";
+const FALLBACK_COMPOSERS = "48.000";
 
 function formatRoundedThousands(value: number | undefined | null, fallback: string): string {
   if (!value || value < 1000) return fallback;
