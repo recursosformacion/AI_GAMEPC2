@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 _KEYS = {
     "imslp": "index.imslp.start",
     "omr": "index.omr.last_work_id",
+    "open_sources": "index.open_sources.last_work_id",
     "mutopia": "index.mutopia.start_at",
     "cpdl": "index.cpdl.last_work_id",
 }
@@ -136,6 +137,26 @@ def main() -> int:
                     row = cur.fetchone()
                 if row and row["mx"] is not None:
                     _set_state(conn, state_key, str(int(row["mx"])))
+            elif provider == "open_sources":
+                state_key = _KEYS["open_sources"]
+                from_id = int(_get_state(conn, state_key) or 0)
+                print(f"  reanudando desde work_id={from_id}", flush=True)
+                rc = _run_indexer(args, [
+                    "--providers", "open_sources", "--limit", str(args.limit),
+                    "--from-id", str(from_id),
+                ])
+                if rc != 0:
+                    print("  error indexando open_sources", flush=True)
+                    continue
+                with conn.cursor(DictCursor) as cur:
+                    cur.execute(
+                        f"SELECT MAX(id) AS mx FROM `{args.db_omr}`.works "
+                        "WHERE works_origin IS NOT NULL "
+                        "AND works_origin NOT IN ('PDMX', 'CPDL', 'IMSLP')"
+                    )
+                    row = cur.fetchone()
+                if row and row["mx"] is not None:
+                    _set_state(conn, state_key, str(int(row["mx"])))
             elif provider == "cpdl":
                 # CPDL: corpus en osap-storage (`works_origin='CPDL'`), incremental por id.
                 state_key = _KEYS["cpdl"]
@@ -164,6 +185,17 @@ def main() -> int:
                 ])
             else:
                 print(f"  proveedor desconocido: {provider}", flush=True)
+        try:
+            from script.refresh_catalog_stats import refresh_catalog_stats
+
+            stats = refresh_catalog_stats(conn, db_api=args.db_api, db_omr=args.db_omr)
+            print(
+                f"=== STATS ACTUALIZADAS === obras_idx={stats['works_indexed']} "
+                f"obras_cat={stats['works_cataloged']} compositores={stats['composers_visible']}",
+                flush=True,
+            )
+        except Exception as exc:
+            print(f"  aviso actualizando catalog_public_stats: {exc}", flush=True)
         print("=== SYNC COMPLETADO ===")
     finally:
         conn.close()

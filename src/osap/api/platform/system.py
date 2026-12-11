@@ -4,9 +4,11 @@ import contextlib
 import json
 import re
 import secrets
+import time
 from datetime import UTC, datetime
 
 from src.osap.api.contracts import (
+    CatalogPublicStatsResponse,
     SystemStatisticsResponse,
     SystemVersionResponse,
 )
@@ -438,6 +440,33 @@ class SystemMixin(PlatformApiCore):
             knowledge_facts=len(base.facts),
             knowledge_suggestions=len(base.suggestions),
         )
+
+    def catalog_stats(self) -> CatalogPublicStatsResponse:
+        """Devuelve las cifras precalculadas de catálogo desde app_config (caché 5 min)."""
+        now = time.monotonic()
+        cached: tuple[float, CatalogPublicStatsResponse] | None = getattr(
+            self, "_catalog_stats_cache", None
+        )
+        if cached is not None and (now - cached[0]) < 300.0:
+            return cached[1]
+        result = CatalogPublicStatsResponse()
+        raw = None
+        with contextlib.suppress(Exception):
+            raw = self._store.get_config("catalog_public_stats")
+        if raw:
+            with contextlib.suppress(Exception):
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    result = CatalogPublicStatsResponse(
+                        works_indexed=int(data.get("works_indexed") or 0),
+                        works_cataloged=int(data.get("works_cataloged") or 0),
+                        representations_total=int(data.get("representations_total") or 0),
+                        composers_visible=int(data.get("composers_visible") or 0),
+                        composers_with_works=int(data.get("composers_with_works") or 0),
+                        updated_at=str(data["updated_at"]) if data.get("updated_at") else None,
+                    )
+        self._catalog_stats_cache = (now, result)
+        return result
 
 
 

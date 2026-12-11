@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter
 
 from src.osap.api.contracts import (
+    CatalogPublicStatsResponse,
     SuccessEnvelope,
     SystemHealthResponse,
     SystemStatisticsResponse,
@@ -85,5 +86,16 @@ def build_system_router(ctx: HttpContext) -> APIRouter:
     )
     def system_statistics() -> SuccessEnvelope[object]:
         return ctx.ok(ctx.api.statistics())
+
+    @router.get(
+        "/api/v1/system/catalog-stats",
+        tags=["System"],
+        summary="Catalog public stats",
+        description="Precalculated catalog totals (works and composers) stored in app_config.",
+        response_model=SuccessEnvelope[CatalogPublicStatsResponse],
+        responses={**_shared._standard_errors()},
+    )
+    def system_catalog_stats() -> SuccessEnvelope[object]:
+        return ctx.ok(ctx.api.catalog_stats())
 
     return router

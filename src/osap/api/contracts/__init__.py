@@ -102,6 +102,7 @@ from .contributions import (
     ContributionReviewRequest,
 )
 from .jobs_system import (
+    CatalogPublicStatsResponse,
     JobCreateRequest,
     JobResponse,
     KnowledgeFactDTO,
@@ -110,6 +111,7 @@ from .jobs_system import (
     KnowledgeSuggestionDTO,
     ProviderResponse,
     SystemHealthResponse,
+    CatalogPublicStatsResponse,
     SystemStatisticsResponse,
     SystemVersionResponse,
 )
@@ -293,6 +295,7 @@ __all__ = [
     'SourceSuggestionResolveRequest',
     'SuccessEnvelope',
     'SystemHealthResponse',
+    'CatalogPublicStatsResponse',
     'SystemStatisticsResponse',
     'SystemVersionResponse',
     'UpsertProviderRequest',

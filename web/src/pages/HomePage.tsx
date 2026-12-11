@@ -9,6 +9,7 @@ import { usePopularWorks } from "../state/popularWorks";
 import { useRecentWorks } from "../state/recentWorks";
 import { chorusBaseUrl } from "../lib/chorus";
 import { useSources } from "../state/repositorySources";
+import { formatComposersCount, formatWorksCount, useCatalogStats } from "../state/catalogStats";
 
 // La URL canónica conserva el id público `index-<n>`.
 function appWorkPath(workId: string): string {
@@ -34,14 +35,17 @@ export function HomePage() {
   const { list, loadList } = useSources();
   const { list: recent, load: loadRecent } = useRecentWorks();
   const { list: popular, load: loadPopular } = usePopularWorks();
+  const catalogStats = useCatalogStats((s) => s.data);
+  const loadCatalogStats = useCatalogStats((s) => s.load);
   const [recentSearches, setRecentSearches] = useState<RecentSearch[]>([]);
 
   useEffect(() => {
     void loadList();
     void loadRecent();
     void loadPopular();
+    void loadCatalogStats();
     setRecentSearches(loadRecentSearches());
-  }, [loadList, loadRecent, loadPopular]);
+  }, [loadList, loadRecent, loadPopular, loadCatalogStats]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -201,10 +205,10 @@ export function HomePage() {
           {/* Cifras de escala del repositorio */}
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs text-white">
             <span className="rounded-full border border-[#ffe29a]/40 bg-black/25 px-3.5 py-1">
-              <strong className="font-semibold text-[#ffe29a]">578.000+</strong> obras catalogadas
+              <strong className="font-semibold text-[#ffe29a]">{formatWorksCount(catalogStats)}</strong> obras catalogadas
             </span>
             <span className="rounded-full border border-[#ffe29a]/40 bg-black/25 px-3.5 py-1">
-              <strong className="font-semibold text-[#ffe29a]">38.000+</strong> compositores
+              <strong className="font-semibold text-[#ffe29a]">{formatComposersCount(catalogStats)}</strong> compositores
             </span>
             <span className="rounded-full border border-[#ffe29a]/40 bg-black/25 px-3.5 py-1">
               Visor <strong className="font-semibold text-[#ffe29a]">MusicXML</strong> integrado

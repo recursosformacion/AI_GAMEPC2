@@ -81,3 +81,12 @@ class SystemStatisticsResponse(_Frozen):
     knowledge_suggestions: int
 
 
+class CatalogPublicStatsResponse(_Frozen):
+    works_indexed: int = 0
+    works_cataloged: int = 0
+    representations_total: int = 0
+    composers_visible: int = 0
+    composers_with_works: int = 0
+    updated_at: str | None = None
+
+

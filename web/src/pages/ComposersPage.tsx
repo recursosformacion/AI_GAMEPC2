@@ -11,6 +11,7 @@ import { useGenres, useInstruments } from "../state/classification";
 import { useComposers } from "../state/composers";
 import { useEpochs } from "../state/epochs";
 import { useSearches } from "../state/searches";
+import { formatComposersCount, useCatalogStats } from "../state/catalogStats";
 
 const LIMIT = 30;
 
@@ -47,6 +48,8 @@ export function ComposersPage() {
   const loadEpochs = useEpochs((s) => s.list);
   const genres = useGenres();
   const instruments = useInstruments();
+  const catalogStats = useCatalogStats((s) => s.data);
+  const loadCatalogStats = useCatalogStats((s) => s.load);
   const [input, setInput] = useState(q);
   const [epoch, setEpoch] = useState("");
   const [genre, setGenre] = useState("");
@@ -59,7 +62,8 @@ export function ComposersPage() {
     void loadEpochs();
     void genres.list();
     void instruments.list();
-  }, [loadEpochs, genres.list, instruments.list]);
+    void loadCatalogStats();
+  }, [loadEpochs, genres.list, instruments.list, loadCatalogStats]);
 
   // La página es de búsqueda: sin término ni filtros no se carga el listado completo.
   useEffect(() => {
@@ -102,7 +106,7 @@ export function ComposersPage() {
         eyebrow={t("composers.indexLabel")}
         title={t("composers.title")}
         subtitle={t("composers.subtitle")}
-        pills={["38.000+ compositores y autores", "Biografías y épocas", "Obras vinculadas"]}
+        pills={[`${formatComposersCount(catalogStats)} compositores y autores`, "Biografías y épocas", "Obras vinculadas"]}
       >
         <div className="flex flex-wrap gap-2 text-xs">
           <Link to="/obras" className="rounded-full bg-white/15 px-3 py-1 font-medium text-white hover:bg-white/25">

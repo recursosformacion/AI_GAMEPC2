@@ -17,7 +17,9 @@ El contenido de `script/oneoff/` es histórico. Antes de reutilizar una herramie
 | Script | Función | Precaución |
 |---|---|---|
 | `index_works.py` | Construye/actualiza obras y representaciones del índice local | Puede modificar datos del índice |
-| `sync_index.py` | Sincronización incremental | Verificar origen, rango y destino antes de ejecutarlo |
+| `sync_index.py` | Sincronización incremental (al finalizar refresca `catalog_public_stats` en `app_config`) | Verificar origen, rango y destino antes de ejecutarlo |
+| `refresh_catalog_stats.py` | Recalcula y guarda en `osap_api.app_config` (`catalog_public_stats`) las cifras públicas de obras y compositores | Seguro (solo actualiza 1 fila de `app_config`); uso: `python script/refresh_catalog_stats.py` |
+| `sync_open_works_metadata_to_index.py` | Propaga `instrumentation`, `year` y `person_id`/`composer_name` recién enriquecidos de `osap_storage` a `osap_api.index_works` (solo campos vacíos, sin tocar IDs ni slugs) | Seguro e idempotente; uso: `python script/sync_open_works_metadata_to_index.py` |
 | `rebuild_index_safe.py` | Rebuild en shadow y merge, conservando IDs y public_id | Revisar backup, métricas y mapa de IDs antes del corte |
 | `rebuild_index.py` | Upsert del índice; `--full` exige `--allow-id-change` | No usar `--full` sin plan explícito de IDs, aliases y redirects |
 | `weekly_novelties.py` | Rutina de novedades y reindexado seguro | Verificar timer y última ejecución |
@@ -42,6 +44,16 @@ El inventario operativo incluye:
 La existencia de estos scripts no demuestra que fueran el mecanismo utilizado en el último despliegue. Para conocer el procedimiento efectivo hay que revisar los registros de ejecución y comprobar la aplicación pública y los servicios desplegados.
 
 No ejecutar un script de despliegue ni un smoke test que realice escrituras sin autorización expresa. El backup debe preceder a cualquier migración o cambio de datos.
+
+## 3b. Resolución de personas (`osap-storage/scripts/`)
+
+| Script | Función | Uso |
+|---|---|---|
+| `resolve_persons_phase1.py` | Resolución determinista local (ocultas + `works_person_import`) contra `persons`, `persons_aliases` y RISM (`rism_persons`/`rism_person_names`), con puente `rism_canonical_id` y backup JSON previo | `.venv/bin/python scripts/resolve_persons_phase1.py --dry-run` (por defecto) / `--apply --allow-prod` |
+| `resolve_persons_phase2_external.py` | Verificación externa por lotes vía Wikidata (priorizando por nº de obras) con puente anti-duplicados por QID/MBID/VIAF/GND/RISM/IMSLP/BNE y caché local reanudable | `.venv/bin/python scripts/resolve_persons_phase2_external.py --dry-run --limit-hidden 100 --limit-wpi 100` / `--apply --allow-prod` |
+| `enrich_persons_from_wikidata_qid.py` | Enriquecimiento por lotes (50 QIDs/req) de personas visibles con `wikidata_qid`: biografías Wikipedia (`es`/`en`), nacionalidad `P27`, imagen `P18`, fechas y era | `.venv/bin/python scripts/enrich_persons_from_wikidata_qid.py --dry-run` / `--apply --allow-prod` |
+| `link_wikidata_qids_via_authorities.py` | Vincula `wikidata_qid` en `persons_identity` de forma determinista consultando Wikidata SPARQL por lotes de 180 para VIAF (`P214`), GND (`P227`) y RISM (`P5504`) | `.venv/bin/python scripts/link_wikidata_qids_via_authorities.py --dry-run` / `--apply --allow-prod` |
+| `enrich_open_works_metadata.py` | Enriquecimiento determinista de obras de fuentes abiertas: instrumentación desde títulos, año y `works_epoch_id` (desde año o fechas del compositor) | `.venv/bin/python scripts/enrich_open_works_metadata.py --dry-run` / `--apply --allow-prod` |
 
 ## 4. Reglas de seguridad
 

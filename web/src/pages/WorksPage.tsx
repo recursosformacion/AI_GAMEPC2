@@ -7,6 +7,7 @@ import { SearchHelp } from "../components/SearchHelp";
 import { VideosLink } from "../components/VideosLink";
 import { useGenres, useInstruments } from "../state/classification";
 import { useEpochs } from "../state/epochs";
+import { formatWorksCount, useCatalogStats } from "../state/catalogStats";
 
 const LIMIT = 30;
 
@@ -38,6 +39,8 @@ export function WorksPage() {
   const loadEpochs = useEpochs((s) => s.list);
   const genres = useGenres();
   const instruments = useInstruments();
+  const catalogStats = useCatalogStats((s) => s.data);
+  const loadCatalogStats = useCatalogStats((s) => s.load);
 
   const initialQ = searchParams.get("q") ?? "";
   const [input, setInput] = useState(initialQ);
@@ -56,7 +59,8 @@ export function WorksPage() {
     void loadEpochs();
     void genres.list();
     void instruments.list();
-  }, [loadEpochs, genres.list, instruments.list]);
+    void loadCatalogStats();
+  }, [loadEpochs, genres.list, instruments.list, loadCatalogStats]);
 
   useEffect(() => {
     if (!hasSearch) {
@@ -110,7 +114,7 @@ export function WorksPage() {
       <PageHero
         eyebrow="Catálogo de obras"
         title="Obras y partituras"
-        subtitle="Busca entre más de 578.000 obras por título, compositor o referencia de catálogo (BWV, KV, Op.) y combina filtros por época, género e instrumento."
+        subtitle={`Busca entre más de ${formatWorksCount(catalogStats, false)} obras por título, compositor o referencia de catálogo (BWV, KV, Op.) y combina filtros por época, género e instrumento.`}
         pills={["MusicXML, PDF y MIDI", "Filtros combinables", "Acceso directo a fichas"]}
       >
         <div className="flex flex-wrap gap-2 text-xs">

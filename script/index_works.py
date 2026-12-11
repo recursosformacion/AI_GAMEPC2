@@ -564,6 +564,162 @@ def _iter_omr(
             return
 
 
+_OPEN_FORMAT_MAP = {
+    "mxl": "musicxml",
+    "musicxml": "musicxml",
+    "xml": "musicxml",
+    "pdf": "pdf",
+    "abc": "abc",
+    "mei": "mei",
+    "krn": "kern",
+    "kern": "kern",
+    "ly": "lilypond",
+    "lilypond": "lilypond",
+    "mscz": "mscz",
+    "mscx": "mscz",
+    "mid": "midi",
+    "midi": "midi",
+    "html": "html",
+}
+
+_OPEN_FORMAT_RANK = {
+    "musicxml": 0,
+    "mei": 1,
+    "kern": 2,
+    "abc": 3,
+    "lilypond": 4,
+    "mscz": 5,
+    "pdf": 6,
+    "midi": 7,
+    "html": 8,
+}
+
+
+def _iter_open_sources(
+    omr: pymysql.Connection, from_id: int, limit: int, batch: int = 2000
+):
+    """Obras de fuentes abiertas en `osap-storage.works` (`works_origin NOT IN ('PDMX','CPDL','IMSLP')`).
+
+    Cada obra conserva su `provider` real (`works_origin.lower()`: bne, bne_bdh, thesession,
+    archive_org, mdc_cat, openscore, mutopia_ly, humdrum, crim_choral, jrp_choral, etc.) y
+    admite tanto ficheros en R2 (`/api/download/{file_id}`) como URLs abiertas externas.
+    """
+    last_id = from_id
+    emitted = 0
+    while limit <= 0 or emitted < limit:
+        take = batch if limit <= 0 else min(batch, limit - emitted)
+        with omr.cursor() as cur:
+            cur.execute(
+                "SELECT id, works_origin AS origin, works_title AS title, "
+                "works_catalogue AS catalogue, works_year AS year, "
+                "works_instrumentation AS instrumentation, works_attr_type AS attr_type, "
+                "works_source_url AS source_url, works_type_file AS type_file "
+                "FROM works "
+                "WHERE works_origin IS NOT NULL "
+                "AND works_origin NOT IN ('PDMX', 'CPDL', 'IMSLP') "
+                "AND id > %s ORDER BY id LIMIT %s",
+                (last_id, take),
+            )
+            works = cur.fetchall()
+        if not works:
+            return
+        ids = [int(w["id"]) for w in works]
+        placeholders = ",".join(["%s"] * len(ids))
+        composers: dict[int, tuple[str, str]] = {}
+        resources: dict[int, tuple[int, str, str | None, int]] = {}
+        genres: dict[int, tuple[str, int]] = {}
+        with omr.cursor() as cur:
+            cur.execute(
+                "SELECT r.works_person_roles_work_id AS work_id, p.persons_name AS composer, "
+                "r.works_person_roles_person_id AS person_id "
+                "FROM works_person_roles r "
+                "JOIN persons p ON p.persons_id = r.works_person_roles_person_id "
+                f"WHERE r.works_person_roles_work_id IN ({placeholders}) "
+                "AND r.works_person_roles_role_id = 1 "
+                "ORDER BY r.works_person_roles_work_id, r.works_person_roles_order, "
+                "r.works_person_roles_id",
+                ids,
+            )
+            for row in cur.fetchall():
+                composers.setdefault(
+                    int(row["work_id"]),
+                    (str(row["composer"] or ""), str(row["person_id"] or "")),
+                )
+            cur.execute(
+                "SELECT wr.id AS res_id, wr.works_resources_work_id AS work_id, "
+                "wr.works_resources_file_id AS file_id, wr.works_resources_type AS rtype, "
+                "wr.works_resources_url AS rurl "
+                "FROM works_resources wr "
+                f"WHERE wr.works_resources_work_id IN ({placeholders})",
+                ids,
+            )
+            for row in cur.fetchall():
+                work_id = int(row["work_id"])
+                fmt = _OPEN_FORMAT_MAP.get(str(row["rtype"] or "").strip().lower(), "html")
+                file_id = row["file_id"]
+                url = f"/api/download/{int(file_id)}" if file_id is not None else (
+                    str(row["rurl"] or "").strip() or None
+                )
+                # Priorizar ficheros R2 sobre enlaces externos, y luego por ranking de formato.
+                rank = (0 if file_id is not None else 20) + _OPEN_FORMAT_RANK.get(fmt, 15)
+                current = resources.get(work_id)
+                if current is None or rank < current[0]:
+                    resources[work_id] = (rank, fmt, url, int(row["res_id"]))
+            cur.execute(
+                "SELECT wg.works_id AS work_id, g.name AS name, g.id AS genre_id "
+                "FROM work_genres wg JOIN genres g ON g.id = wg.genres_id "
+                f"WHERE wg.works_id IN ({placeholders}) ORDER BY wg.works_id, g.name",
+                ids,
+            )
+            for row in cur.fetchall():
+                work_id = int(row["work_id"])
+                name = str(row["name"] or "")
+                current = genres.get(work_id)
+                genres[work_id] = (
+                    (current[0] + "; " + name, current[1]) if current else (name, int(row["genre_id"]))
+                )
+        for w in works:
+            title = str(w.get("title") or "").strip()
+            if not title:
+                continue
+            wid = int(w["id"])
+            origin = str(w.get("origin") or "open").strip().lower()[:32]
+            composer, person_id = composers.get(wid, ("", ""))
+            if not composer:
+                composer = _ATTR_LABELS.get(str(w.get("attr_type") or "").upper(), "")
+            res_entry = resources.get(wid)
+            if res_entry is not None:
+                _rank, fmt, download_url, res_id = res_entry
+            else:
+                fmt = _OPEN_FORMAT_MAP.get(str(w.get("type_file") or "").strip().lower(), "html")
+                download_url = str(w.get("source_url") or "").strip() or None
+                res_id = 0
+            if not download_url:
+                download_url = str(w.get("source_url") or "").strip() or None
+            genre_names, genre_id = genres.get(wid, ("", 0))
+            yield {
+                "title": title,
+                "composer": composer or None,
+                "person_id": person_id or None,
+                "catalogue": w.get("catalogue"),
+                "year": w.get("year"),
+                "instrumentation": w.get("instrumentation"),
+                "genre": genre_names or None,
+                "genre_id": genre_id,
+                "provider": origin,
+                "format": fmt,
+                "download_url": download_url,
+                "available": 1 if download_url else 0,
+                "quality": 0,
+                "source_rep_id": str(wid),
+                "resource_id": res_id,
+            }
+            emitted += 1
+        last_id = max(ids)
+        if limit > 0 and emitted >= limit:
+            return
+
+
 # --- Voicing CPDL -------------------------------------------------------------------------
 # El voicing ES la formación vocal: `ensembles_code` relacionado con la obra en
 # `work_ensembles` (osap-storage). El índice lo publica como faceta (`kind='ensemble'`).
@@ -1486,6 +1642,8 @@ def main() -> int:
             if provider == "omr":
                 rows = _iter_omr(omr, args.from_id, args.limit or 2_000_000,
                                  args.omr_base_url)
+            elif provider == "open_sources":
+                rows = _iter_open_sources(omr, args.from_id, args.limit or 2_000_000)
             elif provider == "imslp":
                 rows = _iter_imslp(args.imslp_start, args.limit, verify_ssl=args.imslp_verify_ssl)
             elif provider == "mutopia":
@@ -1509,7 +1667,7 @@ def main() -> int:
                 if len(page) >= 1000:
                     if args.dry_run:
                         skipped += len(page)
-                    elif provider == "omr":
+                    elif provider in ("omr", "open_sources"):
                         ins, upd, skp = _ingest_page(
                             api, maestro, page, resolver_cache, anchors_cache, catalogue_cache
                         )
@@ -1536,7 +1694,7 @@ def main() -> int:
             if page:
                 if args.dry_run:
                     skipped += len(page)
-                elif provider == "omr":
+                elif provider in ("omr", "open_sources"):
                     ins, upd, skp = _ingest_page(
                         api, maestro, page, resolver_cache, anchors_cache, catalogue_cache
                     )
