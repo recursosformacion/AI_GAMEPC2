@@ -60,7 +60,7 @@ export function HomePage() {
     void searchAndGo(navigate, payload);
   };
 
-  const wiredSources = (list.data ?? []).filter((s) => s.status === "Online").slice(0, 6);
+  const wiredSources = (list.data ?? []).filter((s) => s.status === "Online");
 
   const curatingHint = (target: string, label: string) => (
     <div>
@@ -392,14 +392,19 @@ export function HomePage() {
           {wiredSources.length === 0 ? (
             curatingHint("/catalog", t("nav.sources"))
           ) : (
-            <ul className="space-y-1">
-              {wiredSources.map((s) => (
-                <li key={s.source_id} className="flex items-center gap-2 text-sm">
-                  <span className="text-green-600">✓</span>
-                  <span className="truncate">{s.name}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-2">
+              <ul className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
+                {wiredSources.map((s) => (
+                  <li key={s.source_id} className="flex items-center gap-1.5 text-sm">
+                    <span className="text-green-600">✓</span>
+                    <span className="truncate">{s.name}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link to="/sources" className="inline-block text-xs font-medium text-osap-accent hover:underline">
+                {t("nav.sources")} →
+              </Link>
+            </div>
           )}
         </Card>
       </div>
