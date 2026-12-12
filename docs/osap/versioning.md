@@ -92,6 +92,13 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.6.5 (C) — osap-api (2026-12-12)**: la ficha de compositor muestra **todas** las
+  obras del índice (hasta 300) en lugar de quedarse con los 100 primeros resultados
+  de la búsqueda compartida. Esto ocultaba obras como «Missa Tribus Vocibus»
+  (`index-182554`), que ya está indexada y tiene `music.dalitio.de` como primera
+  representación. Sin cambios de API ni de datos. Evidencia: SPA compilada
+  (`index-CPu9PP_u.js`), `/compositores/{id}/index-works` devuelve 161 obras e
+  incluye la Missa; la ficha pública de la obra enlaza dalitio antes que CPDL.
 - **6.6.4 (C) — osap-api (2026-12-12)**: el ítem «Blog» del panel de administración
   abre ahora **osap-blog** (`https://blog.openmusicrepository.com/admin`) mediante el
   handoff de sesión (POST a `/auth/session`, sin refresh compartido) y aterriza en su

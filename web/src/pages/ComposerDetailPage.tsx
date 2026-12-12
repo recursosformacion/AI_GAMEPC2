@@ -85,7 +85,10 @@ export function ComposerDetailPage() {
     return null;
   };
   const pipelineWorks = pipeline?.results ? groupWorks(pipeline.results) : [];
-  const showPipeline = pipelineWorks.length > 0;
+  // La búsqueda compartida se limita a 100 resultados; el índice del compositor
+  // trae hasta 300. Si hay índice, se usa completo para no ocultar obras como
+  // «Missa Tribus Vocibus» (posición >100).
+  const showPipeline = pipelineWorks.length > 0 && indexRows.length === 0;
   const worksLoading =
     loading || searchLoading || searchPolling || (!showPipeline && indexRows.length === 0 && !works);
 
