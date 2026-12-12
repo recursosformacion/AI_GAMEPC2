@@ -551,6 +551,21 @@ oindex` en rutas internas. Infra: nginx/`.htaccess` proxya las rutas SEO. Compat
 
 ## Operaciones registradas
 
+### Blog OSAP 1.3.0 — editor y publicación programada (2026-12-12) — CERRADA
+
+- **Editor**: añadidos tamaño de letra y color (con «quitar formato») al editor
+  existente de negrita, cursiva, títulos, listas, enlaces, FAQ e imágenes. El
+  saneador ya conserva `color`, `font-size` y alineación con listas blancas.
+- **Programación**: fecha y hora locales (`Europe/Madrid`) en el panel, botones
+  «Guardar borrador», «Publicar ahora» y «Programar»; estado «programado» en la
+  lista de administración. La visibilidad se calcula en cada consulta, sin cron:
+  portada, búsqueda, archivo, relacionados, feed y sitemap usan `LIVE_SQL`
+  (`published_at <= UTC_TIMESTAMP()`); los artículos antiguos con fecha nula
+  siguen visibles.
+- **Evidencia**: 30 tests; despliegue `health=1.3.0`; artículo programado de
+  prueba oculto en portada/enlaces, feed y sitemap y 404 en su URL directa
+  (fila eliminada después). Sin cambios de esquema.
+
 ### Chorus 0.16.4 — despliegue de producción (2026-11-24) — CERRADA
 
 - **Alcance:** UI de Chorus («Mi Trabajo» con grupos y proyectos, biblioteca bajo
