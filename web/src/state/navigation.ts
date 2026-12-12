@@ -40,6 +40,72 @@ function normalizeComposerName(value: string): string {
     .trim();
 }
 
+function editDistance(a: string, b: string): number {
+  const rows: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j += 1) rows[0]![j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    const previous = rows[i - 1]!;
+    const current = rows[i]!;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current[j] = Math.min(
+        previous[j]! + 1,
+        current[j - 1]! + 1,
+        previous[j - 1]! + cost,
+      );
+    }
+  }
+  return rows[a.length]?.[b.length] ?? 0;
+}
+
+/**
+ * Detecta un compositor dentro de una consulta libre aunque venga con una errata
+ * («mozaart») o mezclado con el título en cualquier orden. Devuelve el compositor
+ * corregido y el título restante para lanzar una única búsqueda estructurada.
+ */
+async function fuzzyComposerQuery(
+  query: string,
+): Promise<{ composer: string; title: string } | null> {
+  const tokens = query.trim().split(/\s+/).filter(Boolean);
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (!token) continue;
+    const normalized = normalizeComposerName(token);
+    if (normalized.length < 4) continue;
+    let candidates;
+    try {
+      candidates = await apiClient.getComposers(token, 5, 0);
+    } catch {
+      continue;
+    }
+    let items = candidates.items ?? [];
+    if (items.length === 0) {
+      try {
+        candidates = await apiClient.getComposers(normalized.slice(0, 2), 20, 0);
+        items = candidates.items ?? [];
+      } catch {
+        items = [];
+      }
+    }
+    let best: { name: string; distance: number } | null = null;
+    for (const composer of items) {
+      for (const part of normalizeComposerName(composer.name ?? "").split(/\s+/)) {
+        if (part.length < 4) continue;
+        const distance = editDistance(normalized, part);
+        if (distance <= 1 && (!best || distance < best.distance)) {
+          best = { name: part, distance };
+        }
+      }
+    }
+    if (best) {
+      const composer = best.name.replace(/\b\w/g, (char) => char.toUpperCase());
+      const title = tokens.filter((_, i) => i !== index).join(" ").trim();
+      return { composer, title };
+    }
+  }
+  return null;
+}
+
 /** Si la búsqueda identifica un único compositor, devuelve su ficha pública. */
 async function composerPageFor(query: string): Promise<string | null> {
   const normalized = normalizeComposerName(query);
@@ -97,10 +163,13 @@ export async function searchAndGo(navigate: NavigateFunction, payload: SearchReq
     // Los trabajos y las búsquedas por catálogo van a la MISMA página de resultados: antes el
     // catálogo se enviaba a `/resolution`, con otra presentación, y parecía una página distinta.
     // work: si la query mezclaba título+compositor, busca con ambos ("ave verum mozart").
+    const fuzzy = await fuzzyComposerQuery(query);
     const req = intent.composer
       ? { ...payload, query: intent.label || payload.query, composer: intent.composer }
-      : payload;
+      : fuzzy
+        ? { ...payload, query: fuzzy.title, composer: fuzzy.composer }
+        : payload;
     await useSearches.getState().create(req);
-    navigate("/candidates");
+    navigate(fuzzy && !fuzzy.title ? "/composer" : "/candidates");
   }
 }

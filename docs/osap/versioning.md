@@ -92,6 +92,14 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.6.8 (C) — osap-api (2026-12-12)**: la caja de búsqueda detecta un compositor
+  dentro de una consulta libre, aunque haya una errata (`mozaart` → `Mozart`) o venga
+  mezclado con el título en cualquier orden; separa el compositor del título y lanza
+  **una única búsqueda estructurada** (mismo `query`+`composer` para «Ave verum
+  Mozart» y «Mozart Ave verum»). Composer-only sigue abriendo la ficha si es único;
+  apellidos ambiguos (varios Mozart) buscan por ese apellido. Sin cambios de API ni
+  datos. Evidencia: SPA compilada (`index-CeJlHwN6.js`); el intent ya devolvía el
+  mismo `{label:"ave verum",composer:"Mozart"}` para ambos órdenes correctos.
 - **6.6.7 (C) — osap-api (2026-12-12)**: buscar un nombre/apellido de compositor
   (`Dalitz`) lleva a su **ficha pública** en lugar de a una búsqueda de obras
   limitada; así la cifra y el listado coinciden con «busco compositor X». La ficha
