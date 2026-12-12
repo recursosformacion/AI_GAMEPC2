@@ -138,7 +138,9 @@ export function ComposerDetailPage() {
           {b.biography_nationality ? (
             <span className="rounded bg-osap-accent-soft px-2 py-0.5">{b.biography_nationality}</span>
           ) : null}
-          <span className="rounded bg-osap-accent-soft px-2 py-0.5">{b.works_count ?? works?.total ?? 0} obras</span>
+          <span className="rounded bg-osap-accent-soft px-2 py-0.5">
+            {b.works_count ?? works?.total ?? 0} entradas · {indexRows.length} con fuente
+          </span>
         </div>
       </header>
 

@@ -92,6 +92,13 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.6.7 (C) — osap-api (2026-12-12)**: buscar un nombre/apellido de compositor
+  (`Dalitz`) lleva a su **ficha pública** en lugar de a una búsqueda de obras
+  limitada; así la cifra y el listado coinciden con «busco compositor X». La ficha
+  muestra `161 entradas · 157 con fuente`, porque 4 entradas del índice no tienen
+  página en el catálogo del compositor. Sin cambios de API ni datos. Evidencia:
+  `/composers?q=Dalitz` devuelve un único compositor (`5d8d…`, 161 obras); SPA
+  compilada (`index-C6gYEh9a.js`).
 - **6.6.6 (C) — osap-api (2026-12-12)**: la ficha de compositor lista las obras con
   **fuente oficial en la web del compositor** (157 de 161 en Dalitz, incluida «Missa
   Tribus Vocibus»), ocultando 4 ediciones de terceros sin página propia. Se amplía la

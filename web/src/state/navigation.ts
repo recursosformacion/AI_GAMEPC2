@@ -31,6 +31,32 @@ function pseudoComposerLabel(query: string): string | null {
   return PSEUDO_COMPOSERS[query.trim().toLowerCase()] ?? null;
 }
 
+function normalizeComposerName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Si la búsqueda identifica un único compositor, devuelve su ficha pública. */
+async function composerPageFor(query: string): Promise<string | null> {
+  const normalized = normalizeComposerName(query);
+  if (normalized.length < 4) return null;
+  try {
+    const list = await apiClient.getComposers(query, 10, 0);
+    const matches = (list.items ?? []).filter((composer) => {
+      const name = normalizeComposerName(composer.name ?? "");
+      return name === normalized || name.split(/\s+/).includes(normalized);
+    });
+    const onlyMatch = matches.length === 1 ? matches[0] : null;
+    return onlyMatch ? onlyMatch.id : null;
+  } catch {
+    return null;
+  }
+}
+
 // Entity Resolution drives navigation: search → intent → the right entity page.
 // Intent is resolved FIRST, then exactly ONE search runs (the composer path used to
 // search twice, which made the results flash/reload and doubled the provider work).
@@ -44,6 +70,14 @@ export async function searchAndGo(navigate: NavigateFunction, payload: SearchReq
     navigate("/candidates");
     return;
   }
+  // Una búsqueda por apellido/nombre de compositor lleva a su ficha, no a una
+  // búsqueda de obras limitada: así la cifra y el listado son los mismos que en
+  // «busco compositor X».
+  const composerPage = await composerPageFor(query);
+  if (composerPage) {
+    navigate(`/compositores/${encodeURIComponent(composerPage)}`);
+    return;
+  }
   let intent: IntentResponse = { type: "work", label: query };
   try {
     intent = await apiClient.get<IntentResponse>(`/intent?query=${encodeURIComponent(query)}`);
@@ -51,6 +85,11 @@ export async function searchAndGo(navigate: NavigateFunction, payload: SearchReq
     // fall back to "work" → Matching Works
   }
   if (intent.type === "composer") {
+    const personId = await composerPageFor(intent.label);
+    if (personId) {
+      navigate(`/compositores/${encodeURIComponent(personId)}`);
+      return;
+    }
     // Single structured search by the extracted composer name (intent.label).
     await useSearches.getState().create({ query: "", composer: intent.label, limit: 30 });
     navigate("/composer");
