@@ -2,10 +2,9 @@ import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Card } from "../components/Card";
 import { Spinner } from "../components/Spinner";
-import { WorksListModule, groupWorks } from "../components/WorksListModule";
+import { WorksListModule } from "../components/WorksListModule";
 import { useAuth } from "../state/auth";
 import { useComposers } from "../state/composers";
-import { useSearches } from "../state/searches";
 
 // Ficha del compositor. Es la misma vista para el público y para el área de admin: aquí
 // siempre es de solo lectura; si el usuario es admin se ofrece el acceso a la edición.
@@ -30,9 +29,6 @@ export function ComposerDetailPage() {
   const indexWorksFor = useComposers((s) => s.indexWorksFor);
   const fetchIndexWorks = useComposers((s) => s.fetchIndexWorks);
   const isAdmin = useAuth((s) => s.isAdmin());
-  const pipeline = useSearches((s) => s.data);
-  const searchLoading = useSearches((s) => s.loading);
-  const searchPolling = useSearches((s) => s.polling);
   const loading = useComposers((s) => s.loading);
 
   useEffect(() => {
@@ -47,17 +43,7 @@ export function ComposerDetailPage() {
     if (indexWorksFor !== personId) void fetchIndexWorks(personId, 300, 0);
   }, [fetchIndexWorks, indexWorksFor, personId]);
 
-  // Igual que una búsqueda con ese compositor (sistema de fusión compartido).
-  useEffect(() => {
-    if (biography?.name) {
-      void useSearches.getState().create({ query: "", composer: biography.name, limit: 100 });
-    }
-  }, [biography?.name]);
-
-  const allIndexRows = indexWorks?.items ?? [];
-  // La ficha pública del compositor muestra las obras con fuente oficial en su
-  // web; las 4 entradas sin ella son ediciones de terceros, no de su catálogo.
-  const indexRows = allIndexRows.filter((w) => w.has_dalitio !== false);
+  const indexRows = indexWorks?.items ?? [];
   const normalizeTitle = (value: string) => {
     const text = value
       .normalize("NFD")
@@ -87,13 +73,7 @@ export function ComposerDetailPage() {
     }
     return null;
   };
-  const pipelineWorks = pipeline?.results ? groupWorks(pipeline.results) : [];
-  // La búsqueda compartida se limita a 100 resultados; el índice del compositor
-  // trae hasta 300. Si hay índice, se usa completo para no ocultar obras como
-  // «Missa Tribus Vocibus» (posición >100).
-  const showPipeline = pipelineWorks.length > 0 && indexRows.length === 0;
-  const worksLoading =
-    loading || searchLoading || searchPolling || (!showPipeline && indexRows.length === 0 && !works);
+  const worksLoading = loading || (indexRows.length === 0 && !works);
 
   if (biography === null) return <Spinner label="Cargando ficha…" />;
 
@@ -139,7 +119,7 @@ export function ComposerDetailPage() {
             <span className="rounded bg-osap-accent-soft px-2 py-0.5">{b.biography_nationality}</span>
           ) : null}
           <span className="rounded bg-osap-accent-soft px-2 py-0.5">
-            {b.works_count ?? works?.total ?? 0} entradas · {indexRows.length} con fuente
+            {b.works_count ?? works?.total ?? indexRows.length} obras
           </span>
         </div>
       </header>
@@ -187,9 +167,7 @@ export function ComposerDetailPage() {
       </fieldset>
 
       <Card title="Obras disponibles">
-        {showPipeline ? (
-          <WorksListModule works={pipelineWorks} fichaIdFor={fichaIdFor} />
-        ) : indexRows.length > 0 ? (
+        {indexRows.length > 0 ? (
           <WorksListModule
             works={[]}
             fichaIdFor={fichaIdFor}

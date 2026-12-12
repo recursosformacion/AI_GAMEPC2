@@ -88,6 +88,7 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
     def search_works_catalog(
         response: Response,
         q: str = Query(default=""),
+        composer: str = Query(default=""),
         epoch: int | None = Query(default=None, ge=1),
         genre: int | None = Query(default=None, ge=1),
         instrument: int | None = Query(default=None, ge=1),
@@ -98,7 +99,7 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
 
         cache_key = filter_cache_key(
             "works_search",
-            q=q,
+            q=f"{q}\x00{composer}" if composer else q,
             epoch=epoch,
             genre=genre,
             instrument=instrument,
@@ -110,20 +111,33 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
             response.headers["X-Filter-Cache"] = "HIT"
             return ctx.ok(cached_payload)
         try:
+            total: int = 0
+            items: list[object]
             if epoch is None and instrument is None:
                 # El índice incluye IMSLP/CPDL y todas las obras con ficha pública.
-                items = ctx.api.search_works_index_catalog(
-                    q, genre=genre, limit=limit, offset=offset
-                )
-            else:
-                items = ctx.api.search_works_catalog(
+                result = ctx.api.search_works_index_catalog(
                     q,
-                    limit,
-                    offset,
-                    epoch=epoch,
                     genre=genre,
-                    instrument=instrument,
+                    composer=composer or None,
+                    limit=limit,
+                    offset=offset,
                 )
+                candidate = result.get("items")
+                items = candidate if isinstance(candidate, list) else []
+                raw_total = result.get("total")
+                total = int(raw_total) if isinstance(raw_total, (int, str)) else 0
+            else:
+                items = list(
+                    ctx.api.search_works_catalog(
+                        q,
+                        limit,
+                        offset,
+                        epoch=epoch,
+                        genre=genre,
+                        instrument=instrument,
+                    )
+                )
+                total = len(items)
         except Exception:  # noqa: BLE001 — storage/índice no disponible
             return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Works service is not configured")
         resource_ids: list[int] = []
@@ -163,7 +177,7 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
                     else (match["providers"] if match else None),
                 }
             )
-        payload = {"items": out}
+        payload = {"items": out, "total": total}
         FILTER_CACHE.set(cache_key, payload)
         response.headers["X-Filter-Cache"] = "MISS"
         return ctx.ok(payload)

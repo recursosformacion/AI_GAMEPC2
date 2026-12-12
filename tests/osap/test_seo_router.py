@@ -188,7 +188,7 @@ def test_composers_sin_busqueda_no_lista_todo_el_catalogo(client: TestClient) ->
     assert resp.status_code == 200
     assert "Busca un compositor" in resp.text
     assert '<ul class="list-card">' not in resp.text
-    assert "Combina los filtros" in resp.text
+    assert "Puedes buscar solo con los filtros" in resp.text
 
 
 def test_composers_busqueda_incluye_personas_sin_obras(client: TestClient) -> None:

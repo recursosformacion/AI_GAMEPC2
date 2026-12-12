@@ -50,6 +50,7 @@ export function WorksPage() {
   const [instrument, setInstrument] = useState(searchParams.get("instrument") ?? "");
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<WorkSearchItem[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +66,7 @@ export function WorksPage() {
   useEffect(() => {
     if (!hasSearch) {
       setItems([]);
+      setTotal(0);
       setError(null);
       return;
     }
@@ -81,7 +83,10 @@ export function WorksPage() {
         offset,
       })
       .then((data) => {
-        if (!cancelled) setItems(data.items ?? []);
+        if (!cancelled) {
+          setItems(data.items ?? []);
+          setTotal(data.total ?? data.items?.length ?? 0);
+        }
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
@@ -304,10 +309,13 @@ export function WorksPage() {
             >
               ← Anterior
             </button>
-            <span className="text-osap-muted">Resultados {offset + 1}–{offset + items.length}</span>
+            <span className="text-osap-muted">
+              Resultados {offset + 1}–{offset + items.length}
+              {total > 0 ? ` de ${total}` : ""}
+            </span>
             <button
               type="button"
-              disabled={items.length < LIMIT || loading}
+              disabled={total > 0 ? offset + LIMIT >= total || loading : items.length < LIMIT || loading}
               onClick={() => setOffset(offset + LIMIT)}
               className="rounded border border-osap-border px-3 py-1.5 disabled:opacity-40"
             >

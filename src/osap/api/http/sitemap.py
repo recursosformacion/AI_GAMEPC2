@@ -229,7 +229,9 @@ def _priority_urlset(ctx: HttpContext, page: int) -> str:
     if page != 1:
         return ""
     base = public_base_url().rstrip("/")
-    urls = [(f"{base}{path}", _PRIORITY_LASTMOD) for path in _PRIORITY_WORK_PATHS]
+    urls: list[tuple[str, str | None]] = [
+        (f"{base}{path}", _PRIORITY_LASTMOD) for path in _PRIORITY_WORK_PATHS
+    ]
     return render_sitemap_urlset(urls)
 
 

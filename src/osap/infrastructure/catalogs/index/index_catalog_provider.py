@@ -459,23 +459,60 @@ class IndexCatalogProvider(ICatalogProvider):
             if conn is not None:
                 conn.close()
 
+    def _public_search_filter(
+        self,
+        query: str,
+        *,
+        genre_id: int | None,
+        composer: str | None,
+    ) -> tuple[str, list[object]]:
+        """Construye el WHERE único de la búsqueda pública.
+
+        Los términos se combinan con AND y se buscan tanto en título como en
+        compositor, por lo que el orden de las palabras no cambia el resultado.
+        """
+        raw = (query or "").strip()
+        clauses: list[str] = []
+        params: list[object] = []
+        if raw:
+            if "*" in raw or "?" in raw:
+                pattern = "".join(
+                    "%" if char == "*" else "_" if char == "?" else char
+                    for char in raw
+                ).replace("%%", "%")
+                clauses.append("(i.title LIKE %s OR i.composer_name LIKE %s)")
+                params.extend([pattern, pattern])
+            else:
+                for token in re.split(r"\s+", raw):
+                    token = token.strip()
+                    if not token:
+                        continue
+                    pattern = f"%{token.replace('%', r'\%').replace('_', r'\_')}%"
+                    clauses.append("(i.title LIKE %s OR i.composer_name LIKE %s)")
+                    params.extend([pattern, pattern])
+        if composer:
+            composer_pattern = f"%{composer.strip().replace('%', r'\%').replace('_', r'\_')}%"
+            clauses.append("i.composer_name LIKE %s")
+            params.append(composer_pattern)
+        if genre_id is not None:
+            clauses.append("i.genre_id = %s")
+            params.append(genre_id)
+        where = " AND ".join(clauses) if clauses else "1=1"
+        return where, params
+
     def search_public_works(
-        self, query: str, *, genre_id: int | None, limit: int, offset: int
+        self,
+        query: str,
+        *,
+        genre_id: int | None,
+        composer: str | None = None,
+        limit: int,
+        offset: int,
     ) -> list[dict[str, object]]:
         """Busca directamente en `index_works`: todas tienen ficha pública."""
-        raw = (query or "").strip()
-        if "*" in raw or "?" in raw:
-            pattern = "".join(
-                "%" if char == "*" else "_" if char == "?" else char
-                for char in raw
-            ).replace("%%", "%")
-        else:
-            pattern = f"%{raw.replace('%', r'\%').replace('_', r'\_')}%"
-        where = "(i.title LIKE %s OR i.composer_name LIKE %s)"
-        params: list[object] = [pattern, pattern]
-        if genre_id is not None:
-            where += " AND i.genre_id = %s"
-            params.append(genre_id)
+        where, params = self._public_search_filter(
+            query, genre_id=genre_id, composer=composer
+        )
         conn = None
         try:
             conn = pymysql.connect(
@@ -503,6 +540,42 @@ class IndexCatalogProvider(ICatalogProvider):
                 return [dict(row) for row in cur.fetchall()]
         except (pymysql.err.OperationalError, pymysql.err.ProgrammingError):
             return []
+        finally:
+            if conn is not None:
+                conn.close()
+
+    def count_public_works(
+        self,
+        query: str,
+        *,
+        genre_id: int | None,
+        composer: str | None = None,
+    ) -> int:
+        """Total de la misma consulta que `search_public_works`."""
+        where, params = self._public_search_filter(
+            query, genre_id=genre_id, composer=composer
+        )
+        conn = None
+        try:
+            conn = pymysql.connect(
+                host=self._host,
+                user=self._user,
+                password=self._password,
+                database=self._database,
+                port=self._port,
+                charset="utf8mb4",
+                cursorclass=DictCursor,
+                autocommit=True,
+            )
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT COUNT(*) AS total FROM index_works i WHERE {where}",
+                    params,
+                )
+                row = cur.fetchone()
+                return int(str(row["total"])) if row else 0
+        except (pymysql.err.OperationalError, pymysql.err.ProgrammingError):
+            return 0
         finally:
             if conn is not None:
                 conn.close()

@@ -92,6 +92,15 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.7.0 (B) — osap-api (2026-12-12)**: búsqueda pública **única** sobre el índice
+  local. La caja superior abre siempre `/obras` (no hay intent ni redirecciones a
+  ficha de compositor); los términos se combinan con AND contra título **y**
+  compositor, así que `Ave verum Mozart` y `Mozart Ave verum` producen la misma
+  consulta y el mismo total. La ficha del compositor es el criterio de compositor:
+  mismo índice, filtro de persona. `/searches` (pipeline de proveedores) queda para
+  admin/ingestión, fuera del camino público. Se añade `total` a `/works/search` y
+  el parámetro `composer`; la ficha del compositor muestra sus 161 entradas de
+  Dalitz (las 4 sin fuente incluidas). Sin cambios de esquema.
 - **6.6.8 (C) — osap-api (2026-12-12)**: la caja de búsqueda detecta un compositor
   dentro de una consulta libre, aunque haya una errata (`mozaart` → `Mozart`) o venga
   mezclado con el título en cualquier orden; separa el compositor del título y lanza

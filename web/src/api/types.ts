@@ -132,6 +132,7 @@ export interface WorkSearchItem {
 
 export interface WorkSearchResponse {
   items: WorkSearchItem[];
+  total?: number;
 }
 
 export interface RepresentationInfo {

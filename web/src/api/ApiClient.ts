@@ -211,6 +211,7 @@ export class ApiClient {
 
   async searchWorksCatalog(params: {
     q?: string;
+    composer?: string;
     epoch?: string;
     genre?: string;
     instrument?: string;
@@ -219,6 +220,7 @@ export class ApiClient {
   }): Promise<WorkSearchResponse> {
     const search = new URLSearchParams();
     if (params.q?.trim()) search.set("q", params.q.trim());
+    if (params.composer?.trim()) search.set("composer", params.composer.trim());
     if (params.epoch) search.set("epoch", params.epoch);
     if (params.genre) search.set("genre", params.genre);
     if (params.instrument) search.set("instrument", params.instrument);

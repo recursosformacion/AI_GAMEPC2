@@ -140,16 +140,35 @@ class SeoMixin(PlatformApiCore):
             return {"items": [], "total": 0}
 
     def search_works_index_catalog(
-        self, query: str, *, genre: int | None, limit: int, offset: int
-    ) -> list[dict[str, object]]:
+        self,
+        query: str,
+        *,
+        genre: int | None,
+        composer: str | None = None,
+        limit: int,
+        offset: int,
+    ) -> dict[str, object]:
         provider = self._index_provider()
         if provider is None:
-            return []
+            return {"items": [], "total": 0}
         searcher = getattr(provider, "search_public_works", None)
         if not callable(searcher):
-            return []
-        data = searcher(query, genre_id=genre, limit=limit, offset=offset)
-        return data if isinstance(data, list) else []
+            return {"items": [], "total": 0}
+        data = searcher(
+            query,
+            genre_id=genre,
+            composer=composer,
+            limit=limit,
+            offset=offset,
+        )
+        items = data if isinstance(data, list) else []
+        counter = getattr(provider, "count_public_works", None)
+        total = (
+            int(counter(query, genre_id=genre, composer=composer))
+            if callable(counter)
+            else len(items)
+        )
+        return {"items": items, "total": total}
 
     def index_public_ids_for_storage_resources(
         self, resource_ids: list[int]
