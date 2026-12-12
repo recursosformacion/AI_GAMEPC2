@@ -36,6 +36,61 @@ USER_AGENT = "OSAP-Music-Catalogue/1.0 (https://openmusicrepository.com; contact
 DALITZ_PERSON_ID = "5d8d58a4-8741-4e95-99c1-21f17d93c86c"
 DALITZ_WEBSITE = "https://music.dalitio.de/"
 
+# Alias entre el slug de la web y títulos del índice (traducciones, colecciones
+# y títulos alternativos). Se comparan en minúsculas sin acentos.
+DALITZ_ALIASES: dict[str, tuple[str, ...]] = {
+    "aarona-benu": ("aarona beno", "aaronic blessing"),
+    "aller-augen": ("aller augen",),
+    "ulenberg-psalter": ("ulenberg psalm", "ulenberg"),
+    "psalter-bicinia": ("bicinium", "bicinia"),
+    "recorder-duets": ("recorder duet",),
+    "lute-ricercars": ("lute ricercar",),
+    "missa-esperanto-a2": ("lingua internationali", "esperanto"),
+    "schoenster-herr-jesu": ("schoenster herr jesu", "fairest lord jesus"),
+    "heine-saphire": ("saphire", "sapphire"),
+    "of-man-and-wife": (
+        "ehespruch",
+        "rechte ehe",
+        "wenn sich zwei herzen",
+        "man and wife",
+        "das ist die rechte ehe",
+    ),
+    "geibeleien": ("leichter sinn",),
+    "dies-ist-der-tag": ("haec dies", "dies ist der tag"),
+    "magnificat-psalmtones": (
+        "magnificat octavi",
+        "magnificat secundi",
+        "magnificat septimi",
+        "magnificat sexti",
+        "magnificat tertii",
+        "magnificat quarti",
+        "magnificat quinti",
+        "magnificat primi",
+    ),
+    "messe-edur": ("mass in e", "mass for 3 voices"),
+    "o-komm-emanuel": ("o komm", "o come"),
+    "lotio-pedum": ("mandatum novum", "in hoc cognoscent"),
+    "salmo96": ("psalm 96", "salmo 96"),
+}
+
+# Obras instrumentales que no están en los dos índices de compositor, pero sí
+# en las páginas de instrumento de music.dalitio.de.
+EXTRA_CATALOGUE = [
+    ("instr", "aria-cd", "Aria for Solo Violin", "instr/violin/aria-cd"),
+    (
+        "instr",
+        "psalm-ricercars-cd",
+        "Lute Ricercars over Genevan Psalm Tunes",
+        "instr/lute/psalm-ricercars-cd",
+    ),
+    (
+        "instr",
+        "psalm-duets-cd",
+        "Recorder Duets over Genevan Psalm Tunes",
+        "instr/flutes/psalm-duets-cd",
+    ),
+]
+
 _SECTIONS = [
     ("choir", "https://music.dalitio.de/choir/composer.html"),
     ("instr", "https://music.dalitio.de/instr/composer.html"),
@@ -125,6 +180,21 @@ def main() -> int:
     args = ap.parse_args()
 
     catalogue = fetch_dalitz_catalogue()
+    seen_slugs = {item["slug"] for item in catalogue}
+    for section, slug, title, path in EXTRA_CATALOGUE:
+        if slug in seen_slugs:
+            continue
+        catalogue.append(
+            {
+                "section": section,
+                "slug": slug,
+                "source_rep_id": path,
+                "title": title,
+                "url": f"https://music.dalitio.de/{path}/",
+                "norm": norm_title(title),
+            }
+        )
+        seen_slugs.add(slug)
     print(f"Obras de Christoph Dalitz en music.dalitio.de: {len(catalogue)}", flush=True)
 
     conn = pymysql.connect(
@@ -148,37 +218,46 @@ def main() -> int:
             existing_works = cur.fetchall()
             print(f"Obras de Dalitz existentes en index_works: {len(existing_works)}", flush=True)
 
-            by_norm: dict[str, list[dict[str, Any]]] = {}
+            # Un enlace por obra: se elige el mejor slug/título del catálogo.
+            # Así las variantes «a 3», traducciones y colecciones reciben la
+            # fuente oficial sin crear duplicados de la misma obra.
+            best_by_work: dict[int, tuple[float, dict[str, str]]] = {}
             for w in existing_works:
-                nt = norm_title(str(w["title"] or ""))
-                by_norm.setdefault(nt, []).append(w)
-
-            matched_links: list[tuple[int, dict[str, str]]] = []
-            to_create: list[dict[str, str]] = []
-
-            for item in catalogue:
-                nt = item["norm"]
-                hits = list(by_norm.get(nt, []))
-                if not hits:
-                    # Buscar coincidencia por prefijo/contenido o similitud alta (>=0.86)
-                    for w in existing_works:
-                        wn = norm_title(str(w["title"] or ""))
-                        if not wn:
+                wid = int(w["id"])
+                wn = norm_title(str(w["title"] or ""))
+                if not wn:
+                    continue
+                best_item: dict[str, str] | None = None
+                best_score = 0.0
+                for item in catalogue:
+                    variants = {
+                        item["norm"],
+                        norm_title(item["slug"].replace("-", " ")),
+                    }
+                    score = 0.0
+                    for variant in variants:
+                        if not variant:
                             continue
-                        if (
-                            nt
-                            and (wn == nt or wn.startswith(nt + " ") or nt.startswith(wn + " "))
-                        ) or SequenceMatcher(None, nt, wn).ratio() >= 0.88:
-                            hits.append(w)
-                if hits:
-                    seen_ids = set()
-                    for w in hits:
-                        wid = int(w["id"])
-                        if wid not in seen_ids:
-                            seen_ids.add(wid)
-                            matched_links.append((wid, item))
-                else:
-                    to_create.append(item)
+                        score = max(
+                            score,
+                            SequenceMatcher(None, variant, wn).ratio(),
+                        )
+                        if wn.startswith(variant + " ") or variant.startswith(wn + " "):
+                            score = max(score, 0.93)
+                    for keyword in DALITZ_ALIASES.get(item["slug"], ()):
+                        if keyword and keyword in wn:
+                            score = max(score, 0.97)
+                    if score > best_score:
+                        best_score = score
+                        best_item = item
+                if best_item is not None and best_score >= 0.82:
+                    best_by_work[wid] = (best_score, best_item)
+
+            matched_links: list[tuple[int, dict[str, str]]] = [
+                (wid, item) for wid, (_score, item) in best_by_work.items()
+            ]
+            used_slugs = {item["slug"] for _, item in matched_links}
+            to_create = [item for item in catalogue if item["slug"] not in used_slugs]
 
             print(
                 f"Plan: enlazar {len(matched_links)} representaciones primarias en obras existentes | "

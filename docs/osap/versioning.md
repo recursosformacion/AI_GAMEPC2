@@ -92,6 +92,15 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.6.6 (C) — osap-api (2026-12-12)**: la ficha de compositor lista las obras con
+  **fuente oficial en la web del compositor** (157 de 161 en Dalitz, incluida «Missa
+  Tribus Vocibus»), ocultando 4 ediciones de terceros sin página propia. Se amplía la
+  sincronización de music.dalitio.de por slug, alias, traducciones, colecciones
+  (Ulenberg, Magnificat por tonos, Bicinia) e instrumentales (Aria, Lute, Recorder),
+  pasando de 91 a 157 enlaces primarios. `index-works` expone `representations`,
+  `providers` y `has_dalitio`; la lista usa el índice completo, no el límite de 100 de
+  la búsqueda fusionada. Sin cambios de esquema. Evidencia: 157 obras enlazadas, la
+  Missa enlaza dalitio primero, SPA compilada (`index-Ih756u1H.js`).
 - **6.6.5 (C) — osap-api (2026-12-12)**: la ficha de compositor muestra **todas** las
   obras del índice (hasta 300) en lugar de quedarse con los 100 primeros resultados
   de la búsqueda compartida. Esto ocultaba obras como «Missa Tribus Vocibus»

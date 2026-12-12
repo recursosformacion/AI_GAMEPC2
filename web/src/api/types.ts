@@ -458,6 +458,9 @@ export interface ComposerIndexWork {
   title: string;
   catalogue?: string | null;
   year?: number | null;
+  representations?: number;
+  providers?: number;
+  has_dalitio?: boolean;
 }
 
 export interface ComposerIndexWorks {

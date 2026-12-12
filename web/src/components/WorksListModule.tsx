@@ -95,7 +95,13 @@ export function WorksListModule({
   fichaIdFor,
 }: {
   works: WorksListWork[];
-  fallbackWorks?: Array<{ work_id: string | number; title: string | null; catalogue?: string | null }>;
+  fallbackWorks?: Array<{
+    work_id: string | number;
+    title: string | null;
+    catalogue?: string | null;
+    representations?: number;
+    providers?: number;
+  }>;
   /** Devuelve el id `index-*` de la ficha pública, o null si no hay correspondencia. */
   fichaIdFor?: (workId: string, title: string) => string | null;
 }) {
@@ -221,6 +227,11 @@ export function WorksListModule({
                 <span className="font-display">
                   {w.title}
                   {w.catalogue ? <span className="ml-2 text-xs text-osap-muted">{w.catalogue}</span> : null}
+                  {w.representations != null ? (
+                    <span className="ml-2 text-xs text-osap-muted">
+                      {w.representations} reps · {w.providers ?? 0} proveedores
+                    </span>
+                  ) : null}
                 </span>
                 <span className="text-osap-muted">{openId === String(w.work_id) ? "▲" : "▼"}</span>
               </button>

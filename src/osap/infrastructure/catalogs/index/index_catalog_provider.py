@@ -833,8 +833,15 @@ class IndexCatalogProvider(ICatalogProvider):
                 total_row = cur.fetchone()
                 total = int(str(total_row["total"])) if total_row else 0
                 cur.execute(
-                    "SELECT id, public_id, title, catalogue, year FROM index_works "
-                    "WHERE person_id = %s ORDER BY title LIMIT %s OFFSET %s",
+                    "SELECT i.id, i.public_id, i.title, i.catalogue, i.year, "
+                    "(SELECT COUNT(*) FROM index_representations r WHERE r.work_id = i.id) "
+                    "AS representations, "
+                    "(SELECT COUNT(DISTINCT r.provider) FROM index_representations r "
+                    "WHERE r.work_id = i.id) AS providers, "
+                    "EXISTS(SELECT 1 FROM index_representations r WHERE r.work_id = i.id "
+                    "AND r.provider = 'dalitio') AS has_dalitio "
+                    "FROM index_works i "
+                    "WHERE i.person_id = %s ORDER BY i.title LIMIT %s OFFSET %s",
                     (person_id, limit, offset),
                 )
                 rows = cur.fetchall()
@@ -853,6 +860,9 @@ class IndexCatalogProvider(ICatalogProvider):
                     "title": str(row.get("title") or ""),
                     "catalogue": str(row.get("catalogue") or "") or None,
                     "year": int(year) if year.isdigit() else None,
+                    "representations": int(str(row.get("representations") or 0)),
+                    "providers": int(str(row.get("providers") or 0)),
+                    "has_dalitio": bool(row.get("has_dalitio")),
                 }
             )
         return {"items": items, "total": total}

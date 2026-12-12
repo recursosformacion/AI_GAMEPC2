@@ -54,7 +54,10 @@ export function ComposerDetailPage() {
     }
   }, [biography?.name]);
 
-  const indexRows = indexWorks?.items ?? [];
+  const allIndexRows = indexWorks?.items ?? [];
+  // La ficha pública del compositor muestra las obras con fuente oficial en su
+  // web; las 4 entradas sin ella son ediciones de terceros, no de su catálogo.
+  const indexRows = allIndexRows.filter((w) => w.has_dalitio !== false);
   const normalizeTitle = (value: string) => {
     const text = value
       .normalize("NFD")
@@ -188,7 +191,13 @@ export function ComposerDetailPage() {
           <WorksListModule
             works={[]}
             fichaIdFor={fichaIdFor}
-            fallbackWorks={indexRows.map((w) => ({ work_id: w.work_id, title: w.title, catalogue: w.catalogue ?? null }))}
+            fallbackWorks={indexRows.map((w) => ({
+              work_id: w.work_id,
+              title: w.title,
+              catalogue: w.catalogue ?? null,
+              representations: w.representations,
+              providers: w.providers,
+            }))}
           />
         ) : worksLoading ? (
           <Spinner label="Buscando obras…" />
