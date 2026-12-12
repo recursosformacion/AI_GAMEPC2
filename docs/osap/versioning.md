@@ -92,6 +92,15 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.6.4 (C) — osap-api (2026-12-12)**: el ítem «Blog» del panel de administración
+  abre ahora **osap-blog** (`https://blog.openmusicrepository.com/admin`) mediante el
+  handoff de sesión (POST a `/auth/session`, sin refresh compartido) y aterriza en su
+  escritorio. El blog interno de Amigos queda como «Blog de Amigos» (se sigue viendo
+  en `/amigos/articulos`). Así los artículos creados en el editor del blog se ven en
+  `blog.openmusicrepository.com` y en su dashboard («Ver»). Sin cambios de API ni de
+  blog. Evidencia: SPA compilada (`index-Ck3-ey98.js`), blog 1.4.0 con roles
+  admin/editor y `/admin` redirigiendo a `/login`; handoff `/auth/session` verificado
+  con 303 y navegación interna.
 - **6.6.3 (C) — osap-api (2026-12-11)**: prioriza la fuente primaria del compositor
   (`provider='dalitio'`, `quality=100`) al ordenar las representaciones de una obra.
   Antes el `ORDER BY provider, format` ponía CPDL/IMSLP por delante y el enlace oficial
@@ -550,6 +559,20 @@ oindex` en rutas internas. Infra: nginx/`.htaccess` proxya las rutas SEO. Compat
   editor de relaciones de obra; despliegue de los 4 programas.
 
 ## Operaciones registradas
+
+### Blog OSAP 1.4.0 — escritorio y acceso editorial (2026-12-12) — CERRADA
+
+- `/admin` y sus subpáginas redirigen a `/login` si no hay sesión; el botón
+  «Entrar con OSAP» usa el SSO/handoff de auth y vuelve al **escritorio** `/admin`.
+- El 403 queda solo para cuentas autenticadas sin rol; `editor.roles` en producción
+  pasa de `[]` (fail closed, bloqueaba a todos) a `["admin", "editor"]`.
+- Escritorio con contadores (publicados/programados/borradores/pendientes), tabla de
+  artículos con editar/ver/borrar y comentarios pendientes. Nueva `/admin/comments`
+  con filtros por estado y aprobar/rechazar/borrar. El borrado de artículos elimina
+  comentarios y revisiones en cascada.
+- Evidencia: 31 tests; `health=1.4.0`; `/admin`, `/admin/new` y `/admin/comments`
+  devuelven 303 a `/login`; `/login` 200 con «Entrar con OSAP»; roles cargados.
+  Config de producción en modo 600.
 
 ### Blog OSAP 1.3.0 — editor y publicación programada (2026-12-12) — CERRADA
 

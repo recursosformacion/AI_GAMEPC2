@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import { submitAdminHandoff } from "../lib/adminHandoff";
+import { blogSessionUrl } from "../lib/blog";
 import { useI18n } from "../i18n/I18n";
 import type { TKey } from "../i18n/translations";
 import { useOidcLogin } from "../components/useOidcLogin";
@@ -28,6 +29,8 @@ interface AdminItem {
   support?: string;
   /** Panel de mantenimiento de publicidad. */
   ads?: string;
+  /** Abre el administrador del blog independiente (osap-blog) con handoff SSO. */
+  blog?: boolean;
   children?: AdminItem[];
 }
 
@@ -52,7 +55,8 @@ const SECTIONS: AdminSection[] = [
       { to: "/admin/users", key: "adminUsers.title" },
       { to: "/admin/entities", label: "Entidades" },
       { to: "/admin/amigos/eventos", key: "nav.events" },
-      { to: "/admin/amigos/blog", label: "Blog" },
+      { blog: true, label: "Blog OSAP" },
+      { to: "/admin/amigos/blog", label: "Blog de Amigos" },
       { to: "/admin/amigos/autorizaciones", label: "Autorizaciones" },
       { ads: "admin", label: "Publicidad" },
       { to: "/admin/payments", key: "admin.paymentsTitle" },
@@ -170,6 +174,32 @@ export function AdminLayout(): ReactNode {
     })();
   };
 
+  const openBlog = () => {
+    const token = useAuth.getState().accessToken;
+    if (!token) {
+      void startLogin();
+      return;
+    }
+    // POST de sesión al blog en la misma pestaña; el blog valida Origin y
+    // redirige a su escritorio. No se pasa refresh token.
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = blogSessionUrl();
+    form.hidden = true;
+    for (const [name, value] of Object.entries({
+      access_token: token,
+      next: "/admin",
+    })) {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+      form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
+  };
+
   const openSupport = (section: string) => {
     const target = `osap-support-${Date.now()}`;
     const popup = window.open("about:blank", target);
@@ -194,7 +224,11 @@ export function AdminLayout(): ReactNode {
 
   const label = (item: AdminItem): string => item.label ?? (item.key ? t(item.key) : "");
   const itemKey = (item: AdminItem): string =>
-    (item.to ?? item.storage ?? item.support ?? item.ads ?? "") + label(item);
+    (item.to ??
+      item.storage ??
+      item.support ??
+      item.ads ??
+      (item.blog ? "blog" : "")) + label(item);
 
   if (!authenticated) {
     return (
@@ -248,11 +282,13 @@ export function AdminLayout(): ReactNode {
       <button
         type="button"
         onClick={() =>
-          item.ads
-            ? openAds()
-            : item.support
-              ? openSupport(item.support)
-              : openStorage(item.storage ?? "multimantenimiento")
+          item.blog
+            ? openBlog()
+            : item.ads
+              ? openAds()
+              : item.support
+                ? openSupport(item.support)
+                : openStorage(item.storage ?? "multimantenimiento")
         }
         title={item.title}
         className="block w-full rounded px-3 py-1.5 text-left text-sm font-bold text-osap-muted hover:bg-osap-border hover:text-osap-ink"
