@@ -230,7 +230,8 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
         },
     )
     def public_work(response: Response, work_id: str) -> SuccessEnvelope[object] | ErrorEnvelope:
-        data = ctx.api.seo_work(work_id)
+        target = ctx.api.seo_alias_target(work_id)
+        data = ctx.api.seo_work(target or work_id)
         if data is None:
             return ctx.fail(404, response, "NOT_FOUND", "Work not found")
         return ctx.ok(

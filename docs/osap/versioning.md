@@ -92,6 +92,14 @@ Sí se commitean en el repo correspondiente para que el despliegue los reproduzc
 | Programas afectados | todos | ≥1 | exactamente 1 |
 
 ## Historial
+- **6.7.1 (C) — osap-api (2026-12-12)**: fusiona los duplicados de «Ave verum»
+  (`index-41648` y `index-35291`) en el canónico `index-40439`: se mueven sus
+  representaciones (queda con 81 reps / 6 proveedores, incluidos 24 OMR), se crean
+  alias `old_id→40439` y la ficha pública resuelve IDs antiguos. La búsqueda devuelve
+  una sola ficha y la página del compositor ya no muestra las copias. Los OMR/MXL se
+  ordenan justo después de dalitio y el botón del visor de MusicXML se etiqueta
+  «Reproducir». Sin cambios de esquema. Copia previa:
+  `~/backups/merge-ave-verum-20261212-171114`.
 - **6.7.0 (B) — osap-api (2026-12-12)**: búsqueda pública **única** sobre el índice
   local. La caja superior abre siempre `/obras` (no hay intent ni redirecciones a
   ficha de compositor); los términos se combinan con AND contra título **y**

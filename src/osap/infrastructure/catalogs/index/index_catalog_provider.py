@@ -699,7 +699,7 @@ class IndexCatalogProvider(ICatalogProvider):
                 cur.execute(
                     "SELECT provider, format, download_url, available, resource_id, title_provider, xml_title "
                     "FROM index_representations WHERE work_id = %s "
-                    "ORDER BY (provider = 'dalitio') DESC, quality DESC, provider, format, id",
+                    "ORDER BY (provider = 'dalitio') DESC, (provider = 'omr') DESC, quality DESC, provider, format, id",
                     (internal_id,),
                 )
                 rep_rows = cur.fetchall()
@@ -800,7 +800,7 @@ class IndexCatalogProvider(ICatalogProvider):
                 cur.execute(
                     "SELECT provider, format, download_url, available, resource_id, title_provider, xml_title "
                     "FROM legacy_index_representations WHERE work_id = %s "
-                    "ORDER BY (provider = 'dalitio') DESC, quality DESC, provider, format",
+                    "ORDER BY (provider = 'dalitio') DESC, (provider = 'omr') DESC, quality DESC, provider, format",
                     (work_ref,),
                 )
                 rep_rows = cur.fetchall()

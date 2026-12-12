@@ -370,6 +370,10 @@ function RepresentationsTab({
           const repExternal = actions.externalHref;
           const repDownloadable = actions.canDownload;
           const videoWorkId = indexIdFromRep(rep.id) ?? baseVideoWorkId;
+          const repFormat = (rep.format ?? "").toLowerCase();
+          const isPlayable =
+            repFormat === "midi" ||
+            (actions.isOmr && ["musicxml", "mxl", "xml", "mei"].includes(repFormat));
           return (
           <li
             key={`${rep.provider}-${rep.format}-${i}`}
@@ -401,13 +405,13 @@ function RepresentationsTab({
                     target="_blank"
                     rel="noreferrer"
                     translate="no"
-                    title={(rep.format ?? "").toLowerCase() === "midi" ? t("actions.playPause") : t("work.view")}
-                    aria-label={(rep.format ?? "").toLowerCase() === "midi" ? t("actions.playPause") : t("work.view")}
+                    title={isPlayable ? t("actions.playPause") : t("work.view")}
+                    aria-label={isPlayable ? t("actions.playPause") : t("work.view")}
                     onClick={(e) => e.stopPropagation()}
                     className="inline-flex items-center gap-1.5 rounded border border-osap-border px-3 py-1 text-sm text-osap-accent"
                   >
                     <_EyeIcon />{" "}
-                    {(rep.format ?? "").toLowerCase() === "midi" ? t("actions.playPause") : t("work.view")}
+                    {isPlayable ? t("actions.playPause") : t("work.view")}
                   </a>
                   <a
                     href={actions.downloadHref ?? "#"}
