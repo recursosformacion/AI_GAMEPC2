@@ -560,6 +560,17 @@ oindex` en rutas internas. Infra: nginx/`.htaccess` proxya las rutas SEO. Compat
 
 ## Operaciones registradas
 
+### Blog OSAP 1.5.0 — editor estable y login directo (2026-12-12) — CERRADA
+
+- Editor: barra de formato sticky, contenido con scroll interno (evita perder la
+  primera línea), ajuste de palabras largas, `alt` editable al insertar o con el
+  botón «Alt», y separación clara entre «Enlace» (texto seleccionado) e «Imagen URL».
+- Login propio del blog en `/login` con correo/contraseña de OSAP (auth), sesión y
+  refresh propios; la cabecera muestra «Entrar» y mantiene «Entrar con OSAP» como SSO.
+- Evidencia: 31 tests; `health=1.5.0`; portada con `href="/login"`; `/admin` 303 a
+  `/login`; POST inválido devuelve 401 con mensaje de credenciales; CSS/JS del editor
+  con scroll, `overflow-wrap` y `alt` servidos.
+
 ### Blog OSAP 1.4.0 — escritorio y acceso editorial (2026-12-12) — CERRADA
 
 - `/admin` y sus subpáginas redirigen a `/login` si no hay sesión; el botón
