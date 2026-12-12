@@ -41,3 +41,5 @@ REPO_MAP.md
 
 # Boletines generados en dev
 var/news-digest/
+
+web/build.log
