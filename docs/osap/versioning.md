@@ -560,6 +560,13 @@ oindex` en rutas internas. Infra: nginx/`.htaccess` proxya las rutas SEO. Compat
 
 ## Operaciones registradas
 
+### Blog OSAP 1.5.1 — selección de imágenes en el editor (2026-12-12) — CERRADA
+
+- Un clic sobre una imagen la marca con contorno y la deja seleccionada; «Alt»,
+  alineación y tamaño usan esa selección. La imagen recién insertada queda
+  seleccionada automáticamente. Evidencia: 31 tests; `health=1.5.1`; assets del
+  editor 1.5.1 con `editor-image-selected` y el manejador de clic.
+
 ### Blog OSAP 1.5.0 — editor estable y login directo (2026-12-12) — CERRADA
 
 - Editor: barra de formato sticky, contenido con scroll interno (evita perder la
