@@ -69,7 +69,7 @@ DALITZ_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "messe-edur": ("mass in e", "mass for 3 voices"),
     "o-komm-emanuel": ("o komm", "o come"),
-    "lotio-pedum": ("mandatum novum", "in hoc cognoscent"),
+    "lotio-pedum": ("mandatum novum", "in hoc cognoscent", "maneant in vobis"),
     "salmo96": ("psalm 96", "salmo 96"),
 }
 
@@ -88,6 +88,12 @@ EXTRA_CATALOGUE = [
         "psalm-duets-cd",
         "Recorder Duets over Genevan Psalm Tunes",
         "instr/flutes/psalm-duets-cd",
+    ),
+    (
+        "instr",
+        "trio-a-cd",
+        "Trio Sonata in A Minor",
+        "instr/flutes/trio-a-cd",
     ),
 ]
 
@@ -288,22 +294,33 @@ def main() -> int:
             for item in to_create:
                 tk = item["norm"][:255] or slugify(item["title"])
                 cur.execute(
-                    f"INSERT INTO `{args.db_api}`.index_works "
-                    "(title, title_key, composer_name, person_id, source_count, updated_at) "
-                    "VALUES (%s, %s, 'Christoph Dalitz', %s, 1, NOW())",
-                    (item["title"][:512], tk, DALITZ_PERSON_ID),
+                    f"SELECT id FROM `{args.db_api}`.index_works "
+                    "WHERE title_key = %s AND person_id = %s LIMIT 1",
+                    (tk, DALITZ_PERSON_ID),
                 )
-                new_id = int(cur.lastrowid)
-                cur.execute(
-                    f"UPDATE `{args.db_api}`.index_works SET public_id = CONCAT('index-', id) "
-                    "WHERE id = %s",
-                    (new_id,),
-                )
+                existing_row = cur.fetchone()
+                if existing_row:
+                    new_id = int(existing_row["id"])
+                else:
+                    cur.execute(
+                        f"INSERT INTO `{args.db_api}`.index_works "
+                        "(title, title_key, composer_name, person_id, source_count, updated_at) "
+                        "VALUES (%s, %s, 'Christoph Dalitz', %s, 1, NOW())",
+                        (item["title"][:512], tk, DALITZ_PERSON_ID),
+                    )
+                    new_id = int(cur.lastrowid)
+                    cur.execute(
+                        f"UPDATE `{args.db_api}`.index_works SET public_id = CONCAT('index-', id) "
+                        "WHERE id = %s",
+                        (new_id,),
+                    )
                 cur.execute(
                     f"INSERT INTO `{args.db_api}`.index_representations "
                     "(work_id, provider, source_rep_id, resource_id, format, download_url, "
                     "title_provider, available, quality) "
-                    "VALUES (%s, 'dalitio', %s, 0, 'html', %s, %s, 1, 100)",
+                    "VALUES (%s, 'dalitio', %s, 0, 'html', %s, %s, 1, 100) "
+                    "ON DUPLICATE KEY UPDATE download_url=VALUES(download_url), "
+                    "title_provider=VALUES(title_provider), available=1, quality=100",
                     (new_id, item["source_rep_id"], item["url"], item["title"][:1024]),
                 )
                 affected_ids.add(new_id)

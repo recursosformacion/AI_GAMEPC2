@@ -42,7 +42,6 @@ from src.osap.infrastructure.news.client import NewsClient
 from src.osap.infrastructure.persistence.storage_vote_store import StorageVoteStore
 from src.osap.infrastructure.providers.adapters.generic_provider_adapter import (
     ProviderDefinition,
-    load_definition,
     load_definition_from_config,
 )
 from src.osap.infrastructure.providers.fetchers import (
@@ -139,25 +138,25 @@ def _routes(
 def _provider_definition(
     store: Any,
     provider_id: str,
-    fallback_path: Path,
     base_url: str | None = None,
-) -> tuple[ProviderDefinition, bool]:
-    """Carga la definición del proveedor desde la BD (dev); si no, desde YAML (prod).
+) -> tuple[ProviderDefinition | None, bool]:
+    """Carga la definición del proveedor exclusivamente desde la tabla `providers`.
 
     Returns:
         (definition, wired) donde `wired=True` significa que el proveedor está activo.
     """
     try:
         row = store.get_provider(provider_id)
-        config = _config_from_provider_row(row) if row else None
-        definition = (
-            load_definition_from_config(provider_id, config) if config else load_definition(fallback_path)
-        )
-        wired = bool(row.get("wired")) if row else True
+        if not row:
+            return None, False
+        config = _config_from_provider_row(row)
+        if not config:
+            return None, False
+        definition = load_definition_from_config(provider_id, config)
+        wired = bool(row.get("wired"))
     except _DB_ERRORS:
-        _LOGGER.warning("No se pudo cargar la definición de %s (BD/YAML); usando fallback", provider_id, exc_info=True)
-        definition = load_definition(fallback_path)
-        wired = True
+        _LOGGER.warning("No se pudo cargar la definición de %s desde la BD", provider_id, exc_info=True)
+        return None, False
     if base_url:
         from dataclasses import replace
 
@@ -284,159 +283,91 @@ def wire(container: Container, configuration: Configuration | None = None) -> Co
         cache=InMemoryCache() if config.github_cache else None,
     )
 
-    # All sources are plain ICatalogProvider implementations. Level 1 providers are
-    # fully described by their definition (leída de la BD operativa en dev, de los
-    # YAML en prod). Level 2 providers añaden un fetcher (MediaWiki, GitHub) que
-    # devuelve JSON normalizado por el mismo mapping.
-    providers_root = Path(__file__).resolve().parents[3] / "providers"
+    # All sources are plain ICatalogProvider implementations loaded dynamically
+    # from the operational `providers` table in osap_api.
     op_store = build_op_store(**db_config)
     service_token_provider = ClientCredentialsServiceTokenProvider(
         client_id=config.service_client_id or "osap-api",
         client_secret=config.service_client_secret or "",
         token_url=auth_token_url,
     )
-    imslp_def, imslp_wired = _provider_definition(op_store, "imslp", providers_root / "imslp")
-    if imslp_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=imslp_def,
-                fetcher=MediaWikiFetcher(MediaWikiClient(verify=config.imslp_verify_ssl)),
-            )
-        )
-    openscore_def, openscore_wired = _provider_definition(op_store, "openscore", providers_root / "openscore")
-    if openscore_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=openscore_def,
-                fetcher=GitHubFetcher(github, config.openscore_repos),
-            )
-        )
-    omr_def, omr_wired = _provider_definition(op_store, "omr", providers_root / "omr", base_url=storage_base)
-    if omr_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=omr_def,
-                base_url=storage_base,
-                fetcher=OmrStorageFetcher(base_url=storage_base, token_provider=service_token_provider),
-            )
-        )
-    mutopia_def, mutopia_wired = _provider_definition(op_store, "mutopia", providers_root / "mutopia")
-    if mutopia_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=mutopia_def,
-                fetcher=MutopiaFetcher(),
-            )
-        )
-    musicbrainz_def, musicbrainz_wired = _provider_definition(
-        op_store, "musicbrainz", providers_root / "musicbrainz"
-    )
-    if musicbrainz_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=musicbrainz_def,
-                fetcher=MusicBrainzFetcher(),
-            )
-        )
-    rism_def, rism_wired = _provider_definition(op_store, "rism", providers_root / "rism")
-    if rism_wired:
-        # RISM se lee del **corpus local de osap-storage** (`/api/search?corpus=rism`):
-        # la búsqueda la hace storage en su índice; osap-api no consulta opac.rism.info.
-        container.register_catalog_provider(
-            RismStorageCatalogProvider(
-                base_url=storage_base,
-                token_provider=(
-                    None
-                    if container.dev_auth_bypass()
-                    else lambda: service_token_provider.token(("storage:read",))
-                ),
-            )
-        )
-    # --- New providers (Hymnary, IIIF, Zenodo) ---
-    hymnary_def, hymnary_wired = _provider_definition(op_store, "hymnary", providers_root / "hymnary")
-    if hymnary_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=hymnary_def,
-            )
-        )
-    iiif_def, iiif_wired = _provider_definition(op_store, "iiif", providers_root / "iiif")
-    if iiif_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=iiif_def,
-            )
-        )
-    zenodo_def, zenodo_wired = _provider_definition(op_store, "zenodo", providers_root / "zenodo")
-    if zenodo_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=zenodo_def,
-                fetcher=ZenodoFetcher(),
-            )
-        )
-    archive_org_def, archive_org_wired = _provider_definition(
-        op_store, "archive_org", providers_root / "archive_org"
-    )
-    if archive_org_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=archive_org_def,
-                fetcher=ArchiveOrgFetcher(),
-            )
-        )
-    wikimedia_def, wikimedia_wired = _provider_definition(
-        op_store, "wikimedia", providers_root / "wikimedia"
-    )
-    if wikimedia_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=wikimedia_def,
-                fetcher=WikimediaFetcher(),
-            )
-        )
-    thesession_def, thesession_wired = _provider_definition(
-        op_store, "thesession", providers_root / "thesession"
-    )
-    if thesession_wired:
-        container.register_catalog_provider(
-            RemoteCatalogProvider(
-                definition=thesession_def,
-                fetcher=TheSessionFetcher(),
-            )
-        )
-    # CPDL: catálogo independiente sobre el corpus de páginas de osap-storage.
-    # Se registra cuando cpdl.wired = 1 en la BD operativa (patrón de los demás
-    # providers). Su search() consulta /api/v1/cpdl/search y filtra por voicing.
+    custom_fetchers: dict[str, Any] = {
+        "imslp": lambda: MediaWikiFetcher(MediaWikiClient(verify=config.imslp_verify_ssl)),
+        "openscore": lambda: GitHubFetcher(github, config.openscore_repos),
+        "omr": lambda: OmrStorageFetcher(base_url=storage_base, token_provider=service_token_provider),
+        "mutopia": MutopiaFetcher,
+        "musicbrainz": MusicBrainzFetcher,
+        "zenodo": ZenodoFetcher,
+        "archive_org": ArchiveOrgFetcher,
+        "wikimedia": WikimediaFetcher,
+        "thesession": TheSessionFetcher,
+    }
     try:
-        cpdl_wired = any(
-            bool(r.get("wired"))
-            for r in op_store.list_providers()
-            if str(r.get("provider_id") or "") == "cpdl"
-        )
+        provider_rows = op_store.list_providers()
     except _DB_ERRORS:
-        _LOGGER.warning("Sin BD operativa no se activa CPDL", exc_info=True)
-        cpdl_wired = False
-    if cpdl_wired:
-        # Base del corpus CPDL: permite apuntar a otra instancia de osap-storage
-        # (OSAP_STORAGE_BASE_URL) sin depender de la ruta por defecto.
-        cpdl_base = (
-            str(config.storage_base_url).rstrip("/")
-            if getattr(config, "storage_base_url", None)
-            else storage_base
-        )
-        container.register_catalog_provider(
-            CPDLCatalogProvider(
-                base_url=cpdl_base,
-                # En dev-bypass el storage web no valida tokens (patrón de storage_web);
-                # en producción se pide token de servicio con scope storage:read.
-                token_provider=(
-                    None
-                    if container.dev_auth_bypass()
-                    else lambda: service_token_provider.token(("storage:read",))
-                ),
+        _LOGGER.warning("No se pudieron listar los proveedores desde la BD operativa", exc_info=True)
+        provider_rows = []
+
+    for row in provider_rows:
+        pid = str(row.get("provider_id") or "").strip()
+        if not pid or not bool(row.get("wired")):
+            continue
+        if pid == "rism":
+            container.register_catalog_provider(
+                RismStorageCatalogProvider(
+                    base_url=storage_base,
+                    token_provider=(
+                        None
+                        if container.dev_auth_bypass()
+                        else lambda: service_token_provider.token(("storage:read",))
+                    ),
+                )
             )
+            continue
+        if pid == "cpdl":
+            cpdl_base = (
+                str(config.storage_base_url).rstrip("/")
+                if getattr(config, "storage_base_url", None)
+                else storage_base
+            )
+            container.register_catalog_provider(
+                CPDLCatalogProvider(
+                    base_url=cpdl_base,
+                    token_provider=(
+                        None
+                        if container.dev_auth_bypass()
+                        else lambda: service_token_provider.token(("storage:read",))
+                    ),
+                )
+            )
+            continue
+        defn, is_wired = _provider_definition(
+            op_store,
+            pid,
+            base_url=storage_base if pid == "omr" else None,
         )
+        if not is_wired or defn is None:
+            continue
+        fetcher_factory = custom_fetchers.get(pid)
+        if pid == "omr":
+            container.register_catalog_provider(
+                RemoteCatalogProvider(
+                    definition=defn,
+                    base_url=storage_base,
+                    fetcher=fetcher_factory() if fetcher_factory else None,
+                )
+            )
+        elif fetcher_factory is not None:
+            container.register_catalog_provider(
+                RemoteCatalogProvider(
+                    definition=defn,
+                    fetcher=fetcher_factory(),
+                )
+            )
+        else:
+            container.register_catalog_provider(
+                RemoteCatalogProvider(definition=defn)
+            )
     container.register_catalog_provider(LocalCatalogProvider(Path(config.library_root)))
     # Índice local (búsqueda híbrida): responde primero desde index_works/index_representations.
     # Los providers indexados se omiten en vivo; RISM/openscore/local se consultan en vivo.
@@ -452,22 +383,12 @@ def wire(container: Container, configuration: Configuration | None = None) -> Co
         )
     )
 
-    # Register metadata of EVERY declared provider (wired or not) so Discover/Sources
-    # can list them all. `wired` tells whether the provider is registered as active.
-    active_ids = {p.provider_id.value for p in container.catalog_manager().providers()}
+    # Register metadata of EVERY declared provider (wired or not) from osap_api.providers
+    # so Discover/Sources can list them all. `wired` tells whether the provider is active.
     defined: list[tuple[str, str, str, bool]] = []
     db_providers = _db_provider_metadata(container)
-    if db_providers:
-        for provider_id, name, base_url, wired in db_providers:
-            defined.append((provider_id, name, base_url or "", wired))
-    else:
-        for child in sorted(providers_root.iterdir()):
-            if child.is_dir() and (child / "provider.yaml").exists():
-                try:
-                    d = load_definition(child)
-                except Exception:
-                    continue
-                defined.append((d.id, d.name, d.base_url, d.id in active_ids))
+    for provider_id, name, base_url, wired in db_providers:
+        defined.append((provider_id, name, base_url or "", wired))
     container.set_defined_providers(tuple(defined))
 
     container.register_library(LocalLibrary(Path(config.library_root)))

@@ -55,6 +55,9 @@ No ejecutar un script de despliegue ni un smoke test que realice escrituras sin 
 | `enrich_persons_from_wikidata_qid.py` | Enriquecimiento por lotes (50 QIDs/req) de personas visibles con `wikidata_qid`: biografías Wikipedia (`es`/`en`), nacionalidad `P27`, imagen `P18`, fechas y era | `.venv/bin/python scripts/enrich_persons_from_wikidata_qid.py --dry-run` / `--apply --allow-prod` |
 | `link_wikidata_qids_via_authorities.py` | Vincula `wikidata_qid` en `persons_identity` de forma determinista consultando Wikidata SPARQL por lotes de 180 para VIAF (`P214`), GND (`P227`) y RISM (`P5504`) | `.venv/bin/python scripts/link_wikidata_qids_via_authorities.py --dry-run` / `--apply --allow-prod` |
 | `enrich_open_works_metadata.py` | Enriquecimiento determinista de obras de fuentes abiertas: instrumentación desde títulos, año y `works_epoch_id` (desde año o fechas del compositor) | `.venv/bin/python scripts/enrich_open_works_metadata.py --dry-run` / `--apply --allow-prod` |
+| `clean_works_titles.py` | Limpieza determinista de títulos en `osap_storage.works` (MARC21 `::`, autor pegado, tonalidad, instrumentación), conservando el original en `works_song_name` | `.venv/bin/python scripts/clean_works_titles.py --dry-run` / `--apply --allow-prod` |
+| `recover_open_works_composers.py` | Recupera compositores e instrumentación desde cabeceras MEI (`CRIM_CHORAL`) y LilyPond (`MUTOPIA_LY`) almacenadas en R2 y enlaza `works_person_roles` | `.venv/bin/python scripts/recover_open_works_composers.py --dry-run` / `--apply --allow-prod` |
+| `clean_persons_names.py` | Limpia nombres malformados en `osap_storage.persons` (`@CPDL`, prefijos de rol, `ALL CAPS`, fechas), fusiona ocultos duplicados y promueve visibles con autoridad verificada | `.venv/bin/python scripts/clean_persons_names.py --dry-run` / `--apply --allow-prod` |
 
 ## 4. Reglas de seguridad
 

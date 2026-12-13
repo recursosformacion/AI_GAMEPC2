@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from src.osap.infrastructure.providers.adapters.generic_provider_adapter import (
+    ProviderDefinition,
     ProviderQuery,
-    load_definition,
+    load_definition_from_config,
 )
 from src.osap.infrastructure.providers.fetchers import (
     ArchiveOrgFetcher,
@@ -17,7 +17,15 @@ from src.osap.infrastructure.providers.fetchers import (
     ZenodoFetcher,
 )
 
-PROVIDERS_ROOT = Path(__file__).resolve().parents[2] / "providers"
+
+def _def(pid: str, name: str, base_url: str, search_path: str) -> ProviderDefinition:
+    return load_definition_from_config(
+        pid,
+        {
+            "provider": {"id": pid, "name": name, "base_url": base_url},
+            "endpoints": {"search": {"method": "GET", "path": search_path}},
+        },
+    )
 
 
 def _mock_urlopen(payload: dict) -> MagicMock:
@@ -27,7 +35,7 @@ def _mock_urlopen(payload: dict) -> MagicMock:
 
 
 def test_zenodo_definition_and_fetcher() -> None:
-    definition = load_definition(PROVIDERS_ROOT / "zenodo")
+    definition = _def("zenodo", "Zenodo", "https://zenodo.org", "/api/records")
     endpoint = definition.endpoints["search"]
     sample = {
         "hits": {
@@ -71,7 +79,7 @@ def test_zenodo_definition_and_fetcher() -> None:
 
 
 def test_archive_org_definition_and_fetcher() -> None:
-    definition = load_definition(PROVIDERS_ROOT / "archive_org")
+    definition = _def("archive_org", "Internet Archive", "https://archive.org", "/advancedsearch.php")
     endpoint = definition.endpoints["search"]
     sample = {
         "response": {
@@ -99,7 +107,7 @@ def test_archive_org_definition_and_fetcher() -> None:
 
 
 def test_wikimedia_definition_and_fetcher() -> None:
-    definition = load_definition(PROVIDERS_ROOT / "wikimedia")
+    definition = _def("wikimedia", "Wikimedia Commons", "https://commons.wikimedia.org", "/w/api.php")
     endpoint = definition.endpoints["search"]
     sample = {
         "query": {
@@ -136,7 +144,7 @@ def test_wikimedia_definition_and_fetcher() -> None:
 
 
 def test_thesession_definition_and_fetcher() -> None:
-    definition = load_definition(PROVIDERS_ROOT / "thesession")
+    definition = _def("thesession", "The Session", "https://thesession.org", "/tunes/search")
     endpoint = definition.endpoints["search"]
     sample = {
         "tunes": [

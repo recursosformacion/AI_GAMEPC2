@@ -90,7 +90,7 @@ def _summary(source: RepositorySource) -> RepositorySourceSummary:
 
 
 def _repository_source_from_defined(pid: str, name: str, base_url: str, wired: bool) -> RepositorySource:
-    """Ficha completa de un proveedor definido en `providers/` (para el detalle)."""
+    """Ficha completa de un proveedor definido en `osap_api.providers` (para el detalle)."""
     status = "Online" if wired else "Defined"
     return RepositorySource(
         source_id=pid,
@@ -103,7 +103,7 @@ def _repository_source_from_defined(pid: str, name: str, base_url: str, wired: b
         quality_label="Excellent" if wired else "Pending",
         updated_at="",
         website=base_url,
-        description=f"Proveedor {name} (definido en providers/{pid}).",
+        description=f"Proveedor {name} (configurado en la tabla providers).",
         notes="Definido, NO cableado como conector directo." if not wired else "Proveedor activo.",
         representations=0,
         works=0,
