@@ -6,7 +6,7 @@
 // páginas curadas (/admin/maestros, /admin/obras) y el SPA de mantenimiento
 // (/admin/representations, /admin/t/<tabla>, /admin/ multimantenimiento).
 
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { apiClient } from "../api/ApiClient";
 import { submitAdminHandoff } from "../lib/adminHandoff";
@@ -81,14 +81,21 @@ const SECTIONS: AdminSection[] = [
           { storage: "composers", label: "Maestro personas" },
           { to: "/admin/composers", key: "admin.composersFusion" },
           { to: "/admin/aliases", key: "admin.aliases" },
+          { storage: "table:persons_identity", label: "Identidades externas" },
+          { storage: "table:persons_evidence", label: "Evidencias de personas" },
+          { storage: "table:works_person_import", label: "Importación personas" },
         ],
       },
       {
-        label: "Obras",
+        label: "Obras y recursos",
         children: [
           { storage: "works", label: "Obras" },
           { storage: "representations", label: "Representaciones" },
           { storage: "work-persons", label: "Obras → Personas" },
+          { storage: "table:works_resources", label: "Recursos de obras" },
+          { storage: "table:resources", label: "Recursos" },
+          { storage: "table:files", label: "Ficheros" },
+          { storage: "table:storage_locations", label: "Ubicaciones storage" },
           { to: "/admin/providers", key: "admin.providersAdmin" },
         ],
       },
@@ -97,13 +104,30 @@ const SECTIONS: AdminSection[] = [
         children: [
           { storage: "table:instruments", label: "Instrumentos" },
           { storage: "table:instrument_categories", label: "Tipos de instrumentos" },
-          { storage: "table:catalog", label: "Catálogos" },
-          { storage: "table:category", label: "Categoría" },
+          { storage: "table:voices", label: "Voces" },
           { storage: "table:ensembles", label: "Ensembles" },
+          { storage: "table:ensembles_aliases", label: "Alias ensembles" },
+          { storage: "table:catalog", label: "Catálogos" },
+          { storage: "table:category", label: "Categorías" },
+          { storage: "table:roles", label: "Roles" },
           { storage: "table:epochs", label: "Épocas" },
           { storage: "table:genres", label: "Géneros" },
           { storage: "table:genre_mappings", label: "Mapeado de géneros" },
           { storage: "table:languages", label: "Lenguas" },
+          { storage: "table:tag_work", label: "Etiquetas" },
+        ],
+      },
+      {
+        label: "Autoridades y revisión",
+        children: [
+          { storage: "table:rism_persons", label: "RISM Personas" },
+          { storage: "table:rism_person_names", label: "RISM Nombres" },
+          { storage: "table:rism_sources", label: "RISM Fuentes" },
+          { storage: "table:enrichment_candidates", label: "Candidatos enriquec." },
+          { storage: "table:enrichment_applied", label: "Enriquec. aplicado" },
+          { storage: "table:review_items", label: "Elementos revisión" },
+          { storage: "table:review_decisions", label: "Decisiones revisión" },
+          { storage: "table:work_attribution_audit", label: "Auditoría atribución" },
         ],
       },
     ],
@@ -128,6 +152,26 @@ export function AdminLayout(): ReactNode {
   const { start: startLogin } = useOidcLogin();
   const logout = useAuth((s) => s.logout);
   const navigate = useNavigate();
+  const [menuQuery, setMenuQuery] = useState("");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = window.localStorage.getItem("osap_admin_nav_collapsed");
+      return saved ? (JSON.parse(saved) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const toggleSection = (key: string) => {
+    setCollapsed((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        window.localStorage.setItem("osap_admin_nav_collapsed", JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const openStorage = (section: string) => {
     // Abrir la ventana dentro del gesto del usuario; el handoff se completa después por POST.
@@ -230,6 +274,33 @@ export function AdminLayout(): ReactNode {
       item.ads ??
       (item.blog ? "blog" : "")) + label(item);
 
+  const normalizedQuery = menuQuery.trim().toLowerCase();
+  const filteredSections = useMemo(() => {
+    if (!normalizedQuery) return SECTIONS.filter((s) => s.items.length > 0);
+    const matchItem = (item: AdminItem): boolean => {
+      const text = `${label(item)} ${item.storage ?? ""} ${item.to ?? ""}`.toLowerCase();
+      return text.includes(normalizedQuery);
+    };
+    return SECTIONS.map((section) => {
+      const items: AdminItem[] = [];
+      for (const item of section.items) {
+        if (item.children) {
+          if (matchItem(item)) {
+            items.push(item);
+          } else {
+            const matchedChildren = item.children.filter(matchItem);
+            if (matchedChildren.length > 0) {
+              items.push({ ...item, children: matchedChildren });
+            }
+          }
+        } else if (matchItem(item)) {
+          items.push(item);
+        }
+      }
+      return { ...section, items };
+    }).filter((s) => s.items.length > 0);
+  }, [normalizedQuery, t]);
+
   if (!authenticated) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 osap-score-bg text-osap-ink">
@@ -307,50 +378,71 @@ export function AdminLayout(): ReactNode {
             {t("nav.home")} ↗
           </Link>
         </div>
-        <nav className="flex-1 overflow-y-auto px-2 py-3">
-          {SECTIONS.filter((s) => s.items.length).map((section, i) => (
-            <div
-              key={i}
-              className={
-                section.danger
-                  ? "mt-5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2"
-                  : "mb-4"
-              }
-            >
-              {section.caption && (
-                <p
-                  className={
-                    section.danger
-                      ? "px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400"
-                      : "px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-osap-muted"
-                  }
-                >
-                  {section.caption}
-                </p>
-              )}
-              <ul className="space-y-0.5">
-                {section.items.map((item) => (
-                  <li key={itemKey(item)}>
-                    {item.children ? (
-                      <details className="group">
-                        <summary className="flex cursor-pointer list-none items-center justify-between rounded px-3 py-1.5 text-sm font-bold text-osap-muted hover:bg-osap-border hover:text-osap-ink">
-                          <span>{label(item)}</span>
-                          <span className="text-[10px] transition-transform group-open:rotate-90">▶</span>
-                        </summary>
-                        <ul className="mt-0.5 space-y-0.5 pl-3">
-                          {item.children.map((child) => (
-                            <li key={itemKey(child)}>{renderLeaf(child)}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    ) : (
-                      renderLeaf(item)
+        <div className="border-b border-osap-border px-2.5 py-2">
+          <input
+            type="search"
+            value={menuQuery}
+            onChange={(e) => setMenuQuery(e.target.value)}
+            placeholder="Filtrar menú o tabla…"
+            aria-label="Filtrar menú de administración"
+            className="w-full rounded border border-osap-border bg-osap-surface px-2.5 py-1 text-xs text-osap-ink placeholder:text-osap-muted focus:border-osap-accent focus:outline-none"
+          />
+        </div>
+        <nav className="flex-1 overflow-y-auto px-2 py-2.5">
+          {filteredSections.map((section, i) => {
+            const secKey = section.caption ?? String(i);
+            const isCollapsed = !normalizedQuery && !section.danger && Boolean(collapsed[secKey]);
+            return (
+              <div
+                key={secKey}
+                className={
+                  section.danger
+                    ? "mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2"
+                    : "mb-3"
+                }
+              >
+                {section.caption && (
+                  <button
+                    type="button"
+                    onClick={() => !section.danger && toggleSection(secKey)}
+                    className={
+                      section.danger
+                        ? "flex w-full items-center justify-between px-2 pb-1 text-left text-[11px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400"
+                        : "flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-osap-muted hover:bg-osap-border/60 hover:text-osap-ink"
+                    }
+                  >
+                    <span>{section.caption}</span>
+                    {!section.danger && (
+                      <span className="text-[9px]">{isCollapsed ? "▶" : "▼"}</span>
                     )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                  </button>
+                )}
+                {!isCollapsed && (
+                  <ul className="mt-0.5 space-y-0.5">
+                    {section.items.map((item) => (
+                      <li key={itemKey(item)}>
+                        {item.children ? (
+                          <details className="group" open={Boolean(normalizedQuery)}>
+                            <summary className="flex cursor-pointer list-none items-center justify-between rounded px-3 py-1.5 text-sm font-bold text-osap-muted hover:bg-osap-border hover:text-osap-ink">
+                              <span>{label(item)}</span>
+                              <span className="text-[10px] transition-transform group-open:rotate-90">▶</span>
+                            </summary>
+                            <ul className="mt-0.5 space-y-0.5 pl-3">
+                              {item.children.map((child) => (
+                                <li key={itemKey(child)}>{renderLeaf(child)}</li>
+                              ))}
+                            </ul>
+                          </details>
+                        ) : (
+                          renderLeaf(item)
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
         </nav>
         <div className="border-t border-osap-border p-3">
           <button
