@@ -120,55 +120,6 @@ def _run_search(args: argparse.Namespace, container: Container) -> int:
     return 0
 
 
-def _run_chorus_generate(args: argparse.Namespace) -> int:
-    """Chorus (demo): valida el MusicXML → Score real → GenerateMaterialsUseCase → StudyMaterial.
-
-    Chorus es una aplicación independiente de OSAP: este subcomando es un harness de
-    demostración del contrato `Score` (OSAP produce el Score con su validador y lo entrega
-    en-proceso a Chorus). NO es el entry del producto Chorus (futuro CLI/web propio) y no
-    convierte a Chorus en una funcionalidad conceptual de OSAP. No invoca `/works/resolve`
-    ni ningún servicio externo.
-    """
-    from src.chorus.bootstrap.container import Container as ChorusContainer
-    from src.chorus.bootstrap.wiring import wire as chorus_wire
-    from src.chorus.domain.material_type import MaterialType
-    from src.osap.domain.acquisition_result import AcquisitionResult
-    from src.osap.domain.musical_source import MusicalSource
-    from src.osap.domain.value_objects import Confidence, Duration, ProviderId, SourceId
-    from src.osap.infrastructure.adapters.validation import BasicValidator
-
-    path = Path(args.path)
-    if not path.exists():
-        print(f"Error: no existe {path}")
-        return 1
-    content = path.read_bytes()
-    acquisition = AcquisitionResult(
-        provider_id=ProviderId("file"),
-        source=MusicalSource(
-            source_id=SourceId(f"file-{path.name}"),
-            content=content,
-            format=OutputFormat.MUSICXML,
-            metadata={"title": args.title, "composer": args.composer},
-        ),
-        confidence=Confidence(1.0),
-        processing_time=Duration(0.0),
-        format=OutputFormat.MUSICXML,
-    )
-    score = BasicValidator().validate(acquisition)
-
-    chorus_container = chorus_wire(ChorusContainer())
-    use_case = chorus_container.generate_materials_use_case()
-    material_type = MaterialType(args.material)
-    material = use_case.generate(score, material_type, voice=args.voice)
-
-    print(f"Material generado: {material.material_type.value}")
-    print(f"  título: {material.metadata.get('title') or '—'}")
-    print(f"  calidad (QualityLevel): {material.metadata.get('quality_level')}")
-    content_text = material.content.get("text") if isinstance(material.content, dict) else str(material.content)
-    print(content_text or "—")
-    return 0
-
-
 def _run_validate(args: argparse.Namespace) -> int:
     """Valida un MusicXML/.mxl y muestra calidad + errores + warnings."""
     from src.osap.domain.acquisition_result import AcquisitionResult

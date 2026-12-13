@@ -8,7 +8,6 @@ from src.osap.bootstrap.container import Container
 from src.osap.bootstrap.wiring import wire
 from src.osap.cli.commands import (
     _run_catalog,
-    _run_chorus_generate,
     _run_download,
     _run_search,
     _run_validate,
@@ -23,9 +22,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "validate":
         return _run_validate(args)
-
-    if args.command == "chorus-generate":
-        return _run_chorus_generate(args)
 
     config = load_configuration()
     if getattr(args, "library", None):

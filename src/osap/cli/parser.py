@@ -34,21 +34,6 @@ def _build_parser() -> argparse.ArgumentParser:
     validate.add_argument("path", help="Ruta al fichero MusicXML (.xml/.musicxml) o .mxl")
     validate.add_argument("--title", default=None, help="Título (opcional, va al Score)")
     validate.add_argument("--composer", default=None, help="Compositor (opcional, va al Score)")
-
-    chorus = subparsers.add_parser(
-        "chorus-generate",
-        help="Chorus: genera un material de estudio desde un MusicXML/.mxl validado.",
-    )
-    chorus.add_argument("path", help="Ruta al fichero MusicXML (.xml/.musicxml) o .mxl")
-    chorus.add_argument(
-        "--material",
-        default="exercise",
-        choices=("exercise",),
-        help="Tipo de material a generar (solo 'exercise' por ahora).",
-    )
-    chorus.add_argument("--title", default=None, help="Título (opcional, va al Score)")
-    chorus.add_argument("--composer", default=None, help="Compositor (opcional, va al Score)")
-    chorus.add_argument("--voice", default=None, help="Voz solicitada (opcional)")
     catalog_sub.add_parser("list", help="Lista catálogos disponibles.")
     catalog_sub.add_parser("info", help="Información de un catálogo.").add_argument("name")
 

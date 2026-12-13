@@ -15,10 +15,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 import src.osap.api.platform as platform_module
-from src.chorus.application.use_cases.generate_materials import GenerateMaterialsUseCase
-from src.chorus.contract import ScoreContract, contract_to_score
-from src.chorus.domain.material_type import MaterialType
-from src.chorus.infrastructure.generators.exercise_generator import ExerciseGenerator
+from src.osap.domain.score_contract import ScoreContract, contract_to_score
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "musicxml"
 REAL_MXL = (FIXTURES / "real_short.mxl").read_bytes()
@@ -94,16 +91,13 @@ class TestScoreContractProducer:
         assert structure["notes"] == 100
         assert payload["work"]["provider"] == "omr"
 
-        # Compatibilidad: OSAP JSON → contrato Chorus → Score → material real.
+        # Compatibilidad: OSAP JSON → ScoreContract → Score reconstruido.
         parsed = ScoreContract.from_dict(contract)
         score = contract_to_score(parsed)
-        use_case = GenerateMaterialsUseCase((ExerciseGenerator(),))
-        material = use_case.generate(score, MaterialType.EXERCISE)
-        assert material.material_type == MaterialType.EXERCISE
-        assert material.metadata["parts"] == 1
-        assert material.metadata["measures"] == 14
-        assert material.metadata["notes"] == 100
-        assert material.metadata["title"] == "Ave Maria"
+        assert score.title == "Ave Maria"
+        assert score.metadata["parts"] == 1
+        assert score.metadata["measures"] == 14
+        assert score.metadata["notes"] == 100
 
     def test_sesion_inexistente_404(self, monkeypatch: Any) -> None:
         api = _producer(None, [], monkeypatch)

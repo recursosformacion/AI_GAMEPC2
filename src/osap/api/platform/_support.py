@@ -768,10 +768,10 @@ def _validate_to_contract(content: bytes, identity: dict[str, object] | None) ->
     Reutiliza exactamente el mismo camino del pipeline (`BasicValidator` →
     `MusicXmlValidator` → `Score`) y el conversor establecido `score_to_contract`.
     """
-    from src.chorus.contract.bridge import score_to_contract
     from src.osap.domain.acquisition_result import AcquisitionResult
     from src.osap.domain.musical_source import MusicalSource
     from src.osap.domain.quality_level import QualityLevel
+    from src.osap.domain.score_contract import score_to_contract
     from src.osap.domain.value_objects import Confidence, Duration, SourceId
     from src.osap.infrastructure.adapters.validation import BasicValidator
 

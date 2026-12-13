@@ -1,1 +1,0 @@
-# Chorus tests package

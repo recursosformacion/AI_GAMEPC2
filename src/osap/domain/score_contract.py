@@ -1,26 +1,24 @@
 """Contrato serializable mínimo de `Score` (frontera OSAP → Chorus).
 
-Define qué información necesita Chorus para recibir una obra ya validada y
-estructurada (un `Score`), de forma independiente de las clases Python de OSAP.
-
-El contrato representa una obra ya validada, lista para `GenerateMaterialsUseCase`;
-NO representa búsqueda ni adquisición. Contiene únicamente los datos que usa hoy
-Chorus (`ExerciseGenerator`): identidad, estructura, calidad y diagnósticos.
-
-Este módulo NO importa OSAP: el contrato se expresa como datos (dict/JSON) y es
-independiente del lenguaje. Versionado mínimo mediante `schema_version`.
+Define el documento JSON de una obra validada (`ScoreContract`) y sus adaptadores
+(`score_to_contract`, `contract_to_score`) para entregar partituras validadas a
+Chorus sin acoplar ambos repositorios.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.osap.domain.score import Score
 
 CONTRACT_SCHEMA_VERSION = 1
-
-# Niveles de calidad del contrato (equivalentes a QualityLevel de OSAP: 0=ilegible).
 _UNREADABLE_LEVEL = 0
 _MAX_QUALITY_LEVEL = 4
+_MARKER_CONTENT = b""
+_MARKER_SCORE_ID = "contract-score"
 
 
 class ContractError(ValueError):
@@ -29,8 +27,6 @@ class ContractError(ValueError):
 
 @dataclass(frozen=True)
 class Structure:
-    """Estructura musical real de la obra (lo que Chorus usa para materiales)."""
-
     parts: int | None = None
     measures: int | None = None
     notes: int | None = None
@@ -40,32 +36,24 @@ class Structure:
 
 @dataclass(frozen=True)
 class Quality:
-    """Calidad de la obra: nivel + dimensiones del QualityReport."""
-
     level: int
     report: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Diagnostics:
-    """Errores y warnings asociados a la validación de la obra."""
-
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class ScoreContract:
-    """Documento serializable que transporta un `Score` válido hacia Chorus."""
-
     schema_version: int = CONTRACT_SCHEMA_VERSION
     title: str | None = None
     composer: str | None = None
     structure: Structure | None = None
     quality: Quality | None = None
     diagnostics: Diagnostics | None = None
-
-    # ------------------------------------------------------------------ output
 
     def to_dict(self) -> dict[str, object]:
         doc: dict[str, object] = {
@@ -95,8 +83,6 @@ class ScoreContract:
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False)
-
-    # ------------------------------------------------------------------ input
 
     @classmethod
     def from_dict(cls, doc: object) -> ScoreContract:
@@ -130,6 +116,81 @@ class ScoreContract:
         except (TypeError, ValueError) as exc:
             raise ContractError("El contrato no es un JSON válido.") from exc
         return cls.from_dict(doc)
+
+
+def score_to_contract(score: Score) -> ScoreContract:
+    """Serializa un `Score` real de OSAP al contrato (datos mínimos que usa Chorus)."""
+    metadata = score.metadata
+    report = metadata.get("quality_report")
+    if isinstance(report, dict):
+        quality_report: dict[str, float] = {str(key): float(value) for key, value in report.items()}
+    else:
+        dimensions = getattr(report, "dimensions", {})
+        quality_report = {
+            str(getattr(dimension, "value", str(dimension))): float(value)
+            for dimension, value in dimensions.items()
+        }
+    return ScoreContract(
+        schema_version=1,
+        title=score.title,
+        composer=score.composer,
+        structure=Structure(
+            parts=_coerce_int(metadata.get("parts")),
+            measures=_coerce_int(metadata.get("measures")),
+            notes=_coerce_int(metadata.get("notes")),
+            voices=_coerce_int(metadata.get("voices")),
+            has_lyrics=_coerce_bool(metadata.get("has_lyrics")),
+        ),
+        quality=Quality(
+            level=score.quality_level.value,
+            report=quality_report,
+        ),
+        diagnostics=Diagnostics(
+            errors=_coerce_str_list(metadata.get("errors")),
+            warnings=_coerce_str_list(metadata.get("warnings")),
+        ),
+    )
+
+
+def contract_to_score(contract: ScoreContract) -> Score:
+    """Reconstruye un `Score` de OSAP desde el contrato."""
+    if contract.quality is None or contract.structure is None:
+        raise ValueError("El contrato debe incluir structure y quality.")
+
+    from src.osap.domain.quality_level import QualityLevel
+    from src.osap.domain.quality_report import QualityDimension, QualityReport
+    from src.osap.domain.score import Score
+    from src.osap.domain.value_objects import ScoreId
+
+    structure = contract.structure
+    quality = contract.quality
+    diagnostics = contract.diagnostics or Diagnostics()
+    known = {dimension.value for dimension in QualityDimension}
+    quality_report = QualityReport(
+        {
+            QualityDimension(name): float(score)
+            for name, score in quality.report.items()
+            if name in known
+        }
+    )
+    return Score(
+        score_id=ScoreId(_MARKER_SCORE_ID),
+        content=_MARKER_CONTENT,
+        title=contract.title,
+        composer=contract.composer,
+        quality_level=QualityLevel(quality.level),
+        metadata={
+            "valid": quality.level > 0,
+            "errors": list(diagnostics.errors),
+            "warnings": list(diagnostics.warnings),
+            "parts": structure.parts,
+            "measures": structure.measures,
+            "notes": structure.notes,
+            "voices": structure.voices,
+            "has_lyrics": structure.has_lyrics,
+            "quality_report": quality_report,
+        },
+    )
 
 
 def _parse_structure(value: object) -> Structure | None:
@@ -216,6 +277,19 @@ def _string_list(value: object, name: str) -> list[str]:
     return list(value)
 
 
+def _coerce_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _coerce_bool(value: object) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _coerce_str_list(value: object) -> list[str]:
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [str(item) for item in value]
+
+
 def is_readable_contract(contract: ScoreContract) -> bool:
-    """True si el contrato representa una obra legible (nivel > ilegible)."""
     return contract.quality is not None and contract.quality.level > _UNREADABLE_LEVEL
