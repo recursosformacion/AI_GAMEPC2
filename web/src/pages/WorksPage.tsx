@@ -48,13 +48,14 @@ export function WorksPage() {
   const [epoch, setEpoch] = useState(searchParams.get("epoch") ?? "");
   const [genre, setGenre] = useState(searchParams.get("genre") ?? "");
   const [instrument, setInstrument] = useState(searchParams.get("instrument") ?? "");
+  const [editableOnly, setEditableOnly] = useState(searchParams.get("editable") === "1" || searchParams.get("editable") === "true");
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<WorkSearchItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const hasSearch = Boolean(query.trim() || epoch || genre || instrument);
+  const hasSearch = Boolean(query.trim() || epoch || genre || instrument || editableOnly);
 
   useEffect(() => {
     void loadEpochs();
@@ -79,6 +80,7 @@ export function WorksPage() {
         epoch: epoch || undefined,
         genre: genre || undefined,
         instrument: instrument || undefined,
+        editable: editableOnly || undefined,
         limit: LIMIT,
         offset,
       })
@@ -97,7 +99,7 @@ export function WorksPage() {
     return () => {
       cancelled = true;
     };
-  }, [hasSearch, query, epoch, genre, instrument, offset]);
+  }, [hasSearch, query, epoch, genre, instrument, editableOnly, offset]);
 
   const search = () => {
     setOffset(0);
@@ -215,6 +217,31 @@ export function WorksPage() {
             ))}
           </select>
         </label>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setOffset(0);
+            setEditableOnly((prev) => !prev);
+          }}
+          aria-pressed={editableOnly}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+            editableOnly
+              ? "border-emerald-600 bg-emerald-600 text-white"
+              : "border-osap-border bg-osap-surface text-osap-ink hover:border-emerald-500/60"
+          }`}
+        >
+          <span>♪</span>
+          <span>Solo partituras editables / interactivas (MusicXML, MEI, LilyPond, ABC, MIDI)</span>
+        </button>
+        <Link
+          to="/colecciones"
+          className="inline-flex items-center gap-1 rounded-full border border-osap-border bg-osap-surface px-3 py-1.5 text-xs font-medium text-osap-accent hover:bg-osap-border/40"
+        >
+          Explorar colecciones temáticas →
+        </Link>
       </div>
 
       {!hasSearch ? (

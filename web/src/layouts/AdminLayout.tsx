@@ -116,6 +116,7 @@ const SECTIONS: AdminSection[] = [
           { storage: "table:languages", label: "Lenguas" },
           { storage: "table:tag_work", label: "Etiquetas" },
           { storage: "table:canonical_rules", label: "Reglas canónicas y léxico" },
+          { storage: "table:curated_collections", label: "Colecciones SEO" },
         ],
       },
       {

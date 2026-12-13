@@ -60,6 +60,21 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
     description:
       "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores.",
   },
+  "/para-compositores": {
+    title: "Para compositores — Reclama tu ficha y fuente primaria | OpenMusicRepository",
+    description:
+      "Enlaza tu web oficial como fuente primaria de tus partituras libres o Creative Commons en OpenMusicRepository y llega a coros y músicos.",
+  },
+  "/for-composers": {
+    title: "For Composers — Claim Your Profile & Primary Source | OpenMusicRepository",
+    description:
+      "Link your official website as the primary source for your free or Creative Commons scores on OpenMusicRepository.",
+  },
+  "/colecciones": {
+    title: "Colecciones temáticas de partituras | OpenMusicRepository",
+    description:
+      "Selecciones curadas de partituras gratis en dominio público y Creative Commons: coro SATB, Bach en MusicXML, polifonía española, guitarra clásica y música de cámara.",
+  },
   "/support": {
     title: "Apoyar el proyecto | OpenMusicRepository",
     description: "Apoya el mantenimiento y crecimiento de OpenMusicRepository.",

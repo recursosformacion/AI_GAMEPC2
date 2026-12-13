@@ -92,6 +92,7 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
         epoch: int | None = Query(default=None, ge=1),
         genre: int | None = Query(default=None, ge=1),
         instrument: int | None = Query(default=None, ge=1),
+        editable: bool = Query(default=False),
         limit: int = Query(default=30, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
@@ -99,7 +100,7 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
 
         cache_key = filter_cache_key(
             "works_search",
-            q=f"{q}\x00{composer}" if composer else q,
+            q=f"{q}\x00{composer}\x00{int(editable)}" if (composer or editable) else q,
             epoch=epoch,
             genre=genre,
             instrument=instrument,
@@ -119,6 +120,7 @@ def build_works_router(ctx: HttpContext) -> APIRouter:
                     q,
                     genre=genre,
                     composer=composer or None,
+                    editable_only=editable,
                     limit=limit,
                     offset=offset,
                 )

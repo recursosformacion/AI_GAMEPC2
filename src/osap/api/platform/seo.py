@@ -145,6 +145,7 @@ class SeoMixin(PlatformApiCore):
         *,
         genre: int | None,
         composer: str | None = None,
+        editable_only: bool = False,
         limit: int,
         offset: int,
     ) -> dict[str, object]:
@@ -158,13 +159,14 @@ class SeoMixin(PlatformApiCore):
             query,
             genre_id=genre,
             composer=composer,
+            editable_only=editable_only,
             limit=limit,
             offset=offset,
         )
         items = data if isinstance(data, list) else []
         counter = getattr(provider, "count_public_works", None)
         total = (
-            int(counter(query, genre_id=genre, composer=composer))
+            int(counter(query, genre_id=genre, composer=composer, editable_only=editable_only))
             if callable(counter)
             else len(items)
         )

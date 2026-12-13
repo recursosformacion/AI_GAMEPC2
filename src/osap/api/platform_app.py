@@ -194,6 +194,10 @@ def create_platform_app(
     app.include_router(build_quota_router(ctx))
     app.include_router(build_omr_router(ctx))
 
+    from src.osap.api.http.collections import build_collections_router
+
+    app.include_router(build_collections_router(ctx))
+
     # --- capa pública SEO (HTML server-rendered: /composers y /obras) --------
     app.include_router(build_seo_router(ctx))
 

@@ -52,6 +52,8 @@ const AuthCallbackPage = lazy(() => import("../pages/AuthCallbackPage").then((m)
 const CollaboratorsPage = lazy(() => import("../pages/CollaboratorsPage").then((m) => ({ default: m.CollaboratorsPage })));
 const HowItWorksPage = lazy(() => import("../pages/HowItWorksPage").then((m) => ({ default: m.HowItWorksPage })));
 const ToolsPage = lazy(() => import("../pages/ToolsPage").then((m) => ({ default: m.ToolsPage })));
+const ForComposersPage = lazy(() => import("../pages/ForComposersPage").then((m) => ({ default: m.ForComposersPage })));
+const CollectionsPage = lazy(() => import("../pages/CollectionsPage").then((m) => ({ default: m.CollectionsPage })));
 const CandidatesPage = lazy(() => import("../pages/CandidatesPage").then((m) => ({ default: m.CandidatesPage })));
 const ComposerPage = lazy(() => import("../pages/ComposerPage").then((m) => ({ default: m.ComposerPage })));
 const ComposerDetailPage = lazy(() =>
@@ -137,6 +139,10 @@ export function AppRoutes() {
           <Route path="/about/how-it-works" element={<HowItWorksPage />} />
           <Route path="/herramientas" element={<ToolsPage />} />
           <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/para-compositores" element={<ForComposersPage />} />
+          <Route path="/for-composers" element={<ForComposersPage />} />
+          <Route path="/colecciones" element={<CollectionsPage />} />
+          <Route path="/colecciones/:slug" element={<CollectionsPage />} />
           <Route path="/aviso-legal" element={<LegalNoticePage />} />
           <Route path="/privacidad" element={<PrivacyPolicyPage />} />
           <Route path="/cookies" element={<CookiePolicyPage />} />

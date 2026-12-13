@@ -67,6 +67,7 @@ import type {
   AnalyticsMe,
   FunnelMetrics,
   WorkDetail,
+  WorkSearchItem,
   WorkSearchResponse,
   WorkStatistics,
   WorkAiProposal,
@@ -95,6 +96,24 @@ export interface AuthHandler {
   getToken: () => string | null;
   refresh: () => Promise<boolean>;
   logout: () => void;
+}
+
+export interface CuratedCollection {
+  slug: string;
+  title: string;
+  subtitle: string;
+  editorial_text: string;
+  filter_query: string;
+  filter_composer: string;
+  filter_editable: boolean;
+  faq: { q: string; a: string }[];
+  blog_url: string | null;
+}
+
+export interface CuratedCollectionDetail {
+  collection: CuratedCollection;
+  items: (WorkSearchItem & { has_editable?: boolean })[];
+  total: number;
 }
 
 export class ApiClient {
@@ -215,6 +234,7 @@ export class ApiClient {
     epoch?: string;
     genre?: string;
     instrument?: string;
+    editable?: boolean;
     limit?: number;
     offset?: number;
   }): Promise<WorkSearchResponse> {
@@ -224,9 +244,22 @@ export class ApiClient {
     if (params.epoch) search.set("epoch", params.epoch);
     if (params.genre) search.set("genre", params.genre);
     if (params.instrument) search.set("instrument", params.instrument);
+    if (params.editable) search.set("editable", "true");
     search.set("limit", String(params.limit ?? 30));
     search.set("offset", String(params.offset ?? 0));
     return this.request<WorkSearchResponse>("GET", `/works/search?${search.toString()}`);
+  }
+
+  async getCollections(): Promise<{ items: CuratedCollection[] }> {
+    return this.request<{ items: CuratedCollection[] }>("GET", "/collections");
+  }
+
+  async getCollection(slug: string, limit = 30, offset = 0): Promise<CuratedCollectionDetail> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return this.request<CuratedCollectionDetail>(
+      "GET",
+      `/collections/${encodeURIComponent(slug)}?${params.toString()}`,
+    );
   }
 
   async getComposers(

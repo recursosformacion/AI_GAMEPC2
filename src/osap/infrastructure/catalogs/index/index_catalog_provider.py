@@ -459,12 +459,18 @@ class IndexCatalogProvider(ICatalogProvider):
             if conn is not None:
                 conn.close()
 
+    _EDITABLE_FORMATS_SQL = (
+        "'musicxml', 'mxl', 'xml', 'mei', 'lilypond', 'ly', 'abc', "
+        "'kern', 'krn', 'midi', 'mid', 'mscz', 'musescore'"
+    )
+
     def _public_search_filter(
         self,
         query: str,
         *,
         genre_id: int | None,
         composer: str | None,
+        editable_only: bool = False,
     ) -> tuple[str, list[object]]:
         """Construye el WHERE único de la búsqueda pública.
 
@@ -497,6 +503,11 @@ class IndexCatalogProvider(ICatalogProvider):
         if genre_id is not None:
             clauses.append("i.genre_id = %s")
             params.append(genre_id)
+        if editable_only:
+            clauses.append(
+                f"EXISTS (SELECT 1 FROM index_representations r WHERE r.work_id = i.id "
+                f"AND LOWER(r.format) IN ({self._EDITABLE_FORMATS_SQL}))"
+            )
         where = " AND ".join(clauses) if clauses else "1=1"
         return where, params
 
@@ -506,12 +517,13 @@ class IndexCatalogProvider(ICatalogProvider):
         *,
         genre_id: int | None,
         composer: str | None = None,
+        editable_only: bool = False,
         limit: int,
         offset: int,
     ) -> list[dict[str, object]]:
         """Busca directamente en `index_works`: todas tienen ficha pública."""
         where, params = self._public_search_filter(
-            query, genre_id=genre_id, composer=composer
+            query, genre_id=genre_id, composer=composer, editable_only=editable_only
         )
         conn = None
         try:
@@ -532,7 +544,9 @@ class IndexCatalogProvider(ICatalogProvider):
                     "  (SELECT COUNT(*) FROM index_representations r "
                     "   WHERE r.work_id = i.id) AS representations, "
                     "  (SELECT COUNT(DISTINCT r.provider) FROM index_representations r "
-                    "   WHERE r.work_id = i.id) AS providers "
+                    "   WHERE r.work_id = i.id) AS providers, "
+                    f"  EXISTS (SELECT 1 FROM index_representations r WHERE r.work_id = i.id "
+                    f"   AND LOWER(r.format) IN ({self._EDITABLE_FORMATS_SQL})) AS has_editable "
                     f"FROM index_works i WHERE {where} "
                     "ORDER BY representations DESC, providers DESC, i.title, i.id LIMIT %s OFFSET %s",
                     [*params, limit, offset],
@@ -550,10 +564,11 @@ class IndexCatalogProvider(ICatalogProvider):
         *,
         genre_id: int | None,
         composer: str | None = None,
+        editable_only: bool = False,
     ) -> int:
         """Total de la misma consulta que `search_public_works`."""
         where, params = self._public_search_filter(
-            query, genre_id=genre_id, composer=composer
+            query, genre_id=genre_id, composer=composer, editable_only=editable_only
         )
         conn = None
         try:
