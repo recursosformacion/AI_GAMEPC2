@@ -26,15 +26,9 @@ from typing import cast
 
 import yaml  # type: ignore[import-untyped]
 
-_CANONICAL_DIR = Path(__file__).resolve().parents[3] / "resources" / "canonical"
+from src.osap.domain.canonical_rules_store import load_lexicon_meta, load_lexicon_terms
 
-
-def _load_lexicon_data() -> dict[str, object]:
-    loaded = yaml.safe_load((_CANONICAL_DIR / "lexicon.yaml").read_text(encoding="utf-8"))
-    return cast("dict[str, object]", loaded if loaded is not None else {})
-
-
-_LEXICON_DATA = _load_lexicon_data()
+_LEXICON_DATA = load_lexicon_meta()
 
 
 def _as_set(key: str) -> set[str]:
@@ -94,13 +88,26 @@ class LexiconResult:
 class Lexicon:
     """Carga el léxico y clasifica títulos; en DEBUG vuelca ignorados y desconocidos."""
 
-    def __init__(self, path: Path, debug: bool = True) -> None:
-        self.path = path
+    def __init__(self, path: Path | None = None, debug: bool = True) -> None:
+        self.path = path or Path(".")
         self.debug = debug
         self.terms: dict[str, str] = {}  # término normalizado -> categoría
         self._new_unknowns = 0
         self._new_text = 0
-        self._load()
+        if path is not None and path.exists():
+            self._load()
+        else:
+            self._load_from_store()
+
+    def _load_from_store(self) -> None:
+        for category, terms in load_lexicon_terms().items():
+            for term in terms:
+                if category in ("catalogue_prefixes", "opus_prefixes"):
+                    _CATALOGUE_PREFIXES.add(_norm(term))
+                else:
+                    normed = _norm(term)
+                    if normed:
+                        self.terms[normed] = category
 
     def _load(self) -> None:
         for yaml_file in self.path.glob("*.yaml"):

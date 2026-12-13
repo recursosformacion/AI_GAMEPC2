@@ -115,6 +115,7 @@ const SECTIONS: AdminSection[] = [
           { storage: "table:genre_mappings", label: "Mapeado de géneros" },
           { storage: "table:languages", label: "Lenguas" },
           { storage: "table:tag_work", label: "Etiquetas" },
+          { storage: "table:canonical_rules", label: "Reglas canónicas y léxico" },
         ],
       },
       {

@@ -2,27 +2,16 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from pathlib import Path
-
-import yaml  # type: ignore[import-untyped]
 
 from src.osap.application.canonicalizer import Canonicalizer
 from src.osap.application.metadata_parser import extract_metadata
 from src.osap.application.normalized_metadata import NormalizedMetadata
+from src.osap.domain.canonical_rules_store import load_transliteration_map
 from src.osap.domain.music_query_normalizer import MusicQueryNormalizer
 
-# Transliteración cirílica → latina (lexicon/transliteration.yaml), para que títulos y
+# Transliteración cirílica → latina (`osap_storage.canonical_rules`), para que títulos y
 # compositores cirílicos sean comparables/buscables en alfabeto latino.
-_CYRILLIC_TO_LATIN: dict[str, str] = {}
-try:
-    _tr_doc = yaml.safe_load(
-        (Path(__file__).resolve().parents[3] / "lexicon" / "transliteration.yaml").read_text(encoding="utf-8")
-    ) or {}
-    _map = _tr_doc.get("cyrillic_to_latin") if isinstance(_tr_doc, dict) else None
-    if isinstance(_map, dict):
-        _CYRILLIC_TO_LATIN = {str(k): str(v) for k, v in _map.items()}
-except Exception:  # noqa: BLE001
-    _CYRILLIC_TO_LATIN = {}
+_CYRILLIC_TO_LATIN: dict[str, str] = load_transliteration_map()
 
 
 def transliterate_cyrillic(text: str) -> str:
@@ -189,10 +178,10 @@ def _suffix_known_composer(text: str, original: str) -> str:
 
 
 
-# Central composer alias table (resources/canonical), loaded lazily.
+# Central composer alias table (`osap_storage.canonical_rules`), loaded lazily.
 _CANONICALIZER: Canonicalizer | None
 try:
-    _CANONICALIZER = Canonicalizer(Path(__file__).resolve().parents[3] / "resources" / "canonical")
+    _CANONICALIZER = Canonicalizer()
 except Exception:
     _CANONICALIZER = None
 

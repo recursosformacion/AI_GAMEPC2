@@ -2,33 +2,19 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
-
-import yaml  # type: ignore[import-untyped]
 
 from src.osap.application.metadata_normalizer import MetadataNormalizer
 from src.osap.application.metadata_parser import extract_metadata
+from src.osap.domain.canonical_rules_store import load_genre_map, load_voice_patterns
 
-_CANONICAL_DIR = Path(__file__).resolve().parents[3] / "resources" / "canonical"
-
-
-def _load_table(filename: str) -> dict[str, object]:
-    loaded = yaml.safe_load((_CANONICAL_DIR / filename).read_text(encoding="utf-8"))
-    return cast("dict[str, object]", loaded if loaded is not None else {})
-
-
-def _load_patterns() -> list[dict[str, object]]:
-    return cast("list[dict[str, object]]", _load_table("voice_patterns.yaml").get("patterns") or [])
-
-
-_GENRE_MAP: dict[str, str] = {str(k): str(v) for k, v in _load_table("genre_map.yaml").items()}
+_GENRE_MAP: dict[str, str] = load_genre_map()
 _VOICE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         str(item["label"]),
         re.compile(str(item["pattern"]), int(cast("int", item.get("flags", 0)))),
     )
-    for item in _load_patterns()
+    for item in load_voice_patterns()
 ]
 
 if TYPE_CHECKING:

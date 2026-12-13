@@ -35,11 +35,14 @@ class Canonicalizer:
     accent-insensitive and case-insensitive (like the matcher's normalize_name).
     """
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path | None = None) -> None:
         self._single: dict[str, AppliedRule] = {}
         self._multi: dict[tuple[str, ...], AppliedRule] = {}
         self._reverse: dict[str, set[str]] = {}
-        self._load(directory)
+        if directory is not None and directory.exists():
+            self._load(directory)
+        else:
+            self._load_from_store()
 
     def aliases_for(self, canonical: str) -> tuple[str, ...]:
         """Reverse lookup: the aliases (and the canonical) that map to `canonical`."""
@@ -86,6 +89,23 @@ class Canonicalizer:
                 index += 1
         confidence = min((applied_rule.confidence for applied_rule in applied), default=0.0)
         return CanonicalResult(input=text, output=" ".join(out), applied=tuple(applied), confidence=confidence)
+
+    def _load_from_store(self) -> None:
+        from src.osap.domain.canonical_rules_store import rules_by_group
+
+        for group in ("catalogue_aliases", "composer_aliases", "language_aliases", "numbering_aliases"):
+            family = group[: -len("_aliases")] if group.endswith("_aliases") else group
+            rule_name = f"{group}.yaml"
+            for alias, canonical, extra in rules_by_group(group):
+                conf = float(extra.get("confidence", 1.0))
+                rule = AppliedRule(
+                    rule_id=f"{family}.{_slug(canonical)}",
+                    rule=rule_name,
+                    canonical=canonical,
+                    confidence=conf,
+                )
+                self._register(alias, rule)
+                self._register(canonical, rule)
 
     def _load(self, directory: Path) -> None:
         for yaml_file in sorted(directory.glob("*.yaml")):

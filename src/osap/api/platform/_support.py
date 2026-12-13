@@ -6,7 +6,6 @@ import re
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
-from pathlib import Path
 
 from src.osap.api.contracts import (
     ProviderResponse,
@@ -70,7 +69,7 @@ logger = logging.getLogger("osap.api.platform")
 _CANONICALIZER: Canonicalizer | None
 _NORMALIZER = MetadataNormalizer()
 try:
-    _CANONICALIZER = Canonicalizer(Path(__file__).resolve().parents[3] / "resources" / "canonical")
+    _CANONICALIZER = Canonicalizer()
 except Exception:
     _CANONICALIZER = None
 
