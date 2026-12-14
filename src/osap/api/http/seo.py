@@ -360,18 +360,20 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
         detail = ctx.api.seo_person(person_id)
         if detail is None:
             return _html(render_not_found(), status_code=404)
+        canonical_id = str(detail.get("id") or person_id)
         slug = person_slug(str(detail.get("name") or ""))
-        return RedirectResponse(url=f"/composers/{person_id}/{slug}", status_code=301)
+        return RedirectResponse(url=f"/composers/{canonical_id}/{slug}", status_code=301)
 
     @router.get("/composers/{person_id}/{slug}", include_in_schema=False)
     def person_page(person_id: str, slug: str) -> Response:
         detail = ctx.api.seo_person(person_id)
         if detail is None:
             return _html(render_not_found(), status_code=404)
+        canonical_id = str(detail.get("id") or person_id)
         expected = person_slug(str(detail.get("name") or ""))
-        if slug != expected:
-            return RedirectResponse(url=f"/composers/{person_id}/{expected}", status_code=301)
-        works = ctx.api.seo_person_works(person_id, 300, 0)
+        if canonical_id != person_id or slug != expected:
+            return RedirectResponse(url=f"/composers/{canonical_id}/{expected}", status_code=301)
+        works = ctx.api.seo_person_works(canonical_id, 300, 0)
         return _html(render_person(build_person_view(detail, works)))
 
     # Rutas antiguas (anteriores a la unificación con la app): 301 directo a la nueva

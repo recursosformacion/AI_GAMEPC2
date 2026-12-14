@@ -273,9 +273,9 @@ def main() -> int:
     admin = connect(args.host, args.user, args.password, args.db_api)
     try:
         with admin.cursor() as cur:
-            cur.execute("SELECT GET_LOCK('osap_index_jobs', 0) AS got")
+            cur.execute("SELECT GET_LOCK('osap_index_jobs', 300) AS got")
             if not cur.fetchone()["got"]:
-                print("otro job de índice está en ejecución; salgo")
+                print("otro job de índice está en ejecución tras 300s; salgo")
                 return 75
         prepare_build(admin, build_db, args.db_api)
         env = {**os.environ, "PYTHONPATH": str(ROOT), "OSAP_INDEX_DB_PASSWORD": args.password}
