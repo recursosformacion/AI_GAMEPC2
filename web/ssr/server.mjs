@@ -372,6 +372,86 @@ async function prefetch(pathname, searchParams) {
     return state;
   }
 
+  // Landings editoriales: /herramientas, /tools, /para-compositores, /for-composers
+  if (pathname === "/herramientas" || pathname === "/tools") {
+    const isEn = pathname === "/tools";
+    state.meta = {
+      title: isEn
+        ? "Music Score Tools & Formats | OpenMusicRepository"
+        : "Herramientas y formatos de partitura | OpenMusicRepository",
+      description: isEn
+        ? "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores."
+        : "Software libre y gratuito para abrir, editar, ensayar y convertir partituras MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum y MIDI.",
+      canonical: `${PUBLIC_ORIGIN}${pathname}`,
+      canonicalPath: pathname,
+      robots: "index, follow",
+    };
+    return state;
+  }
+
+  if (pathname === "/para-compositores" || pathname === "/for-composers") {
+    const isEn = pathname === "/for-composers";
+    state.meta = {
+      title: isEn
+        ? "For Composers — Claim Your Profile & Primary Source | OpenMusicRepository"
+        : "Para compositores — Reclama tu ficha y fuente primaria | OpenMusicRepository",
+      description: isEn
+        ? "Link your official website as the primary source for your free or Creative Commons scores on OpenMusicRepository."
+        : "Enlaza tu web oficial como fuente primaria de tus partituras libres o Creative Commons en OpenMusicRepository y llega a coros y músicos.",
+      canonical: `${PUBLIC_ORIGIN}${pathname}`,
+      canonicalPath: pathname,
+      robots: "index, follow",
+    };
+    return state;
+  }
+
+  // Colecciones temáticas (/colecciones y /colecciones/:slug)
+  if (pathname === "/colecciones" || pathname === "/colecciones/") {
+    state.meta = {
+      title: "Colecciones temáticas de partituras | OpenMusicRepository",
+      description:
+        "Selecciones curadas de partituras gratis en dominio público y Creative Commons: coro SATB, Bach en MusicXML, polifonía española, guitarra clásica y música de cámara.",
+      canonical: `${PUBLIC_ORIGIN}/colecciones`,
+      canonicalPath: "/colecciones",
+      robots: "index, follow",
+    };
+    return state;
+  }
+
+  const colMatch = /^\/colecciones\/([^/]+)\/?$/.exec(pathname);
+  if (colMatch) {
+    const slug = decodeURIComponent(colMatch[1]);
+    const res = await apiGet(`/collections/${encodeURIComponent(slug)}?limit=30&offset=0`);
+    if (!res.ok || !res.data?.collection) {
+      state.status = 404;
+      state.meta = {
+        title: "Colección no encontrada | OpenMusicRepository",
+        description: "No se ha encontrado esta colección temática.",
+        canonical: `${PUBLIC_ORIGIN}/colecciones/${encodeURIComponent(slug)}`,
+        canonicalPath: `/colecciones/${encodeURIComponent(slug)}`,
+        robots: "noindex, follow",
+      };
+      return state;
+    }
+    const col = res.data.collection;
+    const canonicalPath = `/colecciones/${encodeURIComponent(String(col.slug || slug))}`;
+    state.meta = {
+      title: `${col.title} | OpenMusicRepository`,
+      description: truncate(col.subtitle || col.editorial_text || ""),
+      canonical: `${PUBLIC_ORIGIN}${canonicalPath}`,
+      canonicalPath,
+      robots: "index, follow",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: col.title,
+        description: truncate(col.subtitle || col.editorial_text || ""),
+        url: `${PUBLIC_ORIGIN}${canonicalPath}`,
+      },
+    };
+    return state;
+  }
+
   return null;
 }
 
@@ -523,7 +603,8 @@ const server = createServer(async (req, res) => {
     /^\/composers\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname) ||
     /^\/obras\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname) ||
     /^\/representacion\/[^/]+\/?$/.test(pathname) ||
-    /^\/(genres|catalogues|epochs|ensembles|instruments)\/?$/.test(pathname);
+    /^\/(genres|catalogues|epochs|ensembles|instruments)\/?$/.test(pathname) ||
+    /^\/(colecciones(\/[^/]+)?|para-compositores|for-composers|herramientas|tools)\/?$/.test(pathname);
   if (!isPublic) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("not found");
