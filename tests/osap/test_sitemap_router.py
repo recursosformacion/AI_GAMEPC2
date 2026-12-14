@@ -134,6 +134,7 @@ def test_nombre_invalido_404(client: TestClient) -> None:
 
 def test_page_size_configurable(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> None:
     monkeypatch.setenv("OSAP_SITEMAP_PAGE_SIZE", "2")
+    monkeypatch.setenv("OSAP_SITEMAP_MAX_WORKS_PAGES", "0")
     resp = client.get("/sitemap.xml")
     assert f"<loc>{_BASE}/sitemaps/works-2.xml</loc>" in resp.text
     assert client.get("/sitemaps/works-2.xml").status_code == 200

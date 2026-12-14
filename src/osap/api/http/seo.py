@@ -61,6 +61,43 @@ def _html(body: str, status_code: int = 200, *, no_store: bool = False) -> HTMLR
     )
 
 
+_SLUG_STOPWORDS = frozenset({
+    "a", "an", "the", "in", "en", "de", "di", "da", "la", "le", "el", "los", "las",
+    "of", "for", "to", "by", "no", "nr", "op", "bwv", "kv", "hob", "woo", "and",
+    "und", "et", "y", "con", "mit", "von", "van", "del", "der", "die", "das",
+    "major", "minor", "mayor", "menor", "dur", "moll", "flat", "sharp",
+})
+
+
+def _legacy_slug_compatible(old_slug: str, target_slug: str) -> bool:
+    """Comprueba que un slug histórico `/obra/{id}/{slug}` corresponde a la misma obra.
+
+    Si el ID histórico apunta hoy a una obra distinta (p. ej. `disz-ist-die-zeit` ->
+    `the-maple-leaf`), devuelve False para emitir 410 Gone en lugar de un 301 engañoso.
+    """
+    from difflib import SequenceMatcher
+
+    a = (old_slug or "").strip().lower()
+    b = (target_slug or "").strip().lower()
+    if not a or not b:
+        return True
+    if a == b or a in b or b in a:
+        return True
+    toks_a = {t for t in a.split("-") if len(t) >= 3 and t not in _SLUG_STOPWORDS}
+    toks_b = {t for t in b.split("-") if len(t) >= 3 and t not in _SLUG_STOPWORDS}
+    if toks_a and toks_b:
+        if toks_a & toks_b:
+            return True
+        if any(
+            ta.startswith(tb[:4]) or tb.startswith(ta[:4])
+            for ta in toks_a
+            for tb in toks_b
+            if len(ta) >= 4 and len(tb) >= 4
+        ):
+            return True
+    return SequenceMatcher(None, a, b).ratio() >= 0.48
+
+
 def _work_slug(data: dict[str, object]) -> str:
     return work_canonical_slug(str(data.get("title") or "")) or "obra"
 
@@ -355,6 +392,10 @@ def build_seo_router(ctx: HttpContext) -> APIRouter:
         canonical = normalize_work_id(work_id)
         data, redirect, _ = _resolve_work(ctx, canonical, slug)
         if data is None:
+            return _html(render_not_found(), status_code=410)
+        target_slug = (redirect.rstrip("/").rsplit("/", 1)[-1] if redirect else _work_slug(data))
+        if not _legacy_slug_compatible(slug, target_slug):
+            # Evitar Soft-404 / 301 engañoso cuando un ID histórico fue reasignado a otra obra.
             return _html(render_not_found(), status_code=410)
         if redirect:
             return RedirectResponse(url=redirect, status_code=301)

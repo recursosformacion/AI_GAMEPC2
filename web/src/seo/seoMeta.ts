@@ -75,6 +75,36 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
     description:
       "Selecciones curadas de partituras gratis en dominio público y Creative Commons: coro SATB, Bach en MusicXML, polifonía española, guitarra clásica y música de cámara.",
   },
+  "/colecciones/partituras-corales-satb": {
+    title: "Partituras corales SATB gratis (PDF, MusicXML, MEI) | OpenMusicRepository",
+    description:
+      "Repertorio coral a cuatro voces mixtas (SATB) en dominio público y licencias libres, con partituras editables y MIDI para ensayar por cuerdas.",
+  },
+  "/colecciones/bach-musicxml": {
+    title: "Obras de J. S. Bach en MusicXML y formatos editables | OpenMusicRepository",
+    description:
+      "Corales, fugas, preludios, invenciones y cantatas de Johann Sebastian Bach en MusicXML, MEI, LilyPond y MIDI gratis.",
+  },
+  "/colecciones/polifonia-renacimiento-espanol": {
+    title: "Polifonía del Renacimiento español (Victoria, Guerrero, Morales) | OpenMusicRepository",
+    description:
+      "Motetes, misas y magnificats del Siglo de Oro español en dominio público, procedentes de CPDL, IMSLP, CRIM y la BNE.",
+  },
+  "/colecciones/guitarra-clasica": {
+    title: "Partituras de guitarra clásica gratis en dominio público | OpenMusicRepository",
+    description:
+      "Estudios, preludios y obras de Sor, Tárrega, Carcassi, Aguado y Giuliani en PDF, MusicXML y LilyPond.",
+  },
+  "/colecciones/musica-navidad-coro": {
+    title: "Villancicos y música coral de Navidad gratis | OpenMusicRepository",
+    description:
+      "Villancicos tradicionales, motetes de Adviento y corales navideños para coros en dominio público y licencias libres.",
+  },
+  "/colecciones/cuartetos-y-camara": {
+    title: "Cuartetos de cuerda y música de cámara en MusicXML | OpenMusicRepository",
+    description:
+      "Cuartetos de cuerda, tríos y quintetos de Haydn, Mozart, Beethoven, Schubert y Brahms en formatos editables y PDF.",
+  },
   "/support": {
     title: "Apoyar el proyecto | OpenMusicRepository",
     description: "Apoya el mantenimiento y crecimiento de OpenMusicRepository.",

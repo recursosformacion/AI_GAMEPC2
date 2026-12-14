@@ -141,26 +141,44 @@ def _lastmod(value: object) -> str | None:
     return text[:10] if _LASTMOD_RE.match(text) else None
 
 
+def _max_works_pages() -> int:
+    raw = os.environ.get("OSAP_SITEMAP_MAX_WORKS_PAGES", "1").strip()
+    return int(raw) if raw.isdigit() else 1
+
+
+def _max_persons_pages() -> int:
+    raw = os.environ.get("OSAP_SITEMAP_MAX_PERSONS_PAGES", "5").strip()
+    return int(raw) if raw.isdigit() else 5
+
+
 def _sitemap_index(ctx: HttpContext) -> str:
     base = public_base_url()
     works_size = _page_size()
     persons_size = _persons_page_size()
     works_total = ctx.api.sitemap_works_total()
     works_pages = math.ceil(works_total / works_size) if works_total else 0
+    max_w = _max_works_pages()
+    if max_w > 0:
+        works_pages = min(works_pages, max_w)
     while works_pages > 1:
         tail = ctx.api.sitemap_works_page(1, (works_pages - 1) * works_size)
         if any(str(row.get("work_id") or "") and str(row.get("title") or "") for row in tail):
             break
         works_pages -= 1
     persons_pages = math.ceil(ctx.api.sitemap_persons_total() / persons_size)
-    refs = [f"{base}/sitemaps/works-{page}.xml" for page in range(1, works_pages + 1)]
-    refs += [f"{base}/sitemaps/persons-{page}.xml" for page in range(1, persons_pages + 1)]
+    max_p = _max_persons_pages()
+    if max_p > 0:
+        persons_pages = min(persons_pages, max_p)
+    refs: list[str] = []
+    # Landings editoriales y obras prioritarias primero para maximizar eficiencia de rastreo.
     if _STATIC_PATHS:
         refs.append(f"{base}/sitemaps/static-1.xml")
-    if ctx.api.sitemap_amigos_groups() or ctx.api.sitemap_amigos_articles():
-        refs.append(f"{base}/sitemaps/amigos-1.xml")
     if _PRIORITY_WORK_PATHS:
         refs.append(f"{base}/sitemaps/priority-1.xml")
+    if ctx.api.sitemap_amigos_groups() or ctx.api.sitemap_amigos_articles():
+        refs.append(f"{base}/sitemaps/amigos-1.xml")
+    refs += [f"{base}/sitemaps/works-{page}.xml" for page in range(1, works_pages + 1)]
+    refs += [f"{base}/sitemaps/persons-{page}.xml" for page in range(1, persons_pages + 1)]
     return render_sitemap_index(refs)
 
 
