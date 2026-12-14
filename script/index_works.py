@@ -1084,6 +1084,37 @@ def _iter_musicbrainz(dump_dir: str, art_only: bool, limit: int):
 # ---------------------------------------------------------------- ingest
 
 
+def _clean_title_key(title: str, composer: str | None) -> str:
+    """Clave de título sin el nombre del compositor incrustado (p. ej. CPDL/PDMX).
+
+    Solo retira el nombre/apellido del compositor cuando aparece en los extremos
+    (entre paréntesis al final, prefijo 'Mozart - ...', o sufijo '... W A Mozart')
+    y nunca deja la clave vacía.
+    """
+    base = title_key(title)
+    if not base or not composer:
+        return base[:255]
+    comp_tokens = [t for t in title_key(composer).split() if len(t) >= 2]
+    if not comp_tokens:
+        return base[:255]
+    surname = comp_tokens[-1]
+    comp_set = set(comp_tokens) | {t[0] for t in comp_tokens if len(t) >= 2}
+    tokens = base.split()
+    if surname in tokens and len(tokens) > 1:
+        idx = 0
+        while idx < len(tokens) and tokens[idx] in comp_set:
+            idx += 1
+        if idx > 0 and surname in tokens[:idx] and idx < len(tokens):
+            tokens = tokens[idx:]
+        end = len(tokens)
+        while end > 0 and tokens[end - 1] in comp_set:
+            end -= 1
+        if end < len(tokens) and surname in tokens[end:] and end > 0:
+            tokens = tokens[:end]
+    cleaned = " ".join(tokens).strip()
+    return (cleaned or base)[:255]
+
+
 def _ingest_page(
     api: pymysql.Connection,
     maestro: pymysql.Connection | None,
@@ -1106,7 +1137,6 @@ def _ingest_page(
             continue
         record = dict(work)
         record["title"] = title
-        record["tk"] = title_key(title)[:255]
         composer_raw = str(work.get("composer") or "").strip()
         person_id = work.get("person_id")
         composer_name = composer_raw or None
@@ -1120,6 +1150,7 @@ def _ingest_page(
                 composer_name = canonical
         record["composer_name"] = composer_name[:255] if composer_name else None
         record["person_id"] = person_id
+        record["tk"] = _clean_title_key(title, record["composer_name"])
         # Tokens significativos del título (excluido el compositor, que en PDMX va dentro
         # del título). Se calculan UNA vez por obra: comparar contra hasta 500 anclas
         # normalizando texto cada vez era el cuello del rebuild.
@@ -1179,17 +1210,17 @@ def _ingest_page(
                 and key is not None
             ):
                 if key not in catalogue_cache:
-                    if record.get("composer_name"):
+                    if record.get("person_id"):
                         cur.execute(
-                            "SELECT id, title, catalogue FROM index_works WHERE composer_name=%s "
-                            "AND catalogue IS NOT NULL ORDER BY id LIMIT 200",
-                            (record["composer_name"],),
+                            "SELECT id, title, catalogue FROM index_works WHERE person_id=%s "
+                            "AND catalogue IS NOT NULL ORDER BY id LIMIT 5000",
+                            (record["person_id"],),
                         )
                     else:
                         cur.execute(
-                            "SELECT id, title, catalogue FROM index_works WHERE person_id=%s "
-                            "AND catalogue IS NOT NULL ORDER BY id LIMIT 200",
-                            (record["person_id"],),
+                            "SELECT id, title, catalogue FROM index_works WHERE composer_name=%s "
+                            "AND catalogue IS NOT NULL ORDER BY id LIMIT 5000",
+                            (record["composer_name"],),
                         )
                     catalogue_cache[key] = [
                         (
@@ -1207,17 +1238,17 @@ def _ingest_page(
                         break
             if row is None and key is not None:
                 if key not in anchors_cache:
-                    if record.get("composer_name"):
+                    if record.get("person_id"):
                         cur.execute(
-                            "SELECT id, title FROM index_works WHERE composer_name=%s "
-                            "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 500",
-                            (record["composer_name"],),
+                            "SELECT id, title FROM index_works WHERE person_id=%s "
+                            "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 5000",
+                            (record["person_id"],),
                         )
                     else:
                         cur.execute(
-                            "SELECT id, title FROM index_works WHERE person_id=%s "
-                            "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 500",
-                            (record["person_id"],),
+                            "SELECT id, title FROM index_works WHERE composer_name=%s "
+                            "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 5000",
+                            (record["composer_name"],),
                         )
                     anchors_cache[key] = [
                         (
@@ -1424,7 +1455,7 @@ def _ingest(
     if composer_name:
         composer_name = composer_name[:255]
 
-    tk = title_key(title)[:255]
+    tk = _clean_title_key(title, composer_name)
     catalogue_raw = work.get("catalogue")
     if not catalogue_raw:
         catalogue_raw = _extract_composer_catalogue(title)
@@ -1445,17 +1476,17 @@ def _ingest(
         # Identidad por catálogo completo: solo si el catálogo identifica una ÚNICA obra
         # (K.618 sí; "TWV 55" es serie y no basta) + compositor + palabra significativa.
         if cat_identity and _is_unique_catalogue(cat_identity):
-            if composer_name:
-                cur.execute(
-                    "SELECT id, title, catalogue FROM index_works WHERE composer_name=%s "
-                    "AND catalogue IS NOT NULL ORDER BY id LIMIT 200",
-                    (composer_name,),
-                )
-            elif person_id:
+            if person_id:
                 cur.execute(
                     "SELECT id, title, catalogue FROM index_works WHERE person_id=%s "
-                    "AND catalogue IS NOT NULL ORDER BY id LIMIT 200",
+                    "AND catalogue IS NOT NULL ORDER BY id LIMIT 5000",
                     (person_id,),
+                )
+            elif composer_name:
+                cur.execute(
+                    "SELECT id, title, catalogue FROM index_works WHERE composer_name=%s "
+                    "AND catalogue IS NOT NULL ORDER BY id LIMIT 5000",
+                    (composer_name,),
                 )
             else:
                 cur.execute("SELECT id, title, catalogue FROM index_works WHERE 1=0")
@@ -1472,17 +1503,17 @@ def _ingest(
             cache_key = f"c:{composer_name}" if composer_name else f"i:{person_id}"
             anchors = anchors_cache.get(cache_key) if anchors_cache is not None else None
             if anchors is None:
-                if composer_name:
+                if person_id:
                     cur.execute(
-                        "SELECT id, title FROM index_works WHERE composer_name=%s "
-                        "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 500",
-                        (composer_name,),
+                        "SELECT id, title FROM index_works WHERE person_id=%s "
+                        "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 5000",
+                        (person_id,),
                     )
                 else:
                     cur.execute(
-                        "SELECT id, title FROM index_works WHERE person_id=%s "
-                        "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 500",
-                        (person_id,),
+                        "SELECT id, title FROM index_works WHERE composer_name=%s "
+                        "AND catalogue IS NOT NULL AND catalogue <> '' ORDER BY id LIMIT 5000",
+                        (composer_name,),
                     )
                 anchors = list(cur.fetchall())
                 if anchors_cache is not None:

@@ -687,6 +687,21 @@ class IndexCatalogProvider(ICatalogProvider):
                     )
                     work = cur.fetchone()
                 if work is None and work_ref.isdigit():
+                    # Mapa explícito de fusiones/migraciones (301): siempre prevalece sobre
+                    # el fallback por resource_id, evitando devolver otra obra por colisión numérica.
+                    try:
+                        cur.execute(
+                            "SELECT w.id, w.public_id, w.title, w.composer_name, w.person_id, "
+                            "w.catalogue, w.year, w.instrumentation, w.source_count, w.updated_at "
+                            "FROM legacy_index_map m "
+                            "JOIN index_works w ON w.id = m.new_id "
+                            "WHERE m.old_id = %s LIMIT 1",
+                            (work_ref,),
+                        )
+                        work = cur.fetchone()
+                    except (pymysql.err.OperationalError, pymysql.err.ProgrammingError):
+                        work = None
+                if work is None and work_ref.isdigit():
                     # Enlaces antiguos o de storage usan el id de recurso/representación.
                     cur.execute(
                         "SELECT work_id FROM index_representations "

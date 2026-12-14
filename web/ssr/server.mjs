@@ -341,7 +341,24 @@ async function prefetch(pathname, searchParams) {
       : `index-${canonicalWorkId}`;
     const pathParts = pathname.split("/").filter(Boolean);
     const currentSlug = pathParts.length > 2 ? pathParts[2] : "";
-    const canonicalPath = `/obras/${encodeURIComponent(indexId)}${currentSlug ? `/${encodeURIComponent(currentSlug)}` : ""}`;
+    const targetSlug =
+      indexId !== id
+        ? (title
+            .normalize("NFKD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 100) || currentSlug)
+        : currentSlug;
+    const canonicalPath = `/obras/${encodeURIComponent(indexId)}${targetSlug ? `/${encodeURIComponent(targetSlug)}` : ""}`;
+    if (indexId !== id) {
+      return {
+        ...state,
+        status: 301,
+        redirect: canonicalPath,
+      };
+    }
     let workDescription =
       `${title}${composer}${catalogue}: representaciones, partituras y datos ` +
       "de composición disponibles en OpenMusicRepository.";
@@ -546,6 +563,13 @@ async function buildPage(url, lang, dark) {
   const state = await prefetch(parsed.pathname, parsed.searchParams);
   if (state === null) return null;
   if (state.degraded) return null;
+  if (state.redirect) {
+    return {
+      status: state.status || 301,
+      redirect: state.redirect,
+      html: "",
+    };
+  }
   const explicitLang = parsed.searchParams.get("lang");
   const canonicalPath = String(state.meta?.canonicalPath ?? parsed.pathname);
   const indexable = String(state.meta?.robots ?? "").includes("index");
@@ -667,6 +691,14 @@ const server = createServer(async (req, res) => {
         "Cache-Control": "no-store",
       });
       res.end(spa);
+      return;
+    }
+    if (page.redirect) {
+      res.writeHead(page.status || 301, {
+        Location: page.redirect,
+        "Cache-Control": "public, max-age=3600",
+      });
+      res.end();
       return;
     }
     if (page.degraded || page.status >= 500) {
