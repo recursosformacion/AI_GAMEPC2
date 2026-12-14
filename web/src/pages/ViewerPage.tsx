@@ -262,9 +262,10 @@ export function ViewerPage() {
                   }}
                   className="rounded border border-osap-border bg-osap-surface px-1.5 py-0.5 text-xs text-osap-ink"
                 >
-                  <option value="piano">Piano</option>
+                  <option value="piano">Piano de cola</option>
                   <option value="organ">Órgano</option>
-                  <option value="strings">Cuerdas / Coro</option>
+                  <option value="strings">Cuerdas</option>
+                  <option value="choir">Coro</option>
                 </select>
               </label>
             </div>

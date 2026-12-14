@@ -1,22 +1,15 @@
-// Reproductor de partitura con WebAudio nativo (sin dependencias ni CDN).
+// Reproductor de partitura con WebAudio nativo + muestras acústicas FluidR3_GM
+// alojadas en el propio dominio (`/soundfonts/<timbre>/<nota>.mp3`, 21 muestras cada
+// tercera menor = ~300 KB por instrumento, cacheadas en navegador y memoria).
 //
-// Estrategia "mobile-first" y apta para piezas MUY largas: programa los nodos por
-// VENTANAS (~15 s por delante) para arranque instantáneo y bajo consumo de memoria.
-//
-// Calidad de audio (v2):
-//   - Síntesis armónica con `PeriodicWave` y 3 timbres seleccionables:
-//     * `piano`: armónicos acústicos + doble cuerda suavemente desafinada + barrido
-//       de filtro pasa-bajos en el ataque + decaimiento exponencial natural.
-//     * `organ`: registros 8'+4'+2⅔'+2' con sostén cálido y ataque suave (ideal polifonía/Bach).
-//     * `strings`: conjunto cálido con ataque de arco/voz y ligero efecto chorus (ideal SATB/cámara).
-//   - Bus maestro con reverberación de sala estéreo (`ConvolverNode` sintético en memoria)
-//     y compresor dinámico (`DynamicsCompressorNode`) para evitar saturación en acordes.
+// Si las muestras aún están cargando o el entorno no tiene red (tests/offline),
+// cae de forma transparente al sintetizador armónico (`PeriodicWave` + filtro + reverb).
 //
 // API estable: `play()`, `pause()`, `stop()`, `setVolume()`, `setTempo()`, `setTimbre()`, `onEnd`.
 
 import type { NoteSequenceLike } from "./osmdSequence";
 
-export type SynthTimbre = "piano" | "organ" | "strings";
+export type SynthTimbre = "piano" | "organ" | "strings" | "choir";
 
 export function midiToFrequency(pitch: number): number {
   return 440 * Math.pow(2, (pitch - 69) / 12);
@@ -37,19 +30,27 @@ function resolveAudioContextCtor(): AudioContextCtor {
 const WINDOW_SCORE_SECONDS = 15; // partitura agendada por delante
 const TICK_MS = 500; // frecuencia de comprobación del agendado
 
+const SAMPLE_ANCHORS: ReadonlyArray<{ midi: number; name: string }> = [
+  { midi: 36, name: "C2" }, { midi: 39, name: "Eb2" }, { midi: 42, name: "Gb2" }, { midi: 45, name: "A2" },
+  { midi: 48, name: "C3" }, { midi: 51, name: "Eb3" }, { midi: 54, name: "Gb3" }, { midi: 57, name: "A3" },
+  { midi: 60, name: "C4" }, { midi: 63, name: "Eb4" }, { midi: 66, name: "Gb4" }, { midi: 69, name: "A4" },
+  { midi: 72, name: "C5" }, { midi: 75, name: "Eb5" }, { midi: 78, name: "Gb5" }, { midi: 81, name: "A5" },
+  { midi: 84, name: "C6" }, { midi: 87, name: "Eb6" }, { midi: 90, name: "Gb6" }, { midi: 93, name: "A6" },
+  { midi: 96, name: "C7" },
+];
+
 interface TimbreProfile {
-  /** Amplitudes de armónicos (índice 1 = fundamental, 2 = 2º armónico, …). */
   harmonics: number[];
-  /** Desafinación simétrica en cents para el segundo oscilador (cuerpo/chorus). */
   detuneCents: number;
   attack: number;
   decay: number;
   sustainLevel: number;
   release: number;
-  /** Multiplicador de frecuencia de corte del filtro pasa-bajos en ataque y sostén. */
   filterAttackMult: number;
   filterSustainMult: number;
   peakGain: number;
+  sampleGain: number;
+  sampleRelease: number;
 }
 
 const TIMBRES: Record<SynthTimbre, TimbreProfile> = {
@@ -63,6 +64,8 @@ const TIMBRES: Record<SynthTimbre, TimbreProfile> = {
     filterAttackMult: 7.5,
     filterSustainMult: 2.4,
     peakGain: 0.22,
+    sampleGain: 0.62,
+    sampleRelease: 0.22,
   },
   organ: {
     harmonics: [0, 1.0, 0.65, 0.35, 0.45, 0.12, 0.2, 0.05, 0.08],
@@ -74,6 +77,8 @@ const TIMBRES: Record<SynthTimbre, TimbreProfile> = {
     filterAttackMult: 5.0,
     filterSustainMult: 4.0,
     peakGain: 0.14,
+    sampleGain: 0.46,
+    sampleRelease: 0.14,
   },
   strings: {
     harmonics: [0, 1.0, 0.55, 0.38, 0.22, 0.15, 0.09, 0.05, 0.025],
@@ -85,6 +90,21 @@ const TIMBRES: Record<SynthTimbre, TimbreProfile> = {
     filterAttackMult: 4.5,
     filterSustainMult: 3.0,
     peakGain: 0.15,
+    sampleGain: 0.48,
+    sampleRelease: 0.26,
+  },
+  choir: {
+    harmonics: [0, 1.0, 0.6, 0.25, 0.12, 0.07, 0.03, 0.015, 0.008],
+    detuneCents: 6.0,
+    attack: 0.09,
+    decay: 0.16,
+    sustainLevel: 0.82,
+    release: 0.28,
+    filterAttackMult: 3.6,
+    filterSustainMult: 2.6,
+    peakGain: 0.16,
+    sampleGain: 0.52,
+    sampleRelease: 0.28,
   },
 };
 
@@ -93,7 +113,6 @@ function buildImpulseResponse(ctx: AudioContext, durationSec = 1.5, decay = 2.6)
   const sampleRate = ctx.sampleRate || 44100;
   const length = Math.floor(sampleRate * durationSec);
   const impulse = ctx.createBuffer(2, length, sampleRate);
-  // Generador pseudoaleatorio determinista (LCG) para respuesta al impulso estéreo cálida
   let seed = 1337;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -105,7 +124,6 @@ function buildImpulseResponse(ctx: AudioContext, durationSec = 1.5, decay = 2.6)
     for (let i = 0; i < length; i++) {
       const t = i / length;
       const env = Math.pow(1 - t, decay);
-      // Suavizado pasa-bajos simple para evitar brillo metálico en la cola de reverb
       lp = lp * 0.72 + nextRand() * 0.28;
       data[i] = lp * env;
     }
@@ -114,15 +132,19 @@ function buildImpulseResponse(ctx: AudioContext, durationSec = 1.5, decay = 2.6)
 }
 
 interface LiveNode {
-  oscs: OscillatorNode[];
+  sources: AudioScheduledSourceNode[];
   nodes: AudioNode[];
   endReal: number;
 }
+
+type SampleBank = Map<number, AudioBuffer>;
 
 export class SynthPlayer {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private waves: Partial<Record<SynthTimbre, PeriodicWave>> = {};
+  private sampleBanks: Partial<Record<SynthTimbre, SampleBank>> = {};
+  private sampleLoads: Partial<Record<SynthTimbre, Promise<SampleBank>>> = {};
   private live: LiveNode[] = [];
   private timer: number | null = null;
   private startedAt = 0; // ctx time correspondiente al inicio de la partitura (score 0)
@@ -139,7 +161,6 @@ export class SynthPlayer {
   onEnd: (() => void) | null = null;
 
   constructor(sequence: NoteSequenceLike, bpm: number, timbre: SynthTimbre = "piano") {
-    // Orden por inicio para poder cortar el bucle por ventana.
     this.notes = [...sequence.notes].sort((a, b) => a.startTime - b.startTime);
     this.bpm = Math.max(bpm, 20);
     this.baseQpm = Math.max(sequence.tempos?.[0]?.qpm ?? bpm, 20);
@@ -166,7 +187,6 @@ export class SynthPlayer {
       const input = ctx.createGain();
       input.gain.value = this.volume;
 
-      // Compresor dinámico para equilibrar acordes densos y evitar clipping
       const hasCompressor = typeof ctx.createDynamicsCompressor === "function";
       const outStage: AudioNode = hasCompressor ? ctx.createDynamicsCompressor() : ctx.destination;
       if (hasCompressor) {
@@ -179,14 +199,13 @@ export class SynthPlayer {
         comp.connect(ctx.destination);
       }
 
-      // Mezcla seca + reverberación de sala sintética (~22% wet) si el navegador la soporta
       if (typeof ctx.createConvolver === "function") {
         const impulse = buildImpulseResponse(ctx);
         if (impulse) {
           const dry = ctx.createGain();
-          dry.gain.value = 0.82;
+          dry.gain.value = 0.84;
           const wet = ctx.createGain();
-          wet.gain.value = 0.24;
+          wet.gain.value = 0.2;
           const convolver = ctx.createConvolver();
           convolver.buffer = impulse;
           input.connect(dry).connect(outStage);
@@ -201,6 +220,62 @@ export class SynthPlayer {
       this.master = input;
     }
     return this.master;
+  }
+
+  /** Precarga y decodifica en memoria las 21 muestras FluidR3_GM de un timbre. */
+  private loadSamples(timbre: SynthTimbre): Promise<SampleBank> {
+    const existing = this.sampleBanks[timbre];
+    if (existing && existing.size > 0) return Promise.resolve(existing);
+    const inflight = this.sampleLoads[timbre];
+    if (inflight) return inflight;
+
+    const ctx = this.context();
+    if (
+      typeof fetch !== "function" ||
+      typeof ctx.decodeAudioData !== "function" ||
+      typeof ctx.createBufferSource !== "function"
+    ) {
+      const empty: SampleBank = new Map();
+      this.sampleBanks[timbre] = empty;
+      return Promise.resolve(empty);
+    }
+
+    const promise = (async (): Promise<SampleBank> => {
+      const bank: SampleBank = new Map();
+      await Promise.all(
+        SAMPLE_ANCHORS.map(async ({ midi, name }) => {
+          try {
+            const resp = await fetch(`/soundfonts/${timbre}/${name}.mp3`);
+            if (!resp.ok) return;
+            const arrayBuf = await resp.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+            bank.set(midi, decoded);
+          } catch {
+            // Si falta una muestra o estamos offline, se usa el synth armónico
+          }
+        }),
+      );
+      this.sampleBanks[timbre] = bank;
+      return bank;
+    })();
+
+    this.sampleLoads[timbre] = promise;
+    return promise;
+  }
+
+  private closestSample(bank: SampleBank, pitch: number): { midi: number; buffer: AudioBuffer } | null {
+    let bestMidi = -1;
+    let bestDist = Infinity;
+    let bestBuf: AudioBuffer | null = null;
+    for (const [midi, buffer] of bank.entries()) {
+      const dist = Math.abs(pitch - midi);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestMidi = midi;
+        bestBuf = buffer;
+      }
+    }
+    return bestBuf ? { midi: bestMidi, buffer: bestBuf } : null;
   }
 
   private waveFor(timbre: SynthTimbre): PeriodicWave | null {
@@ -224,6 +299,18 @@ export class SynthPlayer {
   setTimbre(timbre: SynthTimbre): void {
     if (this.timbre === timbre) return;
     this.timbre = timbre;
+    if (this.ctx) {
+      void this.loadSamples(timbre).then((bank) => {
+        // Si sigue sonando con este timbre y acaban de llegar las muestras, re-agendar ventana
+        if (this.playing && this.timbre === timbre && bank.size > 0 && this.ctx) {
+          this.offset = Math.max((this.ctx.currentTime - this.startedAt) / this.speed, 0);
+          this.stopNodes();
+          this.startedAt = this.ctx.currentTime - this.offset * this.speed;
+          this.scheduledUpTo = this.offset;
+          this.scheduleWindow(this.offset);
+        }
+      });
+    }
     if (this.playing && this.ctx) {
       this.offset = Math.max((this.ctx.currentTime - this.startedAt) / this.speed, 0);
       this.stopNodes();
@@ -238,8 +325,10 @@ export class SynthPlayer {
     const ctx = this.context();
     const master = this.masterGain();
     const profile = TIMBRES[this.timbre];
-    const wave = this.waveFor(this.timbre);
-    const hasFilter = typeof ctx.createBiquadFilter === "function";
+    const bank = this.sampleBanks[this.timbre];
+    const useSamples = Boolean(bank && bank.size > 0 && typeof ctx.createBufferSource === "function");
+    const wave = useSamples ? null : this.waveFor(this.timbre);
+    const hasFilter = !useSamples && typeof ctx.createBiquadFilter === "function";
     const to = Math.min(fromScore + WINDOW_SCORE_SECONDS, this.totalScore);
 
     for (const note of this.notes) {
@@ -248,9 +337,34 @@ export class SynthPlayer {
       const startScore = Math.max(note.startTime, fromScore);
       const when = this.startedAt + startScore * this.speed;
       const dur = Math.max((note.endTime - startScore) * this.speed, 0.06);
-      const freq = midiToFrequency(note.pitch);
 
-      // Compensación de registro: agudos ligeramente más suaves, graves con cuerpo
+      if (useSamples && bank) {
+        const hit = this.closestSample(bank, note.pitch);
+        if (hit) {
+          const src = ctx.createBufferSource();
+          src.buffer = hit.buffer;
+          src.playbackRate.value = Math.pow(2, (note.pitch - hit.midi) / 12);
+
+          const gain = ctx.createGain();
+          const registerScale = note.pitch > 76 ? Math.max(0.75, 1 - (note.pitch - 76) * 0.012) : 1;
+          const level = profile.sampleGain * registerScale;
+          const releaseEnd = when + dur + profile.sampleRelease;
+
+          gain.gain.setValueAtTime(0.0001, when);
+          gain.gain.linearRampToValueAtTime(level, when + 0.006);
+          gain.gain.setValueAtTime(level, Math.max(when + 0.01, when + dur));
+          gain.gain.exponentialRampToValueAtTime(0.0001, releaseEnd);
+
+          src.connect(gain).connect(master);
+          src.start(when);
+          src.stop(releaseEnd + 0.02);
+          this.live.push({ sources: [src], nodes: [gain], endReal: releaseEnd + 0.03 });
+          continue;
+        }
+      }
+
+      // Respaldo instantáneo: sintetizador armónico cálido (offline / mientras cargan muestras)
+      const freq = midiToFrequency(note.pitch);
       const registerScale = note.pitch > 72 ? Math.max(0.65, 1 - (note.pitch - 72) * 0.015) : 1;
       const peak = profile.peakGain * registerScale;
       const sustain = Math.max(peak * profile.sustainLevel, 0.001);
@@ -289,9 +403,8 @@ export class SynthPlayer {
         envGain.connect(master);
       }
 
-      // Dos osciladores suavemente desafinados aportan calidez acústica sin coste extra apreciable
       const detunes = profile.detuneCents > 0 ? [-profile.detuneCents, profile.detuneCents] : [0];
-      const oscs: OscillatorNode[] = [];
+      const sources: AudioScheduledSourceNode[] = [];
       for (const det of detunes) {
         const osc = ctx.createOscillator();
         if (wave && typeof osc.setPeriodicWave === "function") {
@@ -306,10 +419,10 @@ export class SynthPlayer {
         osc.connect(target);
         osc.start(when);
         osc.stop(releaseEnd + 0.02);
-        oscs.push(osc);
+        sources.push(osc);
       }
 
-      this.live.push({ oscs, nodes: nodesToDisconnect, endReal: releaseEnd + 0.03 });
+      this.live.push({ sources, nodes: nodesToDisconnect, endReal: releaseEnd + 0.03 });
     }
     this.scheduledUpTo = to;
   }
@@ -319,9 +432,9 @@ export class SynthPlayer {
     const now = this.ctx.currentTime;
     this.live = this.live.filter((entry) => {
       if (entry.endReal < now - 1) {
-        for (const osc of entry.oscs) {
+        for (const src of entry.sources) {
           try {
-            osc.disconnect();
+            src.disconnect();
           } catch {
             /* ya desconectado */
           }
@@ -348,7 +461,7 @@ export class SynthPlayer {
       if (this.scheduledUpTo - nowScore < WINDOW_SCORE_SECONDS / 2) {
         this.scheduleWindow(this.scheduledUpTo);
       }
-    } else if (nowReal >= this.startedAt + this.totalScore * this.speed + 0.25) {
+    } else if (nowReal >= this.startedAt + this.totalScore * this.speed + 0.3) {
       this.playing = false;
       this.offset = 0;
       this.stopTimer();
@@ -372,14 +485,14 @@ export class SynthPlayer {
 
   private stopNodes(): void {
     for (const entry of this.live) {
-      for (const osc of entry.oscs) {
+      for (const src of entry.sources) {
         try {
-          osc.stop();
+          src.stop();
         } catch {
           /* ya detenido */
         }
         try {
-          osc.disconnect();
+          src.disconnect();
         } catch {
           /* ya desconectado */
         }
@@ -398,11 +511,18 @@ export class SynthPlayer {
   async play(): Promise<void> {
     const ctx = this.context(); // crear/reanudar dentro del gesto del usuario
     if (ctx.state === "suspended") await ctx.resume();
+    // Esperar brevemente (~1.2 s máx.) las muestras reales en el primer play; después es 0 ms.
+    if (!this.sampleBanks[this.timbre]?.size) {
+      await Promise.race([
+        this.loadSamples(this.timbre),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+      ]);
+    }
     this.stopNodes();
     this.startedAt = ctx.currentTime - this.offset * this.speed;
     this.scheduledUpTo = this.offset;
     this.playing = true;
-    this.scheduleWindow(this.offset); // primer tramo: suena de inmediato
+    this.scheduleWindow(this.offset);
     this.ensureTimer();
   }
 
