@@ -372,47 +372,85 @@ async function prefetch(pathname, searchParams) {
     return state;
   }
 
-  // Landings editoriales: /herramientas, /tools, /para-compositores, /for-composers
-  if (pathname === "/herramientas" || pathname === "/tools") {
-    const isEn = pathname === "/tools";
-    state.meta = {
-      title: isEn
-        ? "Music Score Tools & Formats | OpenMusicRepository"
-        : "Herramientas y formatos de partitura | OpenMusicRepository",
-      description: isEn
-        ? "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores."
-        : "Software libre y gratuito para abrir, editar, ensayar y convertir partituras MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum y MIDI.",
-      canonical: `${PUBLIC_ORIGIN}${pathname}`,
-      canonicalPath: pathname,
-      robots: "index, follow",
-    };
-    return state;
-  }
-
-  if (pathname === "/para-compositores" || pathname === "/for-composers") {
-    const isEn = pathname === "/for-composers";
-    state.meta = {
-      title: isEn
-        ? "For Composers — Claim Your Profile & Primary Source | OpenMusicRepository"
-        : "Para compositores — Reclama tu ficha y fuente primaria | OpenMusicRepository",
-      description: isEn
-        ? "Link your official website as the primary source for your free or Creative Commons scores on OpenMusicRepository."
-        : "Enlaza tu web oficial como fuente primaria de tus partituras libres o Creative Commons en OpenMusicRepository y llega a coros y músicos.",
-      canonical: `${PUBLIC_ORIGIN}${pathname}`,
-      canonicalPath: pathname,
-      robots: "index, follow",
-    };
-    return state;
-  }
-
-  // Colecciones temáticas (/colecciones y /colecciones/:slug)
-  if (pathname === "/colecciones" || pathname === "/colecciones/") {
-    state.meta = {
+  // Landings editoriales y secciones estáticas del sitemap
+  const STATIC_SSR_META = {
+    "/discover": {
+      title: "Descubrir partituras | OpenMusicRepository",
+      description: "Descubre obras musicales, compositores y fuentes de partituras en dominio público y licencias libres.",
+    },
+    "/explore": {
+      title: "Explorar el catálogo musical | OpenMusicRepository",
+      description: "Explora más de 675.000 obras por compositor, catálogo (BWV, KV, Op.), época, género e instrumento.",
+    },
+    "/catalog": {
+      title: "Catálogo unificado de partituras | OpenMusicRepository",
+      description: "Acceso al catálogo unificado de partituras de dominio público en MusicXML, MEI, PDF, LilyPond y MIDI.",
+    },
+    "/sources": {
+      title: "Fuentes y bibliotecas musicales conectadas | OpenMusicRepository",
+      description: "Repositorios abiertos integrados en OSAP: IMSLP, CPDL, BNE, OpenScore, Mutopia, PDMX, CRIM, RISM y más.",
+    },
+    "/support": {
+      title: "Apoyar el proyecto | OpenMusicRepository",
+      description: "Colabora con el mantenimiento y crecimiento de OpenMusicRepository y su catálogo libre de partituras.",
+    },
+    "/collaborators": {
+      title: "Colaboradores | OpenMusicRepository",
+      description: "Personas, corales, instituciones y editores que colaboran con OpenMusicRepository.",
+    },
+    "/about": {
+      title: "Acerca de OSAP | OpenMusicRepository",
+      description: "Qué es OSAP y OpenMusicRepository: catálogo abierto de partituras de dominio público para músicos y corales.",
+    },
+    "/about/how-it-works": {
+      title: "Cómo funciona OSAP | OpenMusicRepository",
+      description: "Cómo OpenMusicRepository localiza, normaliza, enriquece y enlaza partituras de dominio público.",
+    },
+    "/amigos": {
+      title: "Los amigos — grupos musicales y corales | OpenMusicRepository",
+      description: "Comunidad de agrupaciones musicales y corales en OpenMusicRepository: actividades, conciertos y artículos.",
+    },
+    "/amigos/corales": {
+      title: "Corales y agrupaciones participantes | OpenMusicRepository",
+      description: "Directorio de corales, orquestas y agrupaciones musicales que participan en OpenMusicRepository.",
+    },
+    "/amigos/eventos": {
+      title: "Conciertos y eventos musicales | OpenMusicRepository",
+      description: "Agenda de conciertos, encuentros corales y actividades musicales publicadas por la comunidad de OSAP.",
+    },
+    "/amigos/articulos": {
+      title: "Artículos de la comunidad musical | OpenMusicRepository",
+      description: "Artículos, reseñas y experiencias compartidas por corales y músicos de OpenMusicRepository.",
+    },
+    "/herramientas": {
+      title: "Herramientas y formatos de partitura | OpenMusicRepository",
+      description: "Software libre y gratuito para abrir, editar, ensayar y convertir partituras MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum y MIDI.",
+    },
+    "/tools": {
+      title: "Music Score Tools & Formats | OpenMusicRepository",
+      description: "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores.",
+    },
+    "/para-compositores": {
+      title: "Para compositores — Reclama tu ficha y fuente primaria | OpenMusicRepository",
+      description: "Enlaza tu web oficial como fuente primaria de tus partituras libres o Creative Commons en OpenMusicRepository y llega a coros y músicos.",
+    },
+    "/for-composers": {
+      title: "For Composers — Claim Your Profile & Primary Source | OpenMusicRepository",
+      description: "Link your official website as the primary source for your free or Creative Commons scores on OpenMusicRepository.",
+    },
+    "/colecciones": {
       title: "Colecciones temáticas de partituras | OpenMusicRepository",
-      description:
-        "Selecciones curadas de partituras gratis en dominio público y Creative Commons: coro SATB, Bach en MusicXML, polifonía española, guitarra clásica y música de cámara.",
-      canonical: `${PUBLIC_ORIGIN}/colecciones`,
-      canonicalPath: "/colecciones",
+      description: "Selecciones curadas de partituras gratis en dominio público y Creative Commons: coro SATB, Bach en MusicXML, polifonía española, guitarra clásica y música de cámara.",
+    },
+  };
+  const cleanStaticPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (Object.prototype.hasOwnProperty.call(STATIC_SSR_META, cleanStaticPath)) {
+    const entry = STATIC_SSR_META[cleanStaticPath];
+    state.meta = {
+      title: entry.title,
+      description: entry.description,
+      canonical: `${PUBLIC_ORIGIN}${cleanStaticPath}`,
+      canonicalPath: cleanStaticPath,
       robots: "index, follow",
     };
     return state;
@@ -604,7 +642,7 @@ const server = createServer(async (req, res) => {
     /^\/obras\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname) ||
     /^\/representacion\/[^/]+\/?$/.test(pathname) ||
     /^\/(genres|catalogues|epochs|ensembles|instruments)\/?$/.test(pathname) ||
-    /^\/(colecciones(\/[^/]+)?|para-compositores|for-composers|herramientas|tools)\/?$/.test(pathname);
+    /^\/(discover|explore|catalog|sources|support|collaborators|about(\/how-it-works)?|amigos(\/(corales|eventos|articulos))?|colecciones(\/[^/]+)?|para-compositores|for-composers|herramientas|tools)\/?$/.test(pathname);
   if (!isPublic) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("not found");
