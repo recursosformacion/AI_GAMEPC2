@@ -431,12 +431,12 @@ async function prefetch(pathname, searchParams) {
       description: "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores.",
     },
     "/para-compositores": {
-      title: "Para compositores — Reclama tu ficha y fuente primaria | OpenMusicRepository",
-      description: "Enlaza tu web oficial como fuente primaria de tus partituras libres o Creative Commons en OpenMusicRepository y llega a coros y músicos.",
+      title: "Compositores, editoriales y tiendas de partituras | OpenMusicRepository",
+      description: "Enlaza tu web o tienda como fuente primaria, ofrece escucha y vista previa protegida sin descarga del original y consulta estadísticas reales de alcance.",
     },
     "/for-composers": {
-      title: "For Composers — Claim Your Profile & Primary Source | OpenMusicRepository",
-      description: "Link your official website as the primary source for your free or Creative Commons scores on OpenMusicRepository.",
+      title: "Composers, Publishers & Sheet Music Stores | OpenMusicRepository",
+      description: "Link your official website or store as primary source, offer protected audio previews without score downloads, and track real reach statistics.",
     },
     "/colecciones": {
       title: "Colecciones temáticas de partituras | OpenMusicRepository",

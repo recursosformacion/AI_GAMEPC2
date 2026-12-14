@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any
 
+import pymysql
 from fastapi import APIRouter, Header, Query, Response
+from pymysql.cursors import DictCursor
 
 from src.osap.api.contracts import (
     CatalogueRead,
@@ -21,11 +24,175 @@ from src.osap.api.contracts import (
     InstrumentRead,
     SuccessEnvelope,
 )
+from src.osap.api.seo.slug import slugify
 from src.osap.domain.votes import ForbiddenError, UnauthenticatedError
 from src.osap.infrastructure.storage.storage_composer_client import StorageComposerError
 
 if TYPE_CHECKING:
     from src.osap.api.http.context import HttpContext
+
+
+def _fetch_composer_stats(db_cfg: dict[str, Any], person_id: str) -> dict[str, object]:
+    """Estadísticas públicas de alcance de un compositor (obras, descargas y consultas)."""
+    empty: dict[str, object] = {
+        "person_id": person_id,
+        "works_count": 0,
+        "representations_count": 0,
+        "downloads_total": 0,
+        "downloads_30d": 0,
+        "consults_total": 0,
+        "consults_30d": 0,
+        "top_works": [],
+    }
+    host = str(db_cfg.get("host") or "")
+    user = str(db_cfg.get("user") or "")
+    database = str(db_cfg.get("database") or db_cfg.get("name") or "")
+    if not host or not user or not database:
+        return empty
+    try:
+        conn = pymysql.connect(
+            host=host,
+            port=int(db_cfg.get("port") or 3306),
+            user=user,
+            password=str(db_cfg.get("password") or ""),
+            database=database,
+            charset="utf8mb4",
+            cursorclass=DictCursor,
+            connect_timeout=2,
+            read_timeout=3,
+        )
+    except Exception:
+        return empty
+
+    try:
+        cutoff_30d = (date.today() - timedelta(days=30)).isoformat()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, COALESCE(public_id, CONCAT('index-', id)) AS public_id, title
+                FROM index_works
+                WHERE person_id = %s
+                """,
+                (person_id,),
+            )
+            works_rows = list(cur.fetchall() or [])
+            if not works_rows:
+                return empty
+
+            cur.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM index_representations ir
+                JOIN index_works iw ON iw.id = ir.work_id
+                WHERE iw.person_id = %s
+                """,
+                (person_id,),
+            )
+            rep_row = cur.fetchone() or {}
+            representations_count = int(rep_row.get("cnt") or 0)
+
+            # Mapa de claves posibles (public_id y id numérico) → public_id canónico + título
+            work_meta: dict[str, tuple[str, str]] = {}
+            alias_to_pub: dict[str, str] = {}
+            for w in works_rows:
+                pub = str(w.get("public_id") or f"index-{w['id']}")
+                title = str(w.get("title") or "")
+                work_meta[pub] = (pub, title)
+                alias_to_pub[pub] = pub
+                alias_to_pub[str(w["id"])] = pub
+
+            lookup_keys = list(alias_to_pub.keys())
+            dl_by_pub: dict[str, int] = {}
+            c_by_pub: dict[str, int] = {}
+            downloads_total = 0
+            downloads_30d = 0
+            consults_total = 0
+            consults_30d = 0
+
+            chunk_size = 400
+            for i in range(0, len(lookup_keys), chunk_size):
+                chunk = lookup_keys[i : i + chunk_size]
+                placeholders = ",".join(["%s"] * len(chunk))
+                try:
+                    cur.execute(
+                        f"""
+                        SELECT work_id,
+                               SUM(quantity) AS dl_total,
+                               SUM(CASE WHEN day >= %s THEN quantity ELSE 0 END) AS dl_30d
+                        FROM analytics_downloads
+                        WHERE work_id IN ({placeholders})
+                        GROUP BY work_id
+                        """,
+                        (cutoff_30d, *chunk),
+                    )
+                    for row in cur.fetchall() or []:
+                        pub = alias_to_pub.get(str(row.get("work_id") or ""))
+                        if not pub:
+                            continue
+                        dtot = int(row.get("dl_total") or 0)
+                        d30 = int(row.get("dl_30d") or 0)
+                        downloads_total += dtot
+                        downloads_30d += d30
+                        dl_by_pub[pub] = dl_by_pub.get(pub, 0) + dtot
+                except Exception:
+                    pass
+
+                try:
+                    cur.execute(
+                        f"""
+                        SELECT work_id,
+                               SUM(consults) AS c_total,
+                               SUM(CASE WHEN day >= %s THEN consults ELSE 0 END) AS c_30d
+                        FROM analytics_consults_daily
+                        WHERE work_id IN ({placeholders})
+                        GROUP BY work_id
+                        """,
+                        (cutoff_30d, *chunk),
+                    )
+                    for row in cur.fetchall() or []:
+                        pub = alias_to_pub.get(str(row.get("work_id") or ""))
+                        if not pub:
+                            continue
+                        ctot = int(row.get("c_total") or 0)
+                        c30 = int(row.get("c_30d") or 0)
+                        consults_total += ctot
+                        consults_30d += c30
+                        c_by_pub[pub] = c_by_pub.get(pub, 0) + ctot
+                except Exception:
+                    pass
+
+        scored: list[tuple[int, str, str, int, int]] = []
+        for pub, (_, title) in work_meta.items():
+            dl = dl_by_pub.get(pub, 0)
+            co = c_by_pub.get(pub, 0)
+            if dl > 0 or co > 0:
+                scored.append((dl * 3 + co, pub, title, dl, co))
+        scored.sort(key=lambda x: (-x[0], x[2]))
+        top_works = [
+            {
+                "public_id": pub,
+                "title": title,
+                "slug": slugify(title),
+                "downloads": dl,
+                "consults": co,
+            }
+            for _, pub, title, dl, co in scored[:5]
+        ]
+
+        return {
+            "person_id": person_id,
+            "works_count": len(works_rows),
+            "representations_count": representations_count,
+            "downloads_total": downloads_total,
+            "downloads_30d": downloads_30d,
+            "consults_total": consults_total,
+            "consults_30d": consults_30d,
+            "top_works": top_works,
+        }
+    except Exception:
+        return empty
+    finally:
+        conn.close()
 
 
 def build_composers_router(ctx: HttpContext) -> APIRouter:
@@ -229,6 +396,21 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
             return ctx.ok(_shared._composer_works_dto(ctx.api.composer_works(person_id, limit, offset)))
         except StorageComposerError:
             return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Composer service is not configured")
+
+    @router.get(
+        "/api/v1/composers/{person_id}/stats",
+        tags=["Composers"],
+        summary="Composer public reach stats",
+        description="Estadísticas públicas de alcance de un compositor: obras indexadas, "
+        "representaciones, descargas (totales y últimos 30 días), consultas y top 5 obras.",
+        response_model=SuccessEnvelope[object] | ErrorEnvelope,
+        responses={
+            200: _shared._resp("Composer reach stats", _shared._example({})),
+            **_shared._standard_errors(),
+        },
+    )
+    def composer_stats(person_id: str) -> SuccessEnvelope[object]:
+        return ctx.ok(_fetch_composer_stats(ctx.container.op_store_config(), person_id))
 
     @router.get(
         "/api/v1/composers/{person_id}/index-works",

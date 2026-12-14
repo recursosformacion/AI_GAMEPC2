@@ -964,6 +964,10 @@ export class ApiClient {
     return this.get<ComposerStatistics>(`/composers/${encodeURIComponent(personId)}/statistics`);
   }
 
+  async getComposerStats(personId: string): Promise<ComposerReachStats> {
+    return this.get<ComposerReachStats>(`/composers/${encodeURIComponent(personId)}/stats`);
+  }
+
   async getVotesOverview(): Promise<VotesOverview> {
     return this.get<VotesOverview>("/admin/votes");
   }
@@ -1257,6 +1261,23 @@ export interface QuotaUsage {
   by_day: { day: string; total: number }[];
   by_provider: { provider: string; total: number }[];
   top_works: { work_id: string; total: number }[];
+}
+
+export interface ComposerReachStats {
+  person_id: string;
+  works_count: number;
+  representations_count: number;
+  downloads_total: number;
+  downloads_30d: number;
+  consults_total: number;
+  consults_30d: number;
+  top_works: {
+    public_id: string;
+    title: string;
+    slug: string;
+    downloads: number;
+    consults: number;
+  }[];
 }
 
 

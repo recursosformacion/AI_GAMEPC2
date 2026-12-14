@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import { apiClient, type ComposerReachStats } from "../api/ApiClient";
 import { Card } from "../components/Card";
 import { Spinner } from "../components/Spinner";
 import { WorksListModule } from "../components/WorksListModule";
@@ -30,6 +31,24 @@ export function ComposerDetailPage() {
   const fetchIndexWorks = useComposers((s) => s.fetchIndexWorks);
   const isAdmin = useAuth((s) => s.isAdmin());
   const loading = useComposers((s) => s.loading);
+  const [reachStats, setReachStats] = useState<ComposerReachStats | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setReachStats(null);
+    if (!personId) return;
+    apiClient
+      .getComposerStats(personId)
+      .then((data) => {
+        if (!cancelled) setReachStats(data);
+      })
+      .catch(() => {
+        if (!cancelled) setReachStats(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [personId]);
 
   useEffect(() => {
     if (biography?.id !== personId) void fetchBiography(personId);
@@ -123,6 +142,56 @@ export function ComposerDetailPage() {
           </span>
         </div>
       </header>
+
+      {reachStats && (
+        <section
+          aria-label="Estadísticas de alcance"
+          className="rounded-lg border border-osap-border bg-osap-surface p-4 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-osap-muted">
+              Alcance en OpenMusicRepository
+            </h2>
+            <Link
+              to="/para-compositores"
+              className="text-xs font-medium text-osap-accent hover:underline"
+            >
+              ¿Eres el compositor o titular? Enlaza tu web oficial →
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-md bg-osap-bg/70 px-3 py-2">
+              <div className="text-lg font-semibold text-osap-ink">
+                {reachStats.works_count.toLocaleString("es-ES")}
+              </div>
+              <div className="text-[11px] text-osap-muted">Obras indexadas</div>
+            </div>
+            <div className="rounded-md bg-osap-bg/70 px-3 py-2">
+              <div className="text-lg font-semibold text-osap-ink">
+                {reachStats.representations_count.toLocaleString("es-ES")}
+              </div>
+              <div className="text-[11px] text-osap-muted">Ediciones y fuentes</div>
+            </div>
+            <div className="rounded-md bg-osap-bg/70 px-3 py-2">
+              <div className="text-lg font-semibold text-osap-ink">
+                {reachStats.consults_30d.toLocaleString("es-ES")}
+              </div>
+              <div className="text-[11px] text-osap-muted">Consultas (30 días)</div>
+            </div>
+            <div className="rounded-md bg-osap-bg/70 px-3 py-2">
+              <div className="text-lg font-semibold text-osap-ink">
+                {reachStats.downloads_total.toLocaleString("es-ES")}
+              </div>
+              <div className="text-[11px] text-osap-muted">
+                Descargas totales
+                {reachStats.downloads_30d > 0
+                  ? ` (${reachStats.downloads_30d.toLocaleString("es-ES")} en 30 d)`
+                  : ""}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <fieldset className="rounded-lg border border-osap-border bg-osap-surface p-5 shadow-sm">
         <legend className="px-2 font-display text-lg font-semibold text-osap-ink">
