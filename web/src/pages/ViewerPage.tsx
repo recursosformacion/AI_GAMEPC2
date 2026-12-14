@@ -13,7 +13,7 @@ import {
   musicXmlFromMxl,
 } from "../viewer/osmdLoader";
 import { buildNoteSequence, type NoteSequenceLike } from "../viewer/osmdSequence";
-import { SynthPlayer } from "../viewer/audioSynth";
+import { SynthPlayer, type SynthTimbre } from "../viewer/audioSynth";
 import { parseMidi } from "../viewer/midi";
 import { limitMeasures } from "../viewer/musicxmlLimit";
 import { chorusBaseUrl } from "../lib/chorus";
@@ -47,6 +47,7 @@ export function ViewerPage() {
   const [seqInfo, setSeqInfo] = useState<string>("");
   const [tempo, setTempo] = useState(100);
   const [volume, setVolume] = useState(80);
+  const [timbre, setTimbre] = useState<SynthTimbre>("piano");
 
   useEffect(() => {
     let alive = true;
@@ -74,7 +75,7 @@ export function ViewerPage() {
           setSeqInfo(`${midi.notes.length} · ${Math.round(midi.totalTime)}s`);
           const midiTempo = midi.tempos[0]?.qpm ?? tempo;
           setTempo(Math.round(midiTempo));
-          const midiPlayer = new SynthPlayer(midi, midiTempo);
+          const midiPlayer = new SynthPlayer(midi, midiTempo, timbre);
           midiPlayer.setVolume(volume / 100);
           midiPlayer.onEnd = () => setPlaying(false);
           playerRef.current = midiPlayer;
@@ -129,7 +130,7 @@ export function ViewerPage() {
           setSeqInfo(`${sequence.notes.length} · ${Math.round(sequence.totalTime)}s`);
           const scoreTempo = sequence.tempos[0]?.qpm ?? tempo;
           setTempo(scoreTempo);
-          const player = new SynthPlayer(sequence, scoreTempo);
+          const player = new SynthPlayer(sequence, scoreTempo, timbre);
           player.setVolume(volume / 100);
           player.onEnd = () => setPlaying(false);
           playerRef.current = player;
@@ -248,6 +249,23 @@ export function ViewerPage() {
                   onChange={(event) => changeTempo(Number(event.target.value))}
                   className="w-16 rounded border border-osap-border px-1 py-0.5"
                 />
+              </label>
+              <label className="flex items-center gap-1 text-xs text-osap-muted">
+                Timbre
+                <select
+                  aria-label="Timbre de reproducción"
+                  value={timbre}
+                  onChange={(event) => {
+                    const next = event.target.value as SynthTimbre;
+                    setTimbre(next);
+                    playerRef.current?.setTimbre(next);
+                  }}
+                  className="rounded border border-osap-border bg-osap-surface px-1.5 py-0.5 text-xs text-osap-ink"
+                >
+                  <option value="piano">Piano</option>
+                  <option value="organ">Órgano</option>
+                  <option value="strings">Cuerdas / Coro</option>
+                </select>
               </label>
             </div>
           ) : null}
