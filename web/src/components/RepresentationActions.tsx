@@ -52,10 +52,13 @@ export function RepresentationActions({
     return null;
   }
 
+  const defaultOpenLabel = actions.externalIsDirectFile
+    ? `Descargar ${representation.format} desde ${representation.provider}`
+    : (labels?.open ?? "Abrir en {p}").replace("{p}", representation.provider);
   const text: Labels = {
     view: labels?.view ?? "Ver",
     download: labels?.download ?? "Descargar",
-    open: (labels?.open ?? "Abrir en {p}").replace("{p}", representation.provider),
+    open: defaultOpenLabel,
   };
   const openHref = variant === "icons" ? actions.webHref : actions.externalHref;
   const external = actions.externalHref;
@@ -77,7 +80,7 @@ export function RepresentationActions({
         ) : null}
         {showWeb && openHref ? (
           <a href={openHref} target="_blank" rel="noopener noreferrer" aria-label={text.open} title={text.open} className={iconClass}>
-            <ExternalIcon />
+            {actions.externalIsDirectFile ? <DownloadIcon /> : <ExternalIcon />}
           </a>
         ) : null}
       </span>

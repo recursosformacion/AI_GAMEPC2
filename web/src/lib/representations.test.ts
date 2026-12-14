@@ -40,4 +40,32 @@ describe("representation actions", () => {
       "/viewer?rep=idx-1-omr-2-midi&format=midi&title=Obra",
     );
   });
+
+  it("ofrece visor vía proxy para proveedores externos sin Cloudflare (p. ej. Mutopia MIDI)", () => {
+    const actions = getRepresentationActions({
+      id: "idx-999-mutopia-1-midi",
+      provider: "mutopia",
+      format: "midi",
+      url: "https://www.mutopiaproject.org/ftp/ZanoniM/AveMaria/AveMaria.mid",
+      downloadable: false,
+      available: true,
+    });
+    expect(actions.canView).toBe(true);
+    expect(actions.viewHref).toBe("/viewer?rep=idx-999-mutopia-1-midi&format=midi");
+    expect(actions.canDownload).toBe(false);
+    expect(actions.externalIsDirectFile).toBe(true);
+  });
+
+  it("marca ficheros directos de CPDL como descarga externa sin proxy", () => {
+    const actions = getRepresentationActions({
+      id: "idx-221229-cpdl-388530-musicxml",
+      provider: "cpdl",
+      format: "musicxml",
+      url: "https://www.cpdl.org/wiki/index.php/Special:FilePath/so_avemaria.mxl",
+      downloadable: false,
+      available: true,
+    });
+    expect(actions.canView).toBe(false);
+    expect(actions.externalIsDirectFile).toBe(true);
+  });
 });

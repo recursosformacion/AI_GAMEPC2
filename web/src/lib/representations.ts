@@ -9,6 +9,12 @@ export interface RepresentationLike {
 
 const STORAGE_HOSTS = ["storage.openmusicrepository.com", "127.0.0.1", "localhost", "osap-storage"];
 const VIEW_FORMATS = new Set(["musicxml", "mxl", "xml", "mei", "pdf"]);
+const PROXY_VIEW_FORMATS = new Set(["musicxml", "mxl", "xml", "mei", "midi", "mid"]);
+// Proveedores externos con reto anti-bot (Cloudflare) donde el proxy del servidor
+// recibiría 403 challenge y el fichero solo puede descargarse en el navegador.
+const NO_PROXY_PROVIDERS = new Set(["cpdl", "imslp"]);
+const DIRECT_FILE_EXT_RE =
+  /\.(mxl|xml|musicxml|mei|mid|midi|pdf|sib|mus|musx|mscz|mscx|ly|abc|zip|kar|nwc|enc|cap|capx)(\?.*)?$/i;
 
 export function isStorageUrl(url?: string | null): boolean {
   if (!url) return false;
@@ -29,7 +35,7 @@ export function representationViewHref(
   if (!id) return null;
   const fmt = (format ?? "").toLowerCase();
   const title = workTitle ? `&title=${encodeURIComponent(workTitle)}` : "";
-  if (fmt === "midi") {
+  if (fmt === "midi" || fmt === "mid") {
     return `/viewer?rep=${encodeURIComponent(id)}&format=midi${title}`;
   }
   if (VIEW_FORMATS.has(fmt)) {
@@ -41,6 +47,7 @@ export function representationViewHref(
 export interface RepresentationActionState {
   isOmr: boolean;
   externalHref: string | null;
+  externalIsDirectFile: boolean;
   webHref: string | null;
   viewHref: string | null;
   downloadHref: string | null;
@@ -54,23 +61,33 @@ export function getRepresentationActions(
 ): RepresentationActionState {
   const id = representation.id?.trim() ?? "";
   const provider = representation.provider ?? "";
-  const isOmr = provider.toLowerCase() === "omr";
+  const providerKey = provider.toLowerCase();
+  const isOmr = providerKey === "omr";
   // OMR es interno: no debe ofrecer "Abrir en OMR". El botón externo es solo para
   // proveedores de terceros con una página/URL propia.
   const externalHref =
     !isOmr && representation.url && !isStorageUrl(representation.url) ? representation.url : null;
+  const externalIsDirectFile = Boolean(externalHref && DIRECT_FILE_EXT_RE.test(externalHref));
   const localAccess =
     representation.downloadable === true || (externalHref === null && representation.available !== false);
   const canOpen = Boolean(id) && (isOmr || localAccess);
+  const fmt = (representation.format ?? "").toLowerCase();
+  const canProxyView =
+    Boolean(id && externalHref) &&
+    representation.available !== false &&
+    PROXY_VIEW_FORMATS.has(fmt) &&
+    !NO_PROXY_PROVIDERS.has(providerKey);
+  const canView = canOpen || canProxyView;
   return {
     isOmr,
     externalHref,
+    externalIsDirectFile,
     webHref: isOmr ? null : (representation.url ?? null),
-    viewHref: canOpen ? representationViewHref(id, representation.format, workTitle) : null,
+    viewHref: canView ? representationViewHref(id, representation.format, workTitle) : null,
     downloadHref: canOpen
       ? `/api/v1/representations/${encodeURIComponent(id)}/download`
       : null,
-    canView: canOpen,
+    canView,
     canDownload: canOpen,
   };
 }
