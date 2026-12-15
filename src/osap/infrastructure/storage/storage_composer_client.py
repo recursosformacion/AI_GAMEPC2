@@ -56,6 +56,7 @@ class StorageComposerClient:
         review: str | None = None,
         public: bool = False,
         *,
+        visible: str | None = None,
         epoch: int | None = None,
         genre: int | None = None,
         instrument: int | None = None,
@@ -67,6 +68,7 @@ class StorageComposerClient:
             offset,
             review,
             public,
+            visible=visible,
             epoch=epoch,
             genre=genre,
             instrument=instrument,
@@ -81,6 +83,7 @@ class StorageComposerClient:
         review: str | None = None,
         public: bool = False,
         *,
+        visible: str | None = None,
         epoch: int | None = None,
         genre: int | None = None,
         instrument: int | None = None,
@@ -98,6 +101,8 @@ class StorageComposerClient:
             query["q"] = q
         if review:
             query["review"] = review
+        if visible:
+            query["visible"] = visible
         if epoch is not None:
             query["epoch"] = str(epoch)
         if genre is not None:

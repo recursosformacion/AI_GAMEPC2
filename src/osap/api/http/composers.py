@@ -226,10 +226,16 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
             description="Filtro por estado de revisión (**solo mantenimiento/admin**; "
             "incluye niveles de dificultad).",
         ),
+        visible: str | None = Query(
+            default=None,
+            pattern=r"^(visible|hidden|all)$",
+            description="Filtro de visibilidad (`hidden`/`all` exigen admin).",
+        ),
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         from src.osap.api.http.filter_cache import FILTER_CACHE, filter_cache_key
 
+        is_maintenance = bool(review) or (visible in {"hidden", "all"})
         cache_key = (
             filter_cache_key(
                 "composers",
@@ -240,7 +246,7 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
                 limit=limit,
                 offset=offset,
             )
-            if not review
+            if not is_maintenance
             else None
         )
         if cache_key is not None:
@@ -249,9 +255,8 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
                 response.headers["X-Filter-Cache"] = "HIT"
                 return ctx.ok(cached_dto)
         try:
-            # `review` es mantenimiento: exige admin. Sin `review` el catálogo es público
-            # (osap-storage filtra no visibles y pagina sobre el resultado).
-            if review:
+            # `review` o `visible=hidden|all` es mantenimiento: exige admin.
+            if is_maintenance:
                 ctx.api._require_admin(authorization)
             data, public = _shared._list_public_or_maintenance(
                 lambda page_limit, page_offset: ctx.api.list_composers(
@@ -269,11 +274,12 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
                     page_limit,
                     page_offset,
                     review,
+                    visible=visible,
                     epoch=epoch,
                     genre=genre,
                     instrument=instrument,
                 ),
-                review,
+                "maintenance" if is_maintenance else None,
                 limit,
                 offset,
             )
