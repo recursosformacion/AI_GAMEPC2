@@ -59,6 +59,7 @@ No ejecutar un script de despliegue ni un smoke test que realice escrituras sin 
 | `clean_works_titles.py` | Limpieza determinista de títulos en `osap_storage.works` (MARC21 `::`, autor pegado, tonalidad, instrumentación), conservando el original en `works_song_name` | `.venv/bin/python scripts/clean_works_titles.py --dry-run` / `--apply --allow-prod` |
 | `recover_open_works_composers.py` | Recupera compositores e instrumentación desde cabeceras MEI (`CRIM_CHORAL`) y LilyPond (`MUTOPIA_LY`) almacenadas en R2 y enlaza `works_person_roles` | `.venv/bin/python scripts/recover_open_works_composers.py --dry-run` / `--apply --allow-prod` |
 | `clean_persons_names.py` | Limpia nombres malformados en `osap_storage.persons` (`@CPDL`, prefijos de rol, `ALL CAPS`, fechas), fusiona ocultos duplicados y promueve visibles con autoridad verificada | `.venv/bin/python scripts/clean_persons_names.py --dry-run` / `--apply --allow-prod` |
+| `split_compound_persons.py` | Separa fichas compuestas de `osap_storage.persons` (co-autores con `and`/`&` y marcadores de rol como `harm.`, `arr.`, `lyrics by`), reutiliza o crea fichas individuales, mueve los vínculos en `works_person_roles` con su rol real y oculta la ficha compuesta (enganchado al pipeline diario) | `.venv/bin/python scripts/split_compound_persons.py --dry-run` / `--apply --allow-prod` |
 
 ## 4. Reglas de seguridad
 
