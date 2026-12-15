@@ -882,6 +882,10 @@ export class ApiClient {
     return this.get<AdminOverview>("/admin/overview");
   }
 
+  async getAdminLiveMetrics(): Promise<AdminLiveMetrics> {
+    return this.get<AdminLiveMetrics>("/admin/live-metrics");
+  }
+
   async createStorageWebHandoff(section?: string): Promise<{ url: string; token: string; next: string }> {
     const qs = section ? `?section=${encodeURIComponent(section)}` : "";
     return this.post<{ url: string; token: string; next: string }>(`/admin/storage-web${qs}`, {});
@@ -1261,6 +1265,20 @@ export interface QuotaUsage {
   by_day: { day: string; total: number }[];
   by_provider: { provider: string; total: number }[];
   top_works: { work_id: string; total: number }[];
+}
+
+export interface AdminLiveMetrics {
+  downloads_7d: number;
+  downloads_30d: number;
+  downloads_total: number;
+  consults_30d: number;
+  consults_total: number;
+  works_total: number;
+  works_with_composer: number;
+  works_without_composer: number;
+  providers_count: number;
+  storage_files: number;
+  storage_bytes: number;
 }
 
 export interface ComposerReachStats {

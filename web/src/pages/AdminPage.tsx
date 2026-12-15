@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { apiClient } from "../api/ApiClient";
+import { apiClient, type AdminLiveMetrics } from "../api/ApiClient";
 import { ApiError } from "../api/errors";
 import type { AdminOverview, VotesOverview } from "../api/types";
 import { useI18n } from "../i18n/I18n";
@@ -35,6 +35,7 @@ export function AdminPage() {
   const loadCatalogStats = useCatalogStats((s) => s.load);
 
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
+  const [liveMetrics, setLiveMetrics] = useState<AdminLiveMetrics | null>(null);
   const [votesOverview, setVotesOverview] = useState<VotesOverview | null>(null);
   const [pendingContributions, setPendingContributions] = useState<number | null>(null);
   const [pendingCorrections, setPendingCorrections] = useState<number | null>(null);
@@ -43,6 +44,7 @@ export function AdminPage() {
   useEffect(() => {
     if (!isAdmin) {
       setAdminOverview(null);
+      setLiveMetrics(null);
       setVotesOverview(null);
       setPendingContributions(null);
       setPendingCorrections(null);
@@ -54,6 +56,11 @@ export function AdminPage() {
       .getAdminOverview()
       .then(setAdminOverview)
       .catch((e) => setError(e instanceof ApiError ? e.message : t("admin.error")));
+
+    apiClient
+      .getAdminLiveMetrics()
+      .then(setLiveMetrics)
+      .catch(() => setLiveMetrics(null));
 
     apiClient
       .getVotesOverview()
@@ -94,7 +101,12 @@ export function AdminPage() {
   const suggestionsApproved = adminOverview?.source_suggestions?.approved ?? 0;
   const suggestionsRejected = adminOverview?.source_suggestions?.cancelled ?? 0;
 
-  const storage = adminOverview?.storage;
+  const worksTotal = liveMetrics?.works_total || catalogStats?.works_indexed || 0;
+  const attributionPct =
+    liveMetrics && liveMetrics.works_total > 0
+      ? Math.round((liveMetrics.works_with_composer / liveMetrics.works_total) * 100)
+      : null;
+
   const updatedLabel = catalogStats?.updated_at
     ? new Date(catalogStats.updated_at).toLocaleString("es-ES", {
         dateStyle: "short",
@@ -108,11 +120,11 @@ export function AdminPage() {
         <div>
           <h1 className="font-display text-2xl font-semibold text-osap-ink">{t("admin.title")}</h1>
           <p className="text-xs text-osap-muted">
-            Estado del catálogo, bandejas pendientes de revisión y accesos operativos.
+            Tracción real, estado vivo del catálogo y bandejas pendientes de revisión.
           </p>
         </div>
         {updatedLabel ? (
-          <span className="text-xs text-osap-muted">Catálogo actualizado: {updatedLabel}</span>
+          <span className="text-xs text-osap-muted">Índice actualizado: {updatedLabel}</span>
         ) : null}
       </header>
 
@@ -122,20 +134,65 @@ export function AdminPage() {
         </p>
       ) : null}
 
-      {/* 1. Catálogo en producción */}
+      {/* 1. Actividad y tracción real */}
+      <section aria-label="Actividad y tracción" className="space-y-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-osap-muted">
+          Actividad y tracción
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-osap-border bg-osap-surface p-4">
+            <p className="text-xs text-osap-muted">Descargas (últimos 7 días)</p>
+            <p className="mt-1 text-2xl font-bold text-osap-accent">
+              {liveMetrics ? formatNumber(liveMetrics.downloads_7d) : "—"}
+            </p>
+            <Link
+              to="/admin/quota"
+              className="mt-0.5 inline-block text-[11px] text-osap-muted hover:text-osap-accent hover:underline"
+            >
+              Ver detalle por día y proveedor →
+            </Link>
+          </div>
+
+          <div className="rounded-lg border border-osap-border bg-osap-surface p-4">
+            <p className="text-xs text-osap-muted">Descargas (últimos 30 días)</p>
+            <p className="mt-1 text-2xl font-bold text-osap-ink">
+              {liveMetrics ? formatNumber(liveMetrics.downloads_30d) : "—"}
+            </p>
+            {liveMetrics ? (
+              <p className="mt-0.5 text-[11px] text-osap-muted">
+                {formatNumber(liveMetrics.downloads_total)} descargas acumuladas
+              </p>
+            ) : null}
+          </div>
+
+          <div className="rounded-lg border border-osap-border bg-osap-surface p-4">
+            <p className="text-xs text-osap-muted">Consultas de obras</p>
+            <p className="mt-1 text-2xl font-bold text-osap-ink">
+              {liveMetrics ? formatNumber(liveMetrics.consults_total) : "—"}
+            </p>
+            {liveMetrics ? (
+              <p className="mt-0.5 text-[11px] text-osap-muted">
+                {formatNumber(liveMetrics.consults_30d)} en los últimos 30 días
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Catálogo vivo y almacenamiento real */}
       <section aria-label="Estado del catálogo" className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-osap-muted">
-          Catálogo público
+          Catálogo vivo y almacenamiento
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border border-osap-border bg-osap-surface p-4">
             <p className="text-xs text-osap-muted">Obras indexadas</p>
             <p className="mt-1 text-2xl font-bold text-osap-ink">
-              {catalogStats ? formatNumber(catalogStats.works_indexed) : "—"}
+              {worksTotal > 0 ? formatNumber(worksTotal) : "—"}
             </p>
-            {catalogStats?.works_cataloged ? (
+            {attributionPct !== null ? (
               <p className="mt-0.5 text-[11px] text-osap-muted">
-                {formatNumber(catalogStats.works_cataloged)} catalogadas en storage
+                {attributionPct}% con compositor · {formatNumber(liveMetrics?.works_without_composer)} sin autor
               </p>
             ) : null}
           </div>
@@ -149,7 +206,9 @@ export function AdminPage() {
               to="/admin/providers"
               className="mt-0.5 inline-block text-[11px] text-osap-accent hover:underline"
             >
-              Ver proveedores →
+              {liveMetrics?.providers_count
+                ? `${formatNumber(liveMetrics.providers_count)} proveedores →`
+                : "Ver proveedores →"}
             </Link>
           </div>
 
@@ -166,20 +225,20 @@ export function AdminPage() {
           </div>
 
           <div className="rounded-lg border border-osap-border bg-osap-surface p-4">
-            <p className="text-xs text-osap-muted">Almacenamiento R2 / Storage</p>
+            <p className="text-xs text-osap-muted">Partituras en R2 / Storage</p>
             <p className="mt-1 text-2xl font-bold text-osap-ink">
-              {storage ? formatBytes(storage.bytes) : "—"}
+              {liveMetrics ? formatNumber(liveMetrics.storage_files) : "—"}
             </p>
-            {storage ? (
+            {liveMetrics ? (
               <p className="mt-0.5 text-[11px] text-osap-muted">
-                {formatNumber(storage.materialized)} materializados · {formatNumber(storage.files)} ficheros
+                {formatBytes(liveMetrics.storage_bytes)} reales en almacén
               </p>
             ) : null}
           </div>
         </div>
       </section>
 
-      {/* 2. Bandejas que requieren atención */}
+      {/* 3. Bandejas que requieren atención */}
       <section aria-label="Bandejas pendientes" className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-osap-muted">
           Requiere atención
@@ -252,7 +311,7 @@ export function AdminPage() {
         </div>
       </section>
 
-      {/* 3. Revisión de compositores */}
+      {/* 4. Revisión de compositores */}
       {adminOverview !== null && (
         <section className="rounded-lg border border-osap-border bg-osap-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -311,7 +370,7 @@ export function AdminPage() {
         </section>
       )}
 
-      {/* 4. Accesos operativos rápidos */}
+      {/* 5. Accesos rápidos */}
       <section aria-label="Accesos rápidos" className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-osap-muted">
           Accesos rápidos
@@ -352,110 +411,56 @@ export function AdminPage() {
         </div>
       </section>
 
-      {/* 5. Detalles técnicos y comunidad (plegable para no saturar) */}
-      <details className="rounded-lg border border-osap-border bg-osap-surface p-4 text-sm">
-        <summary className="cursor-pointer font-semibold text-osap-ink">
-          Detalle técnico de almacenamiento y valoraciones (
-          {votesOverview ? `${formatNumber(votesOverview.total_votes)} votos` : "cargando…"})
-        </summary>
-
-        <div className="mt-4 space-y-4">
-          {storage ? (
+      {/* 6. Valoraciones de la comunidad (solo si existen votos) */}
+      {votesOverview && votesOverview.total_votes > 0 ? (
+        <details className="rounded-lg border border-osap-border bg-osap-surface p-4 text-sm">
+          <summary className="cursor-pointer font-semibold text-osap-ink">
+            Valoraciones de la comunidad ({formatNumber(votesOverview.total_votes)} votos)
+          </summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-osap-muted">
-                Desglose de Storage
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-osap-muted">
+                {t("admin.topWorks")}
               </h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                <div>
-                  <p className="text-xs text-osap-muted">{t("admin.archives")}</p>
-                  <p className="font-semibold">{formatNumber(storage.archives)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-osap-muted">{t("admin.entries")}</p>
-                  <p className="font-semibold">{formatNumber(storage.entries)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-osap-muted">{t("admin.files")}</p>
-                  <p className="font-semibold">{formatNumber(storage.files)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-osap-muted">{t("admin.materialized")}</p>
-                  <p className="font-semibold">{formatNumber(storage.materialized)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-osap-muted">{t("admin.pending")}</p>
-                  <p className="font-semibold">{formatNumber(storage.pending)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-osap-muted">{t("admin.downloaded")}</p>
-                  <p className="font-semibold">{formatNumber(storage.downloaded_tar)}</p>
-                </div>
-              </div>
+              <ul className="space-y-1 text-xs">
+                {votesOverview.top_works.map((w) => (
+                  <li key={w.work_id} className="flex justify-between gap-2">
+                    <Link
+                      to={`/obras/${encodeURIComponent(w.work_id)}`}
+                      className="truncate text-osap-accent hover:underline"
+                    >
+                      {rankLabel(w.work_id)}
+                    </Link>
+                    <span className="shrink-0 text-osap-muted">
+                      {w.rating !== null ? `★ ${w.rating.toFixed(2)}` : "—"} · {w.vote_count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          ) : null}
-
-          {votesOverview ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-osap-muted">
-                  {t("admin.topWorks")}
-                </h3>
-                {votesOverview.top_works.length === 0 ? (
-                  <p className="text-xs text-osap-muted">Sin valoraciones todavía.</p>
-                ) : (
-                  <ul className="space-y-1 text-xs">
-                    {votesOverview.top_works.map((w) => (
-                      <li key={w.work_id} className="flex justify-between gap-2">
-                        <Link
-                          to={`/obras/${encodeURIComponent(w.work_id)}`}
-                          className="truncate text-osap-accent hover:underline"
-                        >
-                          {rankLabel(w.work_id)}
-                        </Link>
-                        <span className="shrink-0 text-osap-muted">
-                          {w.rating !== null ? `★ ${w.rating.toFixed(2)}` : "—"} · {w.vote_count}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div>
-                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-osap-muted">
-                  {t("admin.topComposers")}
-                </h3>
-                {votesOverview.top_composers.length === 0 ? (
-                  <p className="text-xs text-osap-muted">Sin valoraciones todavía.</p>
-                ) : (
-                  <ul className="space-y-1 text-xs">
-                    {votesOverview.top_composers.map((c) => (
-                      <li key={c.person_id} className="flex justify-between gap-2">
-                        <Link
-                          to={`/composers/${encodeURIComponent(c.person_id)}`}
-                          className="truncate text-osap-accent hover:underline"
-                        >
-                          {rankLabel(c.person_id)}
-                        </Link>
-                        <span className="shrink-0 text-osap-muted">
-                          {c.rating !== null ? `★ ${c.rating.toFixed(2)}` : "—"} · {c.vote_count}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-osap-muted">
+                {t("admin.topComposers")}
+              </h3>
+              <ul className="space-y-1 text-xs">
+                {votesOverview.top_composers.map((c) => (
+                  <li key={c.person_id} className="flex justify-between gap-2">
+                    <Link
+                      to={`/composers/${encodeURIComponent(c.person_id)}`}
+                      className="truncate text-osap-accent hover:underline"
+                    >
+                      {rankLabel(c.person_id)}
+                    </Link>
+                    <span className="shrink-0 text-osap-muted">
+                      {c.rating !== null ? `★ ${c.rating.toFixed(2)}` : "—"} · {c.vote_count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          ) : null}
-
-          {votesOverview?.last_execution ? (
-            <p className="text-xs text-osap-muted">
-              {t("admin.lastExecution")}: {votesOverview.last_execution.kind} ·{" "}
-              {votesOverview.last_execution.status}
-            </p>
-          ) : null}
-        </div>
-      </details>
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
