@@ -17,9 +17,9 @@ Disallow: /amigos/editor
 Disallow: /amigos/mis-articulos
 Disallow: /support?mode=
 Disallow: /support?email=
+Disallow: /api/
 
 Sitemap: https://app.openmusicrepository.com/sitemap.xml
-Disallow: /api/
 
 # Crawlers agresivos de IA / scrapers (Googlebot, Bingbot, Applebot y SemrushBot siguen permitidos).
 User-agent: Claude-SearchBot

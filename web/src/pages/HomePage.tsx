@@ -62,15 +62,6 @@ export function HomePage() {
 
   const wiredSources = (list.data ?? []).filter((s) => s.status === "Online");
 
-  const curatingHint = (target: string, label: string) => (
-    <div>
-      <p className="text-sm text-osap-muted">{t("home.curating")}</p>
-      <Link to={target} className="mt-2 inline-block text-sm font-medium text-osap-accent hover:underline">
-        {label} →
-      </Link>
-    </div>
-  );
-
   return (
     <div className="space-y-8">
       {/* Hero editorial de alto impacto: clave de sol a la izquierda + instrumentos difuminados a la derecha */}
@@ -332,10 +323,8 @@ export function HomePage() {
 
       {/* Explorar */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Card title={t("home.recent")}>
-          {recentSearches.length === 0 ? (
-            <p className="text-sm text-osap-muted">{t("home.recentEmpty")}</p>
-          ) : (
+        {recentSearches.length > 0 ? (
+          <Card title={t("home.recent")}>
             <ul className="space-y-1">
               {recentSearches.map((row) => (
                 <li key={`${row.label}-${row.at}`}>
@@ -349,11 +338,28 @@ export function HomePage() {
                 </li>
               ))}
             </ul>
-          )}
-        </Card>
+          </Card>
+        ) : (
+          <Card title={t("nav.catalog")}>
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+              <li><Link to="/obras" className="text-osap-accent hover:underline">{t("nav.works")} →</Link></li>
+              <li><Link to="/composers" className="text-osap-accent hover:underline">{t("nav.composers")} →</Link></li>
+              <li><Link to="/epochs" className="text-osap-accent hover:underline">{t("nav.epochs")} →</Link></li>
+              <li><Link to="/genres" className="text-osap-accent hover:underline">{t("nav.genres")} →</Link></li>
+              <li><Link to="/instruments" className="text-osap-accent hover:underline">{t("nav.instruments")} →</Link></li>
+              <li><Link to="/ensembles" className="text-osap-accent hover:underline">{t("nav.ensembles")} →</Link></li>
+            </ul>
+          </Card>
+        )}
         <Card title={t("home.mostAccessed")}>
           {(popular.data?.items ?? []).length === 0 ? (
-            <p className="text-sm text-osap-muted">{t("home.mostAccessedEmpty")}</p>
+            <ul className="space-y-1 text-sm">
+              <li><Link to="/obras?q=Ave+Verum" className="text-osap-accent hover:underline">Ave Verum Corpus</Link><span className="text-osap-muted"> — W. A. Mozart</span></li>
+              <li><Link to="/obras?q=Requiem" className="text-osap-accent hover:underline">Requiem</Link><span className="text-osap-muted"> — W. A. Mozart / G. Fauré</span></li>
+              <li><Link to="/obras?q=Messiah" className="text-osap-accent hover:underline">Messiah (El Mesías)</Link><span className="text-osap-muted"> — G. F. Händel</span></li>
+              <li><Link to="/obras?q=Cantique+de+Jean+Racine" className="text-osap-accent hover:underline">Cantique de Jean Racine</Link><span className="text-osap-muted"> — G. Fauré</span></li>
+              <li><Link to="/obras?q=Locus+Iste" className="text-osap-accent hover:underline">Locus Iste</Link><span className="text-osap-muted"> — A. Bruckner</span></li>
+            </ul>
           ) : (
             <ul className="space-y-1">
               {(popular.data?.items ?? []).map((work) => (
@@ -374,7 +380,17 @@ export function HomePage() {
         </Card>
         <Card title={t("home.recentlyAdded")}>
           {(recent.data ?? []).length === 0 ? (
-            <p className="text-sm text-osap-muted">{t("home.recentlyAddedEmpty")}</p>
+            <div className="space-y-2 text-sm">
+              <ul className="space-y-1">
+                <li><Link to="/composers?q=Bach" className="text-osap-accent hover:underline">Johann Sebastian Bach</Link></li>
+                <li><Link to="/composers?q=Mozart" className="text-osap-accent hover:underline">Wolfgang Amadeus Mozart</Link></li>
+                <li><Link to="/composers?q=Beethoven" className="text-osap-accent hover:underline">Ludwig van Beethoven</Link></li>
+                <li><Link to="/composers?q=Vivaldi" className="text-osap-accent hover:underline">Antonio Vivaldi</Link></li>
+              </ul>
+              <Link to="/composers" className="inline-block text-xs font-medium text-osap-accent hover:underline">
+                {t("nav.composers")} →
+              </Link>
+            </div>
           ) : (
             <ul className="space-y-1">
               {(recent.data ?? []).map((work) => (
@@ -390,7 +406,19 @@ export function HomePage() {
         </Card>
         <Card title={t("home.sourcesAvailable")}>
           {wiredSources.length === 0 ? (
-            curatingHint("/catalog", t("nav.sources"))
+            <div className="space-y-2">
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                {["IMSLP", "CPDL", "Mutopia Project", "PDMX", "OpenScore", "RISM"].map((name) => (
+                  <li key={name} className="flex items-center gap-1.5">
+                    <span className="text-green-600">✓</span>
+                    <span className="truncate">{name}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link to="/sources" className="inline-block text-xs font-medium text-osap-accent hover:underline">
+                {t("nav.sources")} →
+              </Link>
+            </div>
           ) : (
             <div className="space-y-2">
               <ul className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">

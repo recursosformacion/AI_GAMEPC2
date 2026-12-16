@@ -530,10 +530,34 @@ function inject(html, state, lang, dark) {
         `<link rel="alternate" hreflang="x-default" href="${escapeHtml(`${PUBLIC_ORIGIN}${alternatePath}`)}" />`,
       ]
     : [];
+  const ogLocaleMap = { es: "es_ES", ca: "ca_ES", fr: "fr_FR", en: "en_US", de: "de_DE" };
+  const ogTitle = meta.title ?? "OSAP — OpenMusicRepository";
+  const ogDesc = meta.description ?? "OpenMusicRepository — partituras musicales de dominio público con buscador por obra, compositor y catálogo.";
+  const ogUrl = meta.canonical ?? `${PUBLIC_ORIGIN}${alternatePath || "/"}`;
+  const ogType = alternatePath.startsWith("/composers/")
+    ? "profile"
+    : alternatePath.startsWith("/obras/")
+      ? "music.song"
+      : "website";
+  const rawImg = state.composers?.detail?.image_url;
+  const ogImage = typeof rawImg === "string" && rawImg.startsWith("https://")
+    ? rawImg
+    : `${PUBLIC_ORIGIN}/partituraEntera.png`;
   const head = [
     meta.canonical ? `<link rel="canonical" href="${escapeHtml(meta.canonical)}" />` : "",
     ...alternates,
     meta.robots ? `<meta name="robots" content="${escapeHtml(meta.robots)}" />` : "",
+    `<meta property="og:site_name" content="OpenMusicRepository" />`,
+    `<meta property="og:type" content="${ogType}" />`,
+    `<meta property="og:locale" content="${ogLocaleMap[lang] ?? "es_ES"}" />`,
+    `<meta property="og:title" content="${escapeHtml(ogTitle)}" />`,
+    `<meta property="og:description" content="${escapeHtml(ogDesc)}" />`,
+    `<meta property="og:url" content="${escapeHtml(ogUrl)}" />`,
+    `<meta property="og:image" content="${escapeHtml(ogImage)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escapeHtml(ogTitle)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(ogDesc)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(ogImage)}" />`,
     meta.jsonLd ? `<script type="application/ld+json">${safeJson(meta.jsonLd)}</script>` : "",
   ]
     .filter(Boolean)
@@ -715,8 +739,10 @@ const server = createServer(async (req, res) => {
     }
     res.writeHead(page.status, {
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-      Vary: "Accept-Language, Cookie",
+      "Cache-Control": page.status === 200
+        ? "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"
+        : "no-store",
+      Vary: "Accept-Language",
     });
     res.end(page.html);
   } catch (error) {

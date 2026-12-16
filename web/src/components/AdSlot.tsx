@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../api/ApiClient";
 import { useI18n } from "../i18n/I18n";
-import { SponsorSlot } from "./SponsorSlot";
 
 type AdSlotProps = {
   placement: string;
@@ -23,7 +22,7 @@ export function AdSlot({
   pageType,
   entityType,
   entityId,
-  fallbackPlacement,
+  fallbackPlacement: _fallbackPlacement,
   className = "",
   minHeight = 180,
   maxAds = 4,
@@ -95,12 +94,14 @@ export function AdSlot({
   }, [area.width, area.height, pageType, entityType, entityId, placement, lang, maxAds]);
 
   return (
-    <div ref={ref} className={className} style={{ minHeight }}>
+    <div
+      ref={ref}
+      className={className}
+      style={html && !failed ? { minHeight } : undefined}
+    >
       {html && !failed ? (
         <div dangerouslySetInnerHTML={{ __html: html }} />
-      ) : (
-        <SponsorSlot placement={fallbackPlacement} />
-      )}
+      ) : null}
     </div>
   );
 }
