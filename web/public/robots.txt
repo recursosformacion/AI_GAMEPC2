@@ -22,10 +22,18 @@ Disallow: /api/
 
 Sitemap: https://app.openmusicrepository.com/sitemap.xml
 
-# Crawlers agresivos de IA / scrapers (Googlebot, Bingbot, Applebot y SemrushBot siguen permitidos).
-User-agent: Claude-SearchBot
-Disallow: /
+# Buscadores de IA autorizados (búsqueda y citación, sin entrenamiento).
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
 
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+# Crawlers de entrenamiento de IA / scrapers agresivos (bloqueados).
 User-agent: ClaudeBot
 Disallow: /
 
