@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual de usuario — Conversor PDF a MusicXML (OSAP OMR)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --border: #e2e8f0;
+      --ok-bg: #dcfce7;
+      --ok-ink: #166534;
+      --warn-bg: #fef3c7;
+      --warn-ink: #92400e;
+      --bad-bg: #fee2e2;
+      --bad-ink: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    header.hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #fff;
+      padding: 40px 20px 32px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+    .hero a.back {
+      display: inline-block;
+      color: #bfdbfe;
+      text-decoration: none;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+    .hero a.back:hover { text-decoration: underline; }
+    .hero h1 { margin: 0 0 8px; font-size: 1.9rem; line-height: 1.2; }
+    .hero p { margin: 0; color: #dbeafe; max-width: 68ch; }
+    nav.toc {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin: 24px auto;
+    }
+    nav.toc strong { display: block; margin-bottom: 8px; font-size: 0.92rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    nav.toc ul { margin: 0; padding-left: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 16px; }
+    nav.toc a { color: var(--accent); text-decoration: none; }
+    nav.toc a:hover { text-decoration: underline; }
+    main { padding-bottom: 56px; }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    section h2 { margin: 0 0 12px; font-size: 1.35rem; color: #0f172a; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    section h3 { margin: 18px 0 8px; font-size: 1.05rem; color: #1e293b; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 12px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    .callout {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 14px 0;
+      font-size: 0.95rem;
+    }
+    .warn-box {
+      background: var(--warn-bg);
+      border-left: 4px solid #d97706;
+      color: #78350f;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin: 14px 0;
+      font-size: 0.95rem;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.94rem; }
+    th, td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; }
+    .b-ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .b-bad { background: var(--bad-bg); color: var(--bad-ink); }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 24px 16px 40px; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <a class="back" href="/herramientas">← Volver a Herramientas de OpenMusicRepository</a>
+      <h1>Manual de usuario: Conversión de PDF a MusicXML</h1>
+      <p>Guía práctica para transformar partituras PDF en ficheros editables (<code>.mxl</code> / <code>.musicxml</code>), revisar las diferencias compás a compás, corregirlas en el editor y publicarlas en OpenMusicRepository.</p>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <nav class="toc" aria-label="Índice">
+      <strong>Contenido</strong>
+      <ul>
+        <li><a href="#como-empezar">1. Dos formas de empezar</a></li>
+        <li><a href="#tiempos">2. Tiempos de conversión y avisos</a></li>
+        <li><a href="#comparador">3. Cómo usar el Comparador Visual</a></li>
+        <li><a href="#editor">4. Corregir en el editor y guardar</a></li>
+        <li><a href="#cuotas">5. Cuotas y créditos gratuitos</a></li>
+        <li><a href="#publicar">6. Publicar, derechos y valoración</a></li>
+      </ul>
+    </nav>
+
+    <main>
+      <section id="como-empezar">
+        <h2>1. Dos formas de empezar</h2>
+        <p>El sistema OMR (<em>Optical Music Recognition</em>) de OpenMusicRepository lee partituras escaneadas o digitales en PDF, detecta pentagramas, sistemas, claves, armadura, compás, notas y letra coral, y genera un fichero <strong>MusicXML editable</strong>.</p>
+        <ol>
+          <li><strong>Desde una obra del catálogo de OSAP:</strong> abre cualquier obra que tenga una representación en PDF disponible y pulsa <em>«Convertir a MusicXML (OMR)»</em>.</li>
+          <li><strong>Subiendo tu propio PDF:</strong> accede a la herramienta de conversión, sube un fichero PDF desde tu equipo y elige si quieres procesar toda la partitura o solo un rango de páginas (por ejemplo, <code>1-3</code>).</li>
+        </ol>
+        <div class="callout">
+          <strong>Consejo para partituras largas:</strong> si tu PDF tiene 10 o más páginas, prueba primero con las primeras 2 o 3 páginas musicales para comprobar que la calidad del escaneo es buena antes de lanzar la obra completa.
+        </div>
+      </section>
+
+      <section id="tiempos">
+        <h2>2. Tiempos de conversión y seguimiento</h2>
+        <p>El reconocimiento óptico musical con redes neuronales y OCR de letra es un proceso intensivo. Antes de comenzar, el sistema cuenta las páginas del PDF y te muestra una <strong>estimación orientativa de tiempo</strong>:</p>
+        <ul>
+          <li><strong>Obra corta (1–3 páginas):</strong> entre 1 y 4 minutos.</li>
+          <li><strong>Obra coral/piano media (4–8 páginas):</strong> entre 5 y 15 minutos.</li>
+          <li><strong>Obra extensa (10–20 páginas):</strong> puede superar los 25–40 minutos.</li>
+        </ul>
+        <p>Durante el proceso verás el progreso real (<em>página actual / total</em>). <strong>No hace falta esperar con la pantalla abierta</strong>: puedes cerrar la pestaña y volver más tarde desde <em>Mi cuenta → Mis conversiones</em>; te avisaremos cuando el resultado esté listo.</p>
+      </section>
+
+      <section id="comparador">
+        <h2>3. Cómo usar el Comparador Visual (<code>visual_diff.html</code>)</h2>
+        <p>Ningún motor OMR es perfecto al 100 %, sobre todo en fotocopias torcidas, repeticiones apretadas o pasajes virtuosísticos de piano. Para que no tengas que revisar toda la obra a ciegas, cada conversión incluye un <strong>informe visual compás a compás</strong>.</p>
+        <p>En cada tarjeta verás dos imágenes alineadas verticalmente:</p>
+        <ul>
+          <li><strong>Arriba — Original (PDF):</strong> el recorte real de ese compás en tu partitura.</li>
+          <li><strong>Abajo — Generado (Verovio):</strong> exactamente lo que ha entendido el sistema, listo para abrir en el editor.</li>
+        </ul>
+
+        <h3>Qué significan las etiquetas de color</h3>
+        <table>
+          <thead>
+            <tr><th>Etiqueta</th><th>Significado</th><th>Qué hacer</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge b-bad">Sospechoso (&lt; 52 % o error rítmico)</span></td>
+              <td>El sistema ha detectado un fallo de duración (faltan o sobran tiempos) o una diferencia visual clara respecto al original.</td>
+              <td><strong>Revisar primero.</strong> El botón <em>«Solo sospechosos»</em> los filtra y ordena de mayor a menor discrepancia.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-warn">Revisable (52 % – 74 %)</span></td>
+              <td>El compás es rítmicamente correcto, pero conviene echarle un vistazo rápido por si hay alguna alteración o nota desplazada.</td>
+              <td>Comprobación visual rápida o escuchando el compás en el editor.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-ok">Correcto (≥ 75 %)</span></td>
+              <td>Alta coincidencia visual y rítmica con el original.</td>
+              <td>Normalmente no requiere cambios.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Errores típicos que conviene buscar</h3>
+        <ul>
+          <li><strong>Silencios al inicio de un compás con repetición (<code>|:</code>):</strong> a veces el motor confunde la primera nota pegada a los puntillos de repetición y la sustituye por un silencio.</li>
+          <li><strong>Grupos irregulares (tresillos, septillos) o varias voces en un mismo pentagrama de piano:</strong> suelen provocar avisos de <em>«Faltan/sobran negras»</em>.</li>
+          <li><strong>Letra coral con sinalefas o tildes:</strong> comprueba que cada sílaba cae bajo su nota correcta y corrige cualquier carácter dudoso del OCR.</li>
+        </ul>
+      </section>
+
+      <section id="editor">
+        <h2>4. Corregir en el editor y guardar</h2>
+        <p>Al terminar la conversión, el fichero MusicXML se abre directamente en el editor integrado <strong>MuseEncore</strong> (compatible con MuseScore Studio) para que puedas:</p>
+        <ol>
+          <li>Escuchar la partitura para detectar al oído cualquier nota equivocada.</li>
+          <li>Corregir los compases marcados por el Comparador Visual (notas, silencios, alteraciones y letra).</li>
+          <li><strong>Guardar en tu cuenta o descargar el <code>.mxl</code></strong> (requiere haber iniciado sesión).</li>
+        </ol>
+      </section>
+
+      <section id="cuotas">
+        <h2>5. Cuotas de conversión y créditos gratuitos</h2>
+        <table>
+          <thead>
+            <tr><th>Tipo de usuario</th><th>Límite diario</th><th>Guardar / Descargar</th><th>Créditos extra</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Visitante sin sesión</strong></td>
+              <td>Solo vista previa</td>
+              <td>Requiere iniciar sesión</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Usuario registrado (gratuito)</strong></td>
+              <td><strong>1 conversión al día</strong></td>
+              <td>Sí</td>
+              <td><strong>+1 conversión gratuita</strong> por cada partitura revisada que publiques y sea aceptada</td>
+            </tr>
+            <tr>
+              <td><strong>Usuario suscriptor</strong></td>
+              <td><strong>5 conversiones al día</strong></td>
+              <td>Sí</td>
+              <td><strong>+1 conversión gratuita</strong> adicional por cada publicación aceptada</td>
+            </tr>
+            <tr>
+              <td><strong>Administrador</strong></td>
+              <td><strong>Sin limitaciones</strong></td>
+              <td>Sin limitaciones</td>
+              <td>—</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="publicar">
+        <h2>6. Publicar en OSAP, derechos y sistema de méritos</h2>
+        <p>Si quieres compartir tu trabajo con la comunidad (y ganar una conversión gratuita), puedes pulsar <strong>«Proponer para publicar»</strong> tras corregir la partitura en el editor:</p>
+        <ul>
+          <li><strong>Obra del catálogo:</strong> se añade tu fichero <code>.mxl</code> corregido a la obra existente.</li>
+          <li><strong>PDF propio subido:</strong> puedes autorizar la publicación tanto del <strong>PDF original como del <code>.mxl</code></strong>.</li>
+        </ul>
+
+        <div class="warn-box">
+          <strong>Requisito imprescindible de derechos:</strong> solo se aceptan para publicación obras en <strong>dominio público</strong> o creaciones propias cuyos derechos pertenezcan al usuario (o cuenten con licencia libre). Nunca publiques ediciones comerciales protegidas por copyright.
+        </div>
+
+        <h3>Control de calidad y valoración entre usuarios</h3>
+        <p>Para garantizar que el catálogo público mantenga un alto nivel musical y evitar conversiones sin revisar:</p>
+        <ol>
+          <li><strong>Filtro automático:</strong> el fichero corregido debe superar el <strong>90 % de exactitud rítmica</strong> y acompañarse de su informe visual actualizado.</li>
+          <li><strong>Revisión comunitaria por niveles:</strong>
+            <ul>
+              <li><strong>Nivel 0 (Nuevo):</strong> tus aportaciones pasan por revisión antes de publicarse y otorgar el crédito gratuito.</li>
+              <li><strong>Nivel 1 (Revisor — ≥ 3 aportaciones aceptadas con nota ≥ 4/5):</strong> puedes revisar y puntuar (1–5) las conversiones de otros usuarios usando el Comparador Visual y el reproductor.</li>
+              <li><strong>Nivel 2 (Editor verificado — ≥ 10 aceptadas, tasa de rechazo &lt; 10 %):</strong> tu voto cuenta doble; dos aprobaciones publican automáticamente la obra.</li>
+            </ul>
+          </li>
+          <li><strong>Responsabilidad compartida:</strong> si una partitura publicada recibe reportes confirmados de errores graves, se retira a revisión y se ajustan los méritos tanto del autor como de quienes la aprobaron sin comprobarla.</li>
+        </ol>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    OpenMusicRepository · <a href="/">Inicio</a> · <a href="/herramientas">Herramientas</a> · <a href="/como-funciona">Cómo funciona</a>
+  </footer>
+</body>
+</html>

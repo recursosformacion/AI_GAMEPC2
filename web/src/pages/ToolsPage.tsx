@@ -229,6 +229,31 @@ export function ToolsPage() {
         </div>
       </PageHero>
 
+      <section className="rounded-xl border border-osap-accent/30 bg-osap-accent-soft/40 p-5 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-semibold text-osap-ink">
+              {isEn
+                ? "PDF to MusicXML Converter (OSAP OMR) — User Guide"
+                : "Conversor PDF a MusicXML (OSAP OMR) — Manual de usuario"}
+            </h2>
+            <p className="mt-1 text-xs text-osap-muted">
+              {isEn
+                ? "Learn how to convert catalog or uploaded PDFs to editable MusicXML, read the visual bar-by-bar diff, edit in MuseEncore, and earn free credits by publishing reviewed scores."
+                : "Cómo convertir partituras PDF del catálogo o propias a MusicXML editable, interpretar el comparador visual compás a compás, corregirlas en MuseEncore y ganar créditos gratuitos publicando partituras revisadas."}
+            </p>
+          </div>
+          <a
+            href="/manual-omr.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-lg bg-osap-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+          >
+            {isEn ? "Open OMR Manual (HTML) ↗" : "Abrir manual OMR (HTML) ↗"}
+          </a>
+        </div>
+      </section>
+
       <div className="space-y-8">
         {CATEGORIES.map((cat) => (
           <section key={cat.id} id={cat.id} className="space-y-3">

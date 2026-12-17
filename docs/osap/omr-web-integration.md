@@ -16,6 +16,7 @@ Diseño técnico y de producto para convertir PDFs del catálogo de OSAP a Music
      - *"Esta partitura tiene N páginas. La conversión completa puede tardar ~X minutos. Puedes convertir primero un rango (p. ej. págs. 1–3) o dejarla en segundo plano; te avisaremos al terminar."*
    - Durante la conversión, la UI muestra progreso real (`página X de N · pentagrama Y de M · tiempo transcurrido`) y permite cerrar la pestaña y retomarla después en *Mi cuenta → Mis conversiones* (con notificación interna / email al finalizar).
 2. **Comprobación de cuota OMR (`osap-api`):**
+   - **Admin (`is_admin`):** **sin limitaciones** (conversiones ilimitadas, sin tope diario ni de guardado/publicación, para pruebas y moderación).
    - **Ver / probar en editor:** se puede mostrar el resultado en el editor **MuseEncore**; para **guardar o descargar** el resultado el usuario **ha de estar logado**.
    - **Usuario logado sin suscripción:** `1` conversión/guardado OMR al día + créditos gratuitos acumulados (`omr_bonus_credits`).
    - **Usuario suscrito (`donor` / plan activo):** `5` conversiones OMR al día.
