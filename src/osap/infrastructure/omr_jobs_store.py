@@ -1,0 +1,322 @@
+"""Almacén SQLite de jobs OMR, cuotas diarias (1 gratis / 5 suscrito / Admin ilimitado) y créditos bonus."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+FREE_DAILY_LIMIT = 1
+SUBSCRIBER_DAILY_LIMIT = 5
+
+
+@dataclass(frozen=True)
+class OmrQuotaStatus:
+    user_id: str | None
+    is_admin: bool
+    is_subscriber: bool
+    unlimited: bool
+    daily_limit: int
+    used_today: int
+    bonus_credits: int
+    remaining: int
+    allowed: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "user_id": self.user_id,
+            "is_admin": self.is_admin,
+            "is_subscriber": self.is_subscriber,
+            "unlimited": self.unlimited,
+            "daily_limit": self.daily_limit,
+            "used_today": self.used_today,
+            "bonus_credits": self.bonus_credits,
+            "remaining": self.remaining,
+            "allowed": self.allowed,
+        }
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _utc_day() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%d")
+
+
+class OmrJobsStore:
+    """Persistencia ligera para jobs de conversión OMR y control de cuotas."""
+
+    def __init__(self, db_path: Path | None = None) -> None:
+        env_path = os.getenv("OSAP_OMR_DB_PATH")
+        self.db_path = db_path or (Path(env_path) if env_path else Path("data/omr_jobs.db"))
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_schema(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS omr_jobs (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT,
+                    source_kind TEXT NOT NULL,
+                    work_id TEXT,
+                    representation_id TEXT,
+                    filename TEXT NOT NULL,
+                    pages_spec TEXT,
+                    publish_pdf_allowed INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    pages_total INTEGER NOT NULL DEFAULT 0,
+                    pages_done INTEGER NOT NULL DEFAULT 0,
+                    estimated_seconds INTEGER NOT NULL DEFAULT 0,
+                    summary_json TEXT,
+                    error_message TEXT,
+                    created_at TEXT NOT NULL,
+                    finished_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_omr_jobs_user ON omr_jobs(user_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS omr_credits (
+                    user_id TEXT PRIMARY KEY,
+                    bonus_credits INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS omr_usage (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    job_id TEXT NOT NULL,
+                    used_bonus INTEGER NOT NULL DEFAULT 0,
+                    day_utc TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_omr_usage_user_day ON omr_usage(user_id, day_utc);
+                """
+            )
+
+    def quota_status(
+        self,
+        *,
+        user_id: str | None,
+        is_admin: bool,
+        is_subscriber: bool,
+    ) -> OmrQuotaStatus:
+        if is_admin:
+            return OmrQuotaStatus(
+                user_id=user_id,
+                is_admin=True,
+                is_subscriber=True,
+                unlimited=True,
+                daily_limit=999999,
+                used_today=0,
+                bonus_credits=0,
+                remaining=999999,
+                allowed=True,
+            )
+        if not user_id:
+            return OmrQuotaStatus(
+                user_id=None,
+                is_admin=False,
+                is_subscriber=False,
+                unlimited=False,
+                daily_limit=0,
+                used_today=0,
+                bonus_credits=0,
+                remaining=0,
+                allowed=False,
+            )
+        daily_limit = SUBSCRIBER_DAILY_LIMIT if is_subscriber else FREE_DAILY_LIMIT
+        day = _utc_day()
+        with self._connect() as conn:
+            row_used = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM omr_usage WHERE user_id = ? AND day_utc = ? AND used_bonus = 0",
+                (user_id, day),
+            ).fetchone()
+            used_today = int(row_used["cnt"]) if row_used else 0
+            row_bonus = conn.execute(
+                "SELECT bonus_credits FROM omr_credits WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            bonus = int(row_bonus["bonus_credits"]) if row_bonus else 0
+
+        daily_left = max(0, daily_limit - used_today)
+        remaining = daily_left + max(0, bonus)
+        return OmrQuotaStatus(
+            user_id=user_id,
+            is_admin=False,
+            is_subscriber=is_subscriber,
+            unlimited=False,
+            daily_limit=daily_limit,
+            used_today=used_today,
+            bonus_credits=bonus,
+            remaining=remaining,
+            allowed=remaining > 0,
+        )
+
+    def consume_quota(
+        self,
+        *,
+        user_id: str | None,
+        is_admin: bool,
+        is_subscriber: bool,
+        job_id: str,
+    ) -> OmrQuotaStatus:
+        status = self.quota_status(user_id=user_id, is_admin=is_admin, is_subscriber=is_subscriber)
+        if is_admin or not user_id or not status.allowed:
+            return status
+
+        use_bonus = status.used_today >= status.daily_limit
+        now = _utc_now()
+        with self._connect() as conn:
+            if use_bonus:
+                conn.execute(
+                    "UPDATE omr_credits SET bonus_credits = MAX(0, bonus_credits - 1), "
+                    "updated_at = ? WHERE user_id = ?",
+                    (now, user_id),
+                )
+            conn.execute(
+                "INSERT INTO omr_usage (user_id, job_id, used_bonus, day_utc, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user_id, job_id, 1 if use_bonus else 0, _utc_day(), now),
+            )
+        return self.quota_status(user_id=user_id, is_admin=is_admin, is_subscriber=is_subscriber)
+
+    def grant_bonus_credit(self, user_id: str, amount: int = 1) -> int:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO omr_credits (user_id, bonus_credits, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    bonus_credits = bonus_credits + excluded.bonus_credits,
+                    updated_at = excluded.updated_at
+                """,
+                (user_id, amount, now),
+            )
+            row = conn.execute("SELECT bonus_credits FROM omr_credits WHERE user_id = ?", (user_id,)).fetchone()
+            return int(row["bonus_credits"]) if row else amount
+
+    def create_job(
+        self,
+        *,
+        job_id: str,
+        user_id: str | None,
+        source_kind: str,
+        filename: str,
+        pages_spec: str | None,
+        work_id: str | None = None,
+        representation_id: str | None = None,
+        publish_pdf_allowed: bool = False,
+        estimated_seconds: int = 0,
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO omr_jobs (
+                    id, user_id, source_kind, work_id, representation_id, filename, pages_spec,
+                    publish_pdf_allowed, status, estimated_seconds, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)
+                """,
+                (
+                    job_id,
+                    user_id,
+                    source_kind,
+                    work_id,
+                    representation_id,
+                    filename,
+                    pages_spec,
+                    1 if publish_pdf_allowed else 0,
+                    estimated_seconds,
+                    now,
+                ),
+            )
+        return self.get_job(job_id) or {"job_id": job_id, "status": "queued"}
+
+    def update_job(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        pages_total: int = 0,
+        pages_done: int = 0,
+        summary: dict[str, Any] | None = None,
+        error_message: str | None = None,
+    ) -> dict[str, Any] | None:
+        finished_at = _utc_now() if status in ("ready", "failed") else None
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE omr_jobs
+                SET status = ?,
+                    pages_total = ?,
+                    pages_done = ?,
+                    summary_json = COALESCE(?, summary_json),
+                    error_message = ?,
+                    finished_at = COALESCE(finished_at, ?)
+                WHERE id = ?
+                """,
+                (
+                    status,
+                    pages_total,
+                    pages_done,
+                    json.dumps(summary, ensure_ascii=False) if summary is not None else None,
+                    error_message,
+                    finished_at,
+                    job_id,
+                ),
+            )
+        return self.get_job(job_id)
+
+    def _row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        summary_raw = row["summary_json"]
+        summary = json.loads(summary_raw) if summary_raw else None
+        return {
+            "job_id": row["id"],
+            "user_id": row["user_id"],
+            "source_kind": row["source_kind"],
+            "work_id": row["work_id"],
+            "representation_id": row["representation_id"],
+            "filename": row["filename"],
+            "pages_spec": row["pages_spec"],
+            "publish_pdf_allowed": bool(row["publish_pdf_allowed"]),
+            "status": row["status"],
+            "pages_total": int(row["pages_total"]),
+            "pages_done": int(row["pages_done"]),
+            "estimated_seconds": int(row["estimated_seconds"]),
+            "summary": summary,
+            "error": row["error_message"],
+            "created_at": row["created_at"],
+            "finished_at": row["finished_at"],
+        }
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM omr_jobs WHERE id = ?", (job_id,)).fetchone()
+            return self._row_to_dict(row) if row else None
+
+    def list_jobs(self, *, user_id: str | None, is_admin: bool, limit: int = 20) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if is_admin:
+                rows = conn.execute(
+                    "SELECT * FROM omr_jobs ORDER BY created_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            elif user_id:
+                rows = conn.execute(
+                    "SELECT * FROM omr_jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+                    (user_id, limit),
+                ).fetchall()
+            else:
+                return []
+            return [self._row_to_dict(r) for r in rows]

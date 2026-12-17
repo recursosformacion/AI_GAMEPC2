@@ -52,6 +52,7 @@ const AuthCallbackPage = lazy(() => import("../pages/AuthCallbackPage").then((m)
 const CollaboratorsPage = lazy(() => import("../pages/CollaboratorsPage").then((m) => ({ default: m.CollaboratorsPage })));
 const HowItWorksPage = lazy(() => import("../pages/HowItWorksPage").then((m) => ({ default: m.HowItWorksPage })));
 const ToolsPage = lazy(() => import("../pages/ToolsPage").then((m) => ({ default: m.ToolsPage })));
+const ConvertPdfPage = lazy(() => import("../pages/ConvertPdfPage").then((m) => ({ default: m.ConvertPdfPage })));
 const ForComposersPage = lazy(() => import("../pages/ForComposersPage").then((m) => ({ default: m.ForComposersPage })));
 const CollectionsPage = lazy(() => import("../pages/CollectionsPage").then((m) => ({ default: m.CollectionsPage })));
 const CandidatesPage = lazy(() => import("../pages/CandidatesPage").then((m) => ({ default: m.CandidatesPage })));
@@ -139,6 +140,7 @@ export function AppRoutes() {
           <Route path="/about/how-it-works" element={<HowItWorksPage />} />
           <Route path="/herramientas" element={<ToolsPage />} />
           <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/convertir-pdf" element={<ConvertPdfPage />} />
           <Route path="/para-compositores" element={<ForComposersPage />} />
           <Route path="/for-composers" element={<ForComposersPage />} />
           <Route path="/colecciones" element={<CollectionsPage />} />

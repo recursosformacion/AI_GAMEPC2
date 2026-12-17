@@ -88,9 +88,11 @@ const NAV_GROUPS: readonly NavGroup[] = [
     id: "participate",
     label: "Participar",
     items: [
+      { to: "/convertir-pdf", label: "Convertir PDF a MusicXML" },
       { to: "/mis/aportaciones", label: "Mis aportaciones" },
       { to: "/activity", key: "nav.activity" },
       { to: "/corrections?kind=contact", key: "nav.contact", dividerBefore: true },
+      { to: "/manual-omr.html", label: "Manual conversor PDF → MXL", external: true, newTab: true },
       { to: "/manual/", key: "nav.manual", external: true, newTab: true },
       { to: "/about", key: "nav.about" },
       { to: "/support", key: "nav.support" },

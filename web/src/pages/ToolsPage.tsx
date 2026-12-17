@@ -243,14 +243,22 @@ export function ToolsPage() {
                 : "Cómo convertir partituras PDF del catálogo o propias a MusicXML editable, interpretar el comparador visual compás a compás, corregirlas en MuseEncore y ganar créditos gratuitos publicando partituras revisadas."}
             </p>
           </div>
-          <a
-            href="/manual-omr.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 rounded-lg bg-osap-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
-          >
-            {isEn ? "Open OMR Manual (HTML) ↗" : "Abrir manual OMR (HTML) ↗"}
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/convertir-pdf"
+              className="shrink-0 rounded-lg bg-osap-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+            >
+              {isEn ? "Open PDF → MXL Converter" : "Abrir conversor PDF → MXL"}
+            </Link>
+            <a
+              href="/manual-omr.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 rounded-lg border border-osap-accent px-4 py-2 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
+            >
+              {isEn ? "Open OMR Manual (HTML) ↗" : "Abrir manual OMR (HTML) ↗"}
+            </a>
+          </div>
         </div>
       </section>
 

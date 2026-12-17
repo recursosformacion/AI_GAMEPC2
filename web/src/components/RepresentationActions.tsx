@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import type { RepresentationLike } from "../lib/representations";
 import { getRepresentationActions } from "../lib/representations";
 
@@ -62,6 +63,11 @@ export function RepresentationActions({
   };
   const openHref = variant === "icons" ? actions.webHref : actions.externalHref;
   const external = actions.externalHref;
+  const isPdf = (representation.format ?? "").toLowerCase() === "pdf";
+  const convertHref =
+    isPdf && actions.downloadHref
+      ? `/convertir-pdf?pdf=${encodeURIComponent(actions.downloadHref)}&title=${encodeURIComponent(workTitle ?? "")}`
+      : null;
 
   if (variant === "icons") {
     const iconClass =
@@ -98,6 +104,11 @@ export function RepresentationActions({
         <a href={actions.downloadHref} download target="_blank" rel="noreferrer" className="rounded border border-osap-accent px-3 py-1.5 text-sm text-osap-accent">
           {text.download}
         </a>
+      ) : null}
+      {convertHref ? (
+        <Link to={convertHref} className="rounded border border-osap-border-strong px-3 py-1.5 text-sm text-osap-ink hover:bg-osap-accent-soft">
+          Pasar a MusicXML
+        </Link>
       ) : null}
       {showWeb && external ? (
         <a href={external} target="_blank" rel="noreferrer" className="rounded border border-osap-accent px-3 py-1.5 text-sm text-osap-accent">
