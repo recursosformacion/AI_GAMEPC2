@@ -1,4 +1,4 @@
-# Deploy de OSAP a producción (app.openmusicrepository.com)
+﻿# Deploy de OSAP a producción (app.openmusicrepository.com)
 #
 #   - Construye el frontend (web/dist) localmente.
 #   - Empaqueta el backend (src/, providers/, resources/, run.py, pyproject.toml).
@@ -44,9 +44,13 @@ Pop-Location
 
 Write-Host "== [2/6] Empaquetando backend, SPA y SSR ==" -ForegroundColor Cyan
 Push-Location $root
+$backendPaths = @("src", "script", "pyproject.toml")
+foreach ($opt in @("providers", "resources", "lexicon")) {
+    if (Test-Path (Join-Path $root $opt)) { $backendPaths += $opt }
+}
 tar -czf (Join-Path $tmp "backend.tar.gz") `
     --exclude="__pycache__" --exclude="*.pyc" `
-    src providers resources lexicon script pyproject.toml
+    @backendPaths
 if ($LASTEXITCODE -ne 0) { Fail "tar backend falló" }
 tar -czf (Join-Path $tmp "dist.tar.gz") --exclude=*maintenance.flag --exclude=*maintenance.token -C (Join-Path $root "web\dist") .
 if ($LASTEXITCODE -ne 0) { Fail "tar dist falló" }
@@ -75,7 +79,7 @@ if ($LASTEXITCODE -ne 0) { Fail "scp vhost falló" }
 Write-Host "== [4/6] Extrayendo en el servidor y reiniciando ==" -ForegroundColor Cyan
 $configStep = if ($WithConfig) { "cp -f ~/deploy_tmp/osap.production.toml $BackendDir/osap.toml && " } else { "test -f $BackendDir/osap.toml && " }
 $remoteCmd = "set -e; $configStep cd $BackendDir && tar -xzf ~/deploy_tmp/backend.tar.gz && " +
-    ".venv/bin/pip install --quiet PyMySQL requests Jinja2 PyJWT cryptography && " +
+    ".venv/bin/pip install --quiet PyMySQL requests Jinja2 PyJWT cryptography python-multipart && " +
     "rm -rf web/dist-ssr && mkdir -p web/dist-ssr && tar -xzf ~/deploy_tmp/dist-ssr.tar.gz -C web/dist-ssr && " +
     "cp ~/deploy_tmp/server.mjs web/ssr/server.mjs && " +
     "cd $SpaDir && rm -rf assets index.html manual && tar -xzf ~/deploy_tmp/dist.tar.gz && " +
