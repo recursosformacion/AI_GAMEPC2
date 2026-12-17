@@ -366,12 +366,23 @@ async function prefetch(pathname, searchParams) {
       workDescription +=
         " Consulta la ficha para ver compositor, época, instrumentación y fuentes.";
     }
+    const workObj = sheet.data?.work ?? {};
+    const repsList = Array.isArray(sheet.data?.representations) ? sheet.data.representations : [];
+    const hasMetadata = Boolean(
+      workObj.description ||
+        workObj.catalogue ||
+        workObj.instrumentation ||
+        workObj.year ||
+        workObj.epoch ||
+        workObj.musical_key,
+    );
+    const isThinWork = repsList.length === 0 || (repsList.length <= 1 && !hasMetadata);
     state.meta = {
       title: `${title}${catalogue}${composer} — Partituras | OpenMusicRepository`,
       description: truncate(workDescription),
       canonical: `${PUBLIC_ORIGIN}${canonicalPath}`,
       canonicalPath,
-      robots: "index, follow",
+      robots: isThinWork ? "noindex, follow" : "index, follow",
       jsonLd: {
         "@context": "https://schema.org",
         "@type": "MusicComposition",

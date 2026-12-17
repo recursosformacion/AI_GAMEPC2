@@ -14,10 +14,11 @@ function canonicalWorkId(raw: string): string {
 }
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
+  if (value === null || value === undefined || value === "") return null;
   return (
     <div className="min-w-0">
       <dt className="text-[11px] font-semibold uppercase tracking-wide text-osap-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm text-osap-ink">{value === 0 ? "0" : value || "—"}</dd>
+      <dd className="mt-0.5 break-words text-sm text-osap-ink">{value === 0 ? "0" : value}</dd>
     </div>
   );
 }
@@ -98,7 +99,6 @@ export function WorkPage() {
   const musicalKey = d?.musical_key ?? work.musical_key;
   const description = d?.description ?? work.description;
   const formatCount = new Set(sheet.representations.map((r) => r.format)).size;
-  const workId = d?.id;
   const stats = work.stats;
   const videosWorkId = work.work_id ?? canonicalId;
 
@@ -124,7 +124,6 @@ export function WorkPage() {
       ? d.parts_names.join(", ")
       : work.ensembles;
   const updated = d?.updated_at ?? work.updated_at;
-  const created = d?.created_at;
 
   return (
     <div className="space-y-4">
@@ -202,53 +201,63 @@ export function WorkPage() {
         <div className="space-y-4 p-4">
           {tab === "resumen" ? (
             <>
+              <p className="text-sm leading-relaxed text-osap-ink">
+                <strong>{work.title}</strong>
+                {catalogue ? ` (${catalogue})` : ""}
+                {composerText ? ` es una obra de ${composerText}` : " es una obra del catálogo"}
+                {work.epoch ? ` (${work.epoch})` : ""}
+                {year != null ? `, fechada en ${year}` : ""}
+                {musicalKey ? `, en tonalidad de ${musicalKey}` : ""}
+                {d?.instrumentation ?? work.instrumentation
+                  ? `, para ${d?.instrumentation ?? work.instrumentation}`
+                  : ""}
+                .{" "}
+                {sheet.representations.length > 0
+                  ? `Disponible en ${sheet.representations.length} ${
+                      sheet.representations.length === 1 ? "edición o recurso" : "ediciones y recursos"
+                    }${providers.length > 0 ? ` procedentes de ${providers.join(", ")}` : ""}.`
+                  : ""}
+              </p>
+
               <Fieldset title="Datos de la obra">
                 <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <Field label={composerText ? "Compositor" : "Compositor / atribución"} value={composerField} />
                   {attributionExtra ? <Field label="Atribución / notas" value={attributionExtra} /> : null}
-                  
                   <Field label="Catálogo" value={catalogue} />
                   <Field label="Año" value={year} />
                   <Field label="Tonalidad" value={musicalKey} />
                   <Field label="Época" value={work.epoch} />
                   <Field label="Descripción" value={description} />
-                  <Field label="ID de obra" value={workId} />
+                  <Field label="Instrumentación" value={d?.instrumentation ?? work.instrumentation} />
                   <Field label="ID de índice" value={work.work_id} />
                 </dl>
               </Fieldset>
 
-              <Fieldset title="Características">
-                <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Duración" value={duration} />
-                  <Field label="Compases" value={measures} />
-                  <Field label="Páginas" value={pages} />
-                  <Field label="Partes" value={parts} />
-                  <Field label="Complejidad" value={complexity} />
-                  <Field label="Licencia" value={license} />
-                  <Field label="Géneros" value={genres} />
-                  <Field label="Tags" value={tags} />
-                  <Field label="Instrumentación" value={d?.instrumentation ?? work.instrumentation} />
-                </dl>
-              </Fieldset>
-
-              <Fieldset title="Ensembles">
-                <dl className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Ensembles" value={ensembles} />
-                </dl>
-              </Fieldset>
+              {(duration || measures || pages || parts || complexity || license || genres || tags || ensembles) ? (
+                <Fieldset title="Características">
+                  <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <Field label="Duración" value={duration} />
+                    <Field label="Compases" value={measures} />
+                    <Field label="Páginas" value={pages} />
+                    <Field label="Partes" value={parts} />
+                    <Field label="Complejidad" value={complexity} />
+                    <Field label="Licencia" value={license} />
+                    <Field label="Géneros" value={genres} />
+                    <Field label="Tags" value={tags} />
+                    <Field label="Ensembles" value={ensembles} />
+                  </dl>
+                </Fieldset>
+              ) : null}
 
               <Fieldset title="Estadísticas">
                 <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <Field label="Creado" value={created} />
-                  <Field label="Actualizado" value={updated} />
                   <Field label="Representaciones" value={sheet.representations.length} />
                   <Field label="Proveedores" value={providers.length} />
-                  <Field label="Fuentes" value={work.source_count} />
+                  <Field label="Formatos" value={formatCount} />
                   <Field label="Consultas" value={stats?.consults} />
                   <Field label="Descargas" value={stats?.downloads} />
                   <Field label="Última actividad" value={stats?.last_day} />
-                  <Field label="Formatos" value={formatCount} />
-                  
+                  <Field label="Actualizado" value={updated} />
                 </dl>
               </Fieldset>
             </>
