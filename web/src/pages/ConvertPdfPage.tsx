@@ -160,10 +160,6 @@ export function ConvertPdfPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!user || !token) {
-      setError("Inicia sesión en la parte superior para lanzar y guardar conversiones OMR.");
-      return;
-    }
     if (!file && !catalogPdfUrl) {
       setError("Selecciona un fichero PDF desde tu equipo.");
       return;
@@ -267,7 +263,7 @@ export function ConvertPdfPage() {
               {quota.unlimited
                 ? "Cuota: Admin (sin limitaciones)"
                 : !user
-                  ? "Inicia sesión para convertir y guardar (1/día gratis · 5/día suscriptores)"
+                  ? `Visitante: ${quota.used_today}/${quota.daily_limit} conversión/descarga hoy (inicia sesión para guardar o publicar)`
                   : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Créditos extra: ${quota.bonus_credits}`}
             </span>
           ) : null}
@@ -353,7 +349,7 @@ export function ConvertPdfPage() {
               />
               Generar Comparador Visual (original vs. generado)
             </label>
-            {file ? (
+            {file && user ? (
               <label className="inline-flex items-center gap-2">
                 <input
                   type="checkbox"

@@ -108,6 +108,7 @@ class OmrJobsStore:
         self,
         *,
         user_id: str | None,
+        client_ip: str | None = None,
         is_admin: bool,
         is_subscriber: bool,
     ) -> OmrQuotaStatus:
@@ -123,38 +124,31 @@ class OmrJobsStore:
                 remaining=999999,
                 allowed=True,
             )
-        if not user_id:
-            return OmrQuotaStatus(
-                user_id=None,
-                is_admin=False,
-                is_subscriber=False,
-                unlimited=False,
-                daily_limit=0,
-                used_today=0,
-                bonus_credits=0,
-                remaining=0,
-                allowed=False,
-            )
-        daily_limit = SUBSCRIBER_DAILY_LIMIT if is_subscriber else FREE_DAILY_LIMIT
+        # Anónimo: 1 conversión y descarga al día identificada por IP (sin guardar ni publicar)
+        effective_key = user_id or (f"anon:{client_ip}" if client_ip else "anon:unknown")
+        is_anon = user_id is None
+        daily_limit = FREE_DAILY_LIMIT if is_anon else (SUBSCRIBER_DAILY_LIMIT if is_subscriber else FREE_DAILY_LIMIT)
         day = _utc_day()
         with self._connect() as conn:
             row_used = conn.execute(
                 "SELECT COUNT(*) AS cnt FROM omr_usage WHERE user_id = ? AND day_utc = ? AND used_bonus = 0",
-                (user_id, day),
+                (effective_key, day),
             ).fetchone()
             used_today = int(row_used["cnt"]) if row_used else 0
-            row_bonus = conn.execute(
-                "SELECT bonus_credits FROM omr_credits WHERE user_id = ?",
-                (user_id,),
-            ).fetchone()
-            bonus = int(row_bonus["bonus_credits"]) if row_bonus else 0
+            bonus = 0
+            if not is_anon:
+                row_bonus = conn.execute(
+                    "SELECT bonus_credits FROM omr_credits WHERE user_id = ?",
+                    (effective_key,),
+                ).fetchone()
+                bonus = int(row_bonus["bonus_credits"]) if row_bonus else 0
 
         daily_left = max(0, daily_limit - used_today)
         remaining = daily_left + max(0, bonus)
         return OmrQuotaStatus(
             user_id=user_id,
             is_admin=False,
-            is_subscriber=is_subscriber,
+            is_subscriber=is_subscriber and not is_anon,
             unlimited=False,
             daily_limit=daily_limit,
             used_today=used_today,
@@ -167,28 +161,34 @@ class OmrJobsStore:
         self,
         *,
         user_id: str | None,
+        client_ip: str | None = None,
         is_admin: bool,
         is_subscriber: bool,
         job_id: str,
     ) -> OmrQuotaStatus:
-        status = self.quota_status(user_id=user_id, is_admin=is_admin, is_subscriber=is_subscriber)
-        if is_admin or not user_id or not status.allowed:
+        status = self.quota_status(
+            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=is_subscriber
+        )
+        if is_admin or not status.allowed:
             return status
 
-        use_bonus = status.used_today >= status.daily_limit
+        effective_key = user_id or (f"anon:{client_ip}" if client_ip else "anon:unknown")
+        use_bonus = (user_id is not None) and (status.used_today >= status.daily_limit)
         now = _utc_now()
         with self._connect() as conn:
             if use_bonus:
                 conn.execute(
                     "UPDATE omr_credits SET bonus_credits = MAX(0, bonus_credits - 1), "
                     "updated_at = ? WHERE user_id = ?",
-                    (now, user_id),
+                    (now, effective_key),
                 )
             conn.execute(
                 "INSERT INTO omr_usage (user_id, job_id, used_bonus, day_utc, created_at) VALUES (?, ?, ?, ?, ?)",
-                (user_id, job_id, 1 if use_bonus else 0, _utc_day(), now),
+                (effective_key, job_id, 1 if use_bonus else 0, _utc_day(), now),
             )
-        return self.quota_status(user_id=user_id, is_admin=is_admin, is_subscriber=is_subscriber)
+        return self.quota_status(
+            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=is_subscriber
+        )
 
     def grant_bonus_credit(self, user_id: str, amount: int = 1) -> int:
         now = _utc_now()

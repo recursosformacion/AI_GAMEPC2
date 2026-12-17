@@ -154,11 +154,15 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         response_model=None,
     )
     def omr_status(
+        request: Request,
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object]:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
+        client_ip = _shared._client_ip(request)
         sub = _is_subscriber(ctx, user_id)
-        quota = store.quota_status(user_id=user_id, is_admin=is_admin, is_subscriber=sub)
+        quota = store.quota_status(
+            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=sub
+        )
 
         service_online = False
         queue_pending = 0
@@ -203,6 +207,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         response_model=None,
     )
     async def omr_create_job(
+        request: Request,
         response: Response,
         file: Annotated[UploadFile | None, File()] = None,
         source_url: Annotated[str | None, Form()] = None,
@@ -216,23 +221,27 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
-        if not user_id and not is_admin:
+        client_ip = _shared._client_ip(request)
+        # Usuarios no logados: pueden convertir y descargar 1/día por IP, pero NO incorporar/publicar ni guardar
+        if not user_id and not is_admin and publish_pdf_allowed:
             return ctx.fail(
                 401,
                 response,
                 "UNAUTHORIZED",
-                "Inicia sesión para convertir y guardar partituras a MusicXML.",
+                "Inicia sesión para poder guardar en tu cuenta o proponer la publicación en OSAP.",
             )
 
         sub = _is_subscriber(ctx, user_id)
-        quota = store.quota_status(user_id=user_id, is_admin=is_admin, is_subscriber=sub)
+        quota = store.quota_status(
+            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=sub
+        )
         if not quota.allowed:
             return ctx.fail(
                 429,
                 response,
                 "OMR_QUOTA_EXCEEDED",
                 f"Has alcanzado tu cuota diaria de conversiones OMR ({quota.daily_limit}/día). "
-                "Publica una partitura revisada para ganar +1 crédito gratuito o suscríbete (5/día).",
+                "Inicia sesión y publica una partitura revisada para ganar +1 crédito gratuito, o suscríbete (5/día).",
             )
 
         pdf_bytes: bytes
@@ -302,10 +311,12 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             pages_spec=pages or None,
             work_id=work_id,
             representation_id=representation_id,
-            publish_pdf_allowed=publish_pdf_allowed,
+            publish_pdf_allowed=publish_pdf_allowed if user_id else False,
             estimated_seconds=int(est["estimated_seconds"]),
         )
-        new_quota = store.consume_quota(user_id=user_id, is_admin=is_admin, is_subscriber=sub, job_id=job_id)
+        new_quota = store.consume_quota(
+            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=sub, job_id=job_id
+        )
         return ctx.ok({"job": job, "estimate": est, "quota": new_quota.to_dict()})
 
     @router.get(
@@ -372,8 +383,6 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
-        if download and not user_id and not is_admin:
-            return ctx.fail(401, response, "UNAUTHORIZED", "Inicia sesión para descargar el MusicXML.")
         job = store.get_job(job_id)
         if job is None:
             return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
