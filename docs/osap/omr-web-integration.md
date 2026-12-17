@@ -6,22 +6,32 @@ Diseño técnico y de producto para convertir PDFs del catálogo de OSAP a Music
 
 ## 1. Flujo de usuario (extremo a extremo)
 
-1. **Origen (ficha de obra en OSAP):** en una representación PDF pública/accesible, el usuario pulsa **"Convertir a MusicXML (OMR)"**.
-   - Si no está logado → se pide login antes de lanzar o guardar.
+### Dos orígenes soportados
+- **A. Desde el catálogo OSAP:** en la ficha de una obra con representación PDF accesible, el usuario pulsa **"Convertir a MusicXML (OMR)"**.
+- **B. PDF subido por el usuario:** desde una página dedicada (`/convertir-pdf` o desde *Mis aportaciones*), el usuario sube su propio PDF local.
+
+### Pasos comunes
+1. **Estimación previa y aviso de tiempo (anti-"colgado"):**
+   - Antes de lanzar la conversión, el backend lee el número de páginas del PDF en <200 ms y muestra un aviso claro si la pieza es larga (>3 páginas):
+     - *"Esta partitura tiene N páginas. La conversión completa puede tardar ~X minutos. Puedes convertir primero un rango (p. ej. págs. 1–3) o dejarla en segundo plano; te avisaremos al terminar."*
+   - Durante la conversión, la UI muestra progreso real (`página X de N · pentagrama Y de M · tiempo transcurrido`) y permite cerrar la pestaña y retomarla después en *Mi cuenta → Mis conversiones* (con notificación interna / email al finalizar).
 2. **Comprobación de cuota OMR (`osap-api`):**
-   - **Usuario logado sin suscripción:** `1` conversión OMR al día + créditos gratuitos acumulados (`omr_bonus_credits`).
+   - **Ver / probar en editor:** se puede mostrar el resultado en el editor **MuseEncore**; para **guardar o descargar** el resultado el usuario **ha de estar logado**.
+   - **Usuario logado sin suscripción:** `1` conversión/guardado OMR al día + créditos gratuitos acumulados (`omr_bonus_credits`).
    - **Usuario suscrito (`donor` / plan activo):** `5` conversiones OMR al día.
    - Si no tiene cuota disponible → `429 QUOTA_EXCEEDED` con aviso claro (suscripción o ganar un crédito publicando una conversión revisada).
 3. **Cola de conversión asíncrona (`osap-api` → `osap-omr`):**
    - `osap-api` crea un `omr_job` (`queued → running → ready | failed`) y envía el PDF al microservicio interno `osap-omr serve` (`POST /v1/jobs`).
-   - El frontend muestra progreso en tiempo real (`página X de N`) consultando `GET /api/v1/omr/jobs/{job_id}`.
+   - El frontend muestra progreso en tiempo real consultando `GET /api/v1/omr/jobs/{job_id}`.
 4. **Revisión y edición en `MuseEncore`:**
    - Al terminar, el usuario abre el `.mxl` generado directamente en el **editor `MuseEncore`** acompañado del panel **`visual_diff.html`** (comparación óptica compás a compás con Verovio, ordenado por los compases sospechosos).
    - El usuario corrige los errores en el editor y puede:
-     - **Guardar en su cuenta / Descargar `.mxl`** (solo usuario logado).
-     - **Proponer para publicar en OSAP** (se crea una aportación en `contributions` vinculada al `omr_job` con el `.mxl` editado).
+     - **Guardar en su cuenta / Descargar `.mxl`** (exige usuario logado y consume 1 unidad de cuota diaria o 1 crédito bonus).
+     - **Proponer para publicar en OSAP:**
+       - Si venía del catálogo → propone añadir el `.mxl` corregido a la obra existente (`contributions`).
+       - Si subió su propio PDF → puede autorizar la publicación **tanto del PDF como del `.mxl`** (declarando explícitamente dominio público o titularidad de derechos, con título/compositor).
 5. **Publicación y crédito gratuito:**
-   - Cuando la aportación es **aceptada**, se publica en el catálogo bajo la obra original y el usuario recibe **`+1` crédito OMR gratuito** (sin caducidad diaria, consumido cuando agote su cuota base).
+   - Cuando la aportación es **aceptada** (revisión de calidad + verificación de derechos), se publica en el catálogo y el usuario recibe **`+1` crédito OMR gratuito** (sin caducidad diaria, consumido cuando agote su cuota base).
 
 ---
 
@@ -58,13 +68,19 @@ Cada usuario acumula puntos de mérito (`karma`) y un nivel automático:
 -- 1. Jobs de conversión OMR
 CREATE TABLE omr_jobs (
     id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
+    user_id TEXT,                      -- nullable para prueba anónima (guardar/publicar exige login)
+    source_kind TEXT NOT NULL,         -- catalog_pdf | user_upload
     work_id TEXT,
     representation_id TEXT,
-    source_pdf_url TEXT NOT NULL,
+    source_pdf_url TEXT,
+    uploaded_pdf_path TEXT,            -- si el usuario subió su propio PDF
+    publish_pdf_allowed INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL,              -- queued | running | ready | failed
     pages_total INTEGER DEFAULT 0,
     pages_done INTEGER DEFAULT 0,
+    staves_total INTEGER DEFAULT 0,
+    staves_done INTEGER DEFAULT 0,
+    estimated_seconds INTEGER DEFAULT 0,
     result_mxl_path TEXT,
     audit_json TEXT,
     visual_diff_path TEXT,
