@@ -454,6 +454,10 @@ async function prefetch(pathname, searchParams) {
       title: "Herramientas y formatos de partitura | OpenMusicRepository",
       description: "Software libre y gratuito para abrir, editar, ensayar y convertir partituras MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum y MIDI.",
     },
+    "/convertir-pdf": {
+      title: "Convertir PDF musical a MusicXML y adaptar partituras | OpenMusicRepository",
+      description: "Convierte partituras PDF en MusicXML editable con OCR de letra coral, comparador óptico compás a compás, editor MuseEncore y adaptador automático a SATB, SSA, TTBB, cuarteto de cuerda, orquesta y piano.",
+    },
     "/tools": {
       title: "Music Score Tools & Formats | OpenMusicRepository",
       description: "Free and open-source tools to open, edit, rehearse and convert MusicXML, MXL, PDF, ABC, LilyPond, MEI, Humdrum and MIDI scores.",
@@ -701,7 +705,7 @@ const server = createServer(async (req, res) => {
     /^\/obras\/[^/]+(?:\/[^/]+)?\/?$/.test(pathname) ||
     /^\/representacion\/[^/]+\/?$/.test(pathname) ||
     /^\/(genres|catalogues|epochs|ensembles|instruments)\/?$/.test(pathname) ||
-    /^\/(discover|explore|catalog|sources|support|collaborators|about(\/how-it-works)?|amigos(\/(corales|eventos|articulos))?|colecciones(\/[^/]+)?|para-compositores|for-composers|herramientas|tools)\/?$/.test(pathname);
+    /^\/(discover|explore|catalog|sources|support|collaborators|about(\/how-it-works)?|amigos(\/(corales|eventos|articulos))?|colecciones(\/[^/]+)?|para-compositores|for-composers|herramientas|tools|convertir-pdf)\/?$/.test(pathname);
   if (!isPublic) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("not found");

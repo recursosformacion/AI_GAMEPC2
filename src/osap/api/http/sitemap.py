@@ -64,6 +64,8 @@ _STATIC_PATHS: tuple[str, ...] = (
     "/about",
     "/about/how-it-works",
     "/herramientas",
+    "/convertir-pdf",
+    "/manual-omr.html",
     "/para-compositores",
     "/colecciones",
     "/colecciones/partituras-corales-satb",
