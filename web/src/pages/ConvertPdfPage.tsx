@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
-import { chorusBaseUrl } from "../lib/chorus";
 import { useAuth } from "../state/auth";
 
 interface QuotaInfo {
@@ -344,13 +343,18 @@ export function ConvertPdfPage() {
     }
   };
 
-  const openInMuseEncore = (jobId: string) => {
+  const openInMuseEncore = (jobId: string, filename?: string) => {
+    const stem = (filename || "partitura")
+      .replace(/\.pdf$/i, "")
+      .replace(/[^a-zA-Z0-9._-]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "partitura";
     const source = new URL(
-      `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/musicxml?view=1`,
+      `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml?view=1`,
       window.location.origin,
     ).toString();
+    // Abrir MuseEncore en el mismo dominio (app.openmusicrepository.com/muse/) sin redirigir a Chorus
     const viewerBase =
-      import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${chorusBaseUrl()}/muse/`;
+      import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${window.location.origin}/muse/`;
     window.open(`${viewerBase}?url=${encodeURIComponent(source)}`, "_blank", "noopener");
   };
 
@@ -672,7 +676,7 @@ export function ConvertPdfPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openInMuseEncore(activeJob.job_id)}
+                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename)}
                   className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                 >
                   Abrir en editor (MuseEncore) ↗
@@ -742,7 +746,7 @@ export function ConvertPdfPage() {
                     <>
                       <button
                         type="button"
-                        onClick={() => openInMuseEncore(j.job_id)}
+                        onClick={() => openInMuseEncore(j.job_id, j.filename)}
                         className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
                       >
                         Editar en MuseEncore ↗

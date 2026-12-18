@@ -96,7 +96,9 @@ def create_platform_app(
     @app.middleware("http")
     async def chorus_viewer_cors(request: Request, call_next):  # type: ignore[no-untyped-def]
         is_rep_download = request.url.path.startswith("/api/v1/representations/") and "/download" in request.url.path
-        is_omr_xml = request.url.path.startswith("/api/v1/omr/jobs/") and request.url.path.endswith("/musicxml")
+        is_omr_xml = request.url.path.startswith("/api/v1/omr/jobs/") and (
+            request.url.path.endswith("/musicxml") or request.url.path.endswith(".musicxml")
+        )
         if request.method == "GET" and (is_rep_download or is_omr_xml):
             origin = request.headers.get("origin")
             if origin in _viewer_origins:

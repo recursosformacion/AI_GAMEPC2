@@ -411,9 +411,16 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         summary="Obtiene el MusicXML generado por una conversión OMR",
         response_model=None,
     )
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/file/{filename}",
+        tags=["OMR"],
+        summary="Obtiene el MusicXML generado con extensión explícita (.musicxml) para visores/editores",
+        response_model=None,
+    )
     def omr_get_musicxml(
         job_id: str,
         response: Response,
+        filename: str | None = None,
         download: bool = Query(default=False),
         view: bool = Query(default=False),
         authorization: str | None = Header(default=None),
