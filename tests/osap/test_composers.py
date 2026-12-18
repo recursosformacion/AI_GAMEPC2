@@ -26,6 +26,7 @@ class _FakeComposerClient(StorageComposerClient):
         review: str | None = None,
         public: bool = False,
         *,
+        visible: str | None = None,
         epoch: int | None = None,
         genre: int | None = None,
         instrument: int | None = None,
@@ -179,6 +180,21 @@ def test_review_filter_admin_200() -> None:
         headers={"Authorization": f"Bearer {TOKEN_ADMIN}"},
     )
     assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+
+
+def test_visible_hidden_filter_admin_200() -> None:
+    client = _build(StaticTokenAuthenticator(TOKEN_ADMIN, "admin1", roles=("user", "admin")))
+    resp = client.get(
+        "/api/v1/composers?visible=hidden",
+        headers={"Authorization": f"Bearer {TOKEN_ADMIN}"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
 
 
 def test_merge_without_token_401() -> None:

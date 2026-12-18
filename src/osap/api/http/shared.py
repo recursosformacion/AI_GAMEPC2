@@ -554,7 +554,7 @@ def _list_public_or_maintenance(
     mantenimiento: se pagina en memoria (`total=None`) y `public=False`.
     """
     if review:
-        return _review_page(fetch_review, review, limit, offset), False
+        return fetch_review(limit, offset), False
     return fetch_public(limit, offset), True
 
 
