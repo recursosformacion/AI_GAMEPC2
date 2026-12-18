@@ -1275,6 +1275,7 @@ export interface AdminLiveMetrics {
   consults_total: number;
   works_total: number;
   works_with_composer: number;
+  works_anonymous_traditional?: number;
   works_without_composer: number;
   providers_count: number;
   storage_files: number;

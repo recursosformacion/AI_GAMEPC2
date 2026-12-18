@@ -102,9 +102,11 @@ export function AdminPage() {
   const suggestionsRejected = adminOverview?.source_suggestions?.cancelled ?? 0;
 
   const worksTotal = liveMetrics?.works_total || catalogStats?.works_indexed || 0;
+  const attributedCount =
+    (liveMetrics?.works_with_composer ?? 0) + (liveMetrics?.works_anonymous_traditional ?? 0);
   const attributionPct =
     liveMetrics && liveMetrics.works_total > 0
-      ? Math.round((liveMetrics.works_with_composer / liveMetrics.works_total) * 100)
+      ? ((attributedCount / liveMetrics.works_total) * 100).toFixed(1)
       : null;
 
   const updatedLabel = catalogStats?.updated_at
@@ -192,7 +194,8 @@ export function AdminPage() {
             </p>
             {attributionPct !== null ? (
               <p className="mt-0.5 text-[11px] text-osap-muted">
-                {attributionPct}% con compositor · {formatNumber(liveMetrics?.works_without_composer)} sin autor
+                {attributionPct}% atribuido ({formatNumber(liveMetrics?.works_anonymous_traditional)} anón./trad.) ·{" "}
+                {formatNumber(liveMetrics?.works_without_composer)} pendientes
               </p>
             ) : null}
           </div>

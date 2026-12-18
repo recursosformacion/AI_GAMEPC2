@@ -30,6 +30,7 @@ def _fetch_live_metrics(db_cfg: dict[str, Any]) -> dict[str, int]:
         "consults_total": 0,
         "works_total": 0,
         "works_with_composer": 0,
+        "works_anonymous_traditional": 0,
         "works_without_composer": 0,
         "providers_count": 0,
         "storage_files": 0,
@@ -95,16 +96,28 @@ def _fetch_live_metrics(db_cfg: dict[str, Any]) -> dict[str, int]:
                 cur.execute(
                     """
                     SELECT COUNT(*) AS total_works,
-                           SUM(CASE WHEN person_id IS NOT NULL AND person_id <> '' THEN 1 ELSE 0 END) AS with_comp
+                           SUM(CASE WHEN person_id IS NOT NULL AND person_id <> '' THEN 1 ELSE 0 END) AS with_comp,
+                           SUM(
+                               CASE WHEN (person_id IS NULL OR person_id = '')
+                                    AND LOWER(TRIM(COALESCE(composer_name, ''))) IN (
+                                        'anónimo', 'anonimo', 'anonymous',
+                                        'tradicional', 'traditional', 'popular',
+                                        'folk', 'varios', 'various',
+                                        'desconocido', 'unknown'
+                                    )
+                               THEN 1 ELSE 0 END
+                           ) AS anon_trad
                     FROM index_works
                     """
                 )
                 row = cur.fetchone() or {}
                 total_w = int(row.get("total_works") or 0)
                 with_c = int(row.get("with_comp") or 0)
+                anon_t = int(row.get("anon_trad") or 0)
                 metrics["works_total"] = total_w
                 metrics["works_with_composer"] = with_c
-                metrics["works_without_composer"] = max(0, total_w - with_c)
+                metrics["works_anonymous_traditional"] = anon_t
+                metrics["works_without_composer"] = max(0, total_w - with_c - anon_t)
             except Exception:
                 pass
 
