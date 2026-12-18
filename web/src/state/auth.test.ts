@@ -191,9 +191,9 @@ describe("logout", () => {
 });
 
 describe("sesión por inactividad", () => {
-  it("does not rehydrate a refresh token unused for more than three hours", async () => {
+  it("does not rehydrate a refresh token unused for more than four hours", async () => {
     localStorage.setItem(REFRESH_KEY, "refresh-antiguo");
-    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now() - 3 * 60 * 60 * 1000 - 1));
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now() - 4 * 60 * 60 * 1000 - 1));
     useAuth.setState({ refreshToken: "refresh-antiguo" });
     const refresh = vi.fn(() => authResponse(authSession("refresh-new")));
     mockFetch({ refresh });
