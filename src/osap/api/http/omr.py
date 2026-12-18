@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import urllib.parse
@@ -425,5 +426,121 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         if r.status_code != 200:
             return ctx.fail(404, response, "NOT_READY", "El comparador visual aún no está disponible.")
         return Response(content=r.content, media_type="text/html; charset=utf-8")
+
+    # --- Adaptador / arreglista automático de partituras (SATB, cámara, orquesta, piano) ---
+
+    @router.get(
+        "/api/v1/omr/arrange/presets",
+        tags=["OMR"],
+        summary="Lista las formaciones disponibles para adaptar una partitura MusicXML",
+        response_model=None,
+    )
+    def omr_arrange_presets() -> SuccessEnvelope[object]:
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/arrange/presets", timeout=5)
+            if r.status_code == 200:
+                return ctx.ok({"presets": r.json().get("presets", [])})
+        except requests.RequestException:
+            pass
+        return ctx.ok({"presets": []})
+
+    @router.post(
+        "/api/v1/omr/arrange",
+        tags=["OMR"],
+        summary="Adapta un MusicXML (subido o desde un job OMR) a SATB, SSA, TTBB, cuerdas, vientos, orquesta o piano",
+        response_model=None,
+    )
+    async def omr_arrange(
+        response: Response,
+        preset: Annotated[str, Form()] = "satb",
+        transpose_semitones: Annotated[int, Form()] = 0,
+        file: Annotated[UploadFile | None, File()] = None,
+        job_id: Annotated[str | None, Form()] = None,
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        if not -12 <= transpose_semitones <= 12:
+            return ctx.fail(
+                422,
+                response,
+                "INVALID_TRANSPOSE",
+                "La transposición debe estar entre -12 y +12 semitonos.",
+            )
+
+        xml_bytes: bytes
+        src_filename: str
+        if file is not None:
+            xml_bytes = await file.read()
+            if not xml_bytes:
+                return ctx.fail(422, response, "EMPTY_FILE", "El fichero MusicXML está vacío.")
+            if len(xml_bytes) > 15 * 1024 * 1024:
+                return ctx.fail(413, response, "FILE_TOO_LARGE", "El fichero supera el máximo permitido (15 MB).")
+            src_filename = Path(file.filename or "partitura.musicxml").name
+        elif job_id:
+            job = store.get_job(job_id)
+            if job is None:
+                return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+            if not is_admin and job["user_id"] and job["user_id"] != user_id:
+                return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+            try:
+                r_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=30)
+            except requests.RequestException:
+                return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo obtener el MusicXML del job.")
+            if r_xml.status_code != 200:
+                return ctx.fail(404, response, "NOT_READY", "El MusicXML de esa conversión aún no está listo.")
+            xml_bytes = r_xml.content
+            src_filename = f"{Path(str(job['filename'])).stem or 'partitura'}.musicxml"
+        else:
+            return ctx.fail(
+                422,
+                response,
+                "MISSING_INPUT",
+                "Sube un fichero .musicxml/.mxl o selecciona una conversión OMR completada.",
+            )
+
+        try:
+            upstream = requests.post(
+                f"{_OMR_SERVICE_URL}/v1/arrange",
+                files={"file": (src_filename, xml_bytes, "application/vnd.recordare.musicxml+xml")},
+                data={"preset": preset, "transpose_semitones": str(transpose_semitones)},
+                timeout=120,
+            )
+        except requests.RequestException:
+            return ctx.fail(
+                503,
+                response,
+                "OMR_SERVICE_UNAVAILABLE",
+                "El servicio de adaptación musical no está disponible en este momento.",
+            )
+
+        if upstream.status_code != 200:
+            detail = "No se pudo adaptar la partitura."
+            with contextlib.suppress(ValueError):
+                detail = str(upstream.json().get("detail") or detail)
+            return ctx.fail(422, response, "ARRANGE_FAILED", detail)
+
+        stem = Path(src_filename).stem or "partitura"
+        trans_tag = f"_{transpose_semitones:+d}st" if transpose_semitones != 0 else ""
+        out_name = f"{stem}_{preset}{trans_tag}.musicxml"
+        encoded = urllib.parse.quote(out_name)
+        passthrough_headers = {
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+        }
+        for hdr in (
+            "X-Arrange-Preset",
+            "X-Arrange-Mode",
+            "X-Arrange-Key",
+            "X-Arrange-Parts",
+            "X-Arrange-Measures",
+            "X-Arrange-Parallels-Avoided",
+        ):
+            if hdr in upstream.headers:
+                passthrough_headers[hdr] = upstream.headers[hdr]
+
+        return Response(
+            content=upstream.content,
+            media_type="application/vnd.recordare.musicxml+xml",
+            headers=passthrough_headers,
+        )
 
     return router

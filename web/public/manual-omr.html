@@ -254,6 +254,21 @@
           <li><strong>Responsabilidad compartida:</strong> si una partitura publicada recibe reportes confirmados de errores graves, se retira a revisión y se ajustan los méritos tanto del autor como de quienes la aprobaron sin comprobarla.</li>
         </ol>
       </section>
+
+      <section id="adaptar">
+        <h2>7. Adaptar partituras a otra formación y transponer</h2>
+        <p>En la misma página de <a href="/convertir-pdf">Convertir PDF a MusicXML</a> dispones de un <strong>Arreglista automático</strong> que funciona tanto sobre una conversión OMR recién terminada como sobre cualquier fichero <code>.musicxml</code> o <code>.mxl</code> que subas desde tu equipo (es instantáneo y <strong>no consume tu cuota diaria de conversión PDF</strong>).</p>
+        <ul>
+          <li><strong>Coro:</strong> Coro mixto SATB (<em>a cappella</em> o con acompañamiento de piano/órgano), Coro femenino / voces blancas (SSA) y Coro masculino / voces graves (TTBB), conservando la letra.</li>
+          <li><strong>Música de cámara:</strong> Cuarteto de cuerda (Violín I, Violín II, Viola en clave de Do en 3ª, Violonchelo), Quinteto de viento madera y Quinteto de metales.</li>
+          <li><strong>Orquesta:</strong> Orquesta de cuerdas (5 partes con Contrabajo) y Orquesta de cámara / reducida (10 partes: Flauta, Oboe, Clarinete, Fagot, Trompa y cuerdas completas).</li>
+          <li><strong>Teclado:</strong> Reducción a Piano solo (Mano derecha + Mano izquierda) para ensayo o lectura a vista.</li>
+          <li><strong>Transposición:</strong> puedes subir o bajar la tonalidad entre <code>-5</code> y <code>+5</code> semitonos en la web (hasta ±12 por API/CLI) ajustando automáticamente la armadura y las tesituras.</li>
+        </ul>
+        <div class="tip-box">
+          <strong>¿Cómo calcula la armonía?</strong> Si la obra ya tiene 4 o más voces (p. ej. un SATB), conserva fielmente las voces originales del compositor; si tiene melodía + órgano/piano con acordes, extrae la armonía real evitando quintas y octavas paralelas; y si solo tiene una melodía monofónica, genera una armonización diatónica clásica.
+        </div>
+      </section>
     </main>
   </div>
 

@@ -58,6 +58,37 @@ interface OmrJob {
   created_at: string;
 }
 
+interface ArrangePreset {
+  id: string;
+  label: string;
+  category: "coro" | "camara" | "orquesta" | "teclado";
+  description: string;
+  parts_preview: string[];
+  keep_lyrics: boolean;
+}
+
+interface ArrangeResultInfo {
+  filename: string;
+  presetLabel: string;
+  mode: string;
+  key: string;
+  parts: string;
+  measures: string;
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  coro: "Coro",
+  camara: "Música de cámara",
+  orquesta: "Orquesta",
+  teclado: "Teclado",
+};
+
+const MODE_LABELS: Record<string, string> = {
+  direct_4voice: "Extracción fiel de 4 voces",
+  extracted: "Armonía extraída del acompañamiento",
+  harmonized: "Armonización diatónica automática",
+};
+
 function authHeaders(token: string | null): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
@@ -85,11 +116,22 @@ export function ConvertPdfPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Estado del adaptador multi-formación
+  const [presets, setPresets] = useState<ArrangePreset[]>([]);
+  const [arrangePreset, setArrangePreset] = useState<string>("satb");
+  const [arrangeTranspose, setArrangeTranspose] = useState<number>(0);
+  const [arrangeJobId, setArrangeJobId] = useState<string>("");
+  const [arrangeFile, setArrangeFile] = useState<File | null>(null);
+  const [arranging, setArranging] = useState(false);
+  const [arrangeError, setArrangeError] = useState<string | null>(null);
+  const [arrangeResult, setArrangeResult] = useState<ArrangeResultInfo | null>(null);
+
   const loadStatusAndJobs = useCallback(async () => {
     try {
-      const [stRes, jobsRes] = await Promise.all([
+      const [stRes, jobsRes, presetsRes] = await Promise.all([
         fetch("/api/v1/omr/status", { headers: authHeaders(token) }),
         token ? fetch("/api/v1/omr/jobs", { headers: authHeaders(token) }) : Promise.resolve(null),
+        fetch("/api/v1/omr/arrange/presets"),
       ]);
       if (stRes.ok) {
         const stJson = await stRes.json();
@@ -99,6 +141,12 @@ export function ConvertPdfPage() {
         const jJson = await jobsRes.json();
         if (Array.isArray(jJson?.data?.items)) {
           setJobs(jJson.data.items as OmrJob[]);
+        }
+      }
+      if (presetsRes.ok) {
+        const pJson = await presetsRes.json();
+        if (Array.isArray(pJson?.data?.presets)) {
+          setPresets(pJson.data.presets as ArrangePreset[]);
         }
       }
     } catch {
@@ -227,7 +275,73 @@ export function ConvertPdfPage() {
     }
   };
 
+  const handleArrange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setArrangeError(null);
+    setArrangeResult(null);
+    if (!arrangeFile && !arrangeJobId) {
+      setArrangeError("Sube un fichero .musicxml/.mxl o elige una conversión OMR completada.");
+      return;
+    }
+    setArranging(true);
+    try {
+      const fd = new FormData();
+      fd.append("preset", arrangePreset);
+      fd.append("transpose_semitones", String(arrangeTranspose));
+      if (arrangeFile) {
+        fd.append("file", arrangeFile);
+      } else {
+        fd.append("job_id", arrangeJobId);
+      }
+      const res = await fetch("/api/v1/omr/arrange", {
+        method: "POST",
+        headers: authHeaders(token),
+        body: fd,
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => null);
+        setArrangeError(j?.error?.message ?? `Error ${res.status} al adaptar la partitura.`);
+        return;
+      }
+      const baseName = arrangeFile
+        ? arrangeFile.name.replace(/\.(musicxml|xml|mxl)$/i, "")
+        : (jobs.find((j) => j.job_id === arrangeJobId)?.filename.replace(/\.pdf$/i, "") ?? "partitura");
+      const transSuffix = arrangeTranspose !== 0 ? `_${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose}st` : "";
+      const outName = `${baseName}_${arrangePreset}${transSuffix}.musicxml`;
+      const blob = new Blob([await res.arrayBuffer()], { type: "application/vnd.recordare.musicxml+xml" });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = outName;
+      a.click();
+
+      const selectedPreset = presets.find((p) => p.id === arrangePreset);
+      setArrangeResult({
+        filename: outName,
+        presetLabel: selectedPreset?.label ?? arrangePreset,
+        mode: res.headers.get("X-Arrange-Mode") ?? "extracted",
+        key: res.headers.get("X-Arrange-Key") ?? "—",
+        parts: res.headers.get("X-Arrange-Parts") ?? "—",
+        measures: res.headers.get("X-Arrange-Measures") ?? "—",
+      });
+    } catch {
+      setArrangeError("Error de conexión al adaptar la partitura.");
+    } finally {
+      setArranging(false);
+    }
+  };
+
+  const selectJobForArrange = (jobId: string) => {
+    setArrangeFile(null);
+    setArrangeJobId(jobId);
+    setArrangeError(null);
+    setArrangeResult(null);
+    document.getElementById("omr-arranger-section")?.scrollIntoView({ behavior: "smooth" });
+  };
+
   const quota = status?.quota;
+  const readyJobs = jobs.filter((j) => j.status === "ready");
+  const currentPreset = presets.find((p) => p.id === arrangePreset) ?? null;
 
   return (
     <div className="space-y-6">
@@ -468,6 +582,13 @@ export function ConvertPdfPage() {
                 >
                   Descargar MusicXML (.musicxml)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => selectJobForArrange(activeJob.job_id)}
+                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                >
+                  Adaptar a SATB / cámara / orquesta…
+                </button>
               </div>
             </div>
           ) : null}
@@ -514,6 +635,13 @@ export function ConvertPdfPage() {
                       >
                         Descargar MXL
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => selectJobForArrange(j.job_id)}
+                        className="rounded border border-osap-border px-2 py-1 text-osap-ink hover:border-osap-accent"
+                      >
+                        Adaptar…
+                      </button>
                     </>
                   ) : (
                     <button
@@ -530,6 +658,168 @@ export function ConvertPdfPage() {
           </div>
         </section>
       ) : null}
+
+      <section
+        id="omr-arranger-section"
+        className="space-y-4 rounded-xl border border-osap-border bg-osap-surface p-5 shadow-sm"
+      >
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-osap-accent">
+            Arreglista automático
+          </p>
+          <h2 className="font-display text-lg font-semibold text-osap-ink">
+            Adaptar partitura a otra formación (SATB, cámara, orquesta o piano)
+          </h2>
+          <p className="mt-1 text-xs text-osap-muted">
+            Parte de una conversión OMR completada o sube cualquier fichero <code>.musicxml</code> / <code>.mxl</code>.
+            El motor extrae la armonía original (o armoniza automáticamente una melodía sola), respeta tesituras y claves
+            de cada instrumento y permite transponer la tonalidad.
+          </p>
+        </div>
+
+        <form onSubmit={handleArrange} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-file">
+                Subir fichero MusicXML (.musicxml, .xml, .mxl)
+              </label>
+              <input
+                id="omr-arrange-file"
+                type="file"
+                accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  setArrangeFile(f);
+                  if (f) setArrangeJobId("");
+                  setArrangeError(null);
+                  setArrangeResult(null);
+                }}
+                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg p-2 text-xs text-osap-ink"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-job">
+                O usar una conversión OMR completada
+              </label>
+              <select
+                id="omr-arrange-job"
+                value={arrangeJobId}
+                onChange={(e) => {
+                  setArrangeJobId(e.target.value);
+                  if (e.target.value) setArrangeFile(null);
+                  setArrangeError(null);
+                  setArrangeResult(null);
+                }}
+                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-2 text-xs text-osap-ink"
+              >
+                <option value="">
+                  {readyJobs.length > 0 ? "— Selecciona una conversión —" : "— Sin conversiones listas todavía —"}
+                </option>
+                {readyJobs.map((j) => (
+                  <option key={j.job_id} value={j.job_id}>
+                    {j.filename} ({j.pages_spec || "todas"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-preset">
+                Formación destino
+              </label>
+              <select
+                id="omr-arrange-preset"
+                value={arrangePreset}
+                onChange={(e) => setArrangePreset(e.target.value)}
+                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-2 text-sm text-osap-ink"
+              >
+                {(["coro", "camara", "orquesta", "teclado"] as const).map((cat) => {
+                  const items = presets.filter((p) => p.category === cat);
+                  if (items.length === 0) return null;
+                  return (
+                    <optgroup key={cat} label={CATEGORY_LABELS[cat]}>
+                      {items.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
+                {presets.length === 0 ? <option value="satb">Coro mixto SATB (a cappella)</option> : null}
+              </select>
+              {currentPreset ? (
+                <p className="mt-1.5 text-xs text-osap-muted">
+                  {currentPreset.description}
+                  <br />
+                  <span className="font-medium text-osap-ink">Partes:</span>{" "}
+                  {currentPreset.parts_preview.join(" · ")}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-transpose">
+                Transposición (semitonos)
+              </label>
+              <select
+                id="omr-arrange-transpose"
+                value={arrangeTranspose}
+                onChange={(e) => setArrangeTranspose(Number(e.target.value))}
+                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-2 text-sm text-osap-ink"
+              >
+                {[
+                  { v: -5, l: "-5 (4ª justa abajo)" },
+                  { v: -4, l: "-4 (3ª mayor abajo)" },
+                  { v: -3, l: "-3 (3ª menor abajo)" },
+                  { v: -2, l: "-2 (1 tono abajo)" },
+                  { v: -1, l: "-1 (medio tono abajo)" },
+                  { v: 0, l: "0 (tonalidad original)" },
+                  { v: 1, l: "+1 (medio tono arriba)" },
+                  { v: 2, l: "+2 (1 tono arriba)" },
+                  { v: 3, l: "+3 (3ª menor arriba)" },
+                  { v: 4, l: "+4 (3ª mayor arriba)" },
+                  { v: 5, l: "+5 (4ª justa arriba)" },
+                ].map((opt) => (
+                  <option key={opt.v} value={opt.v}>
+                    {opt.l}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {arrangeError ? (
+            <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+              {arrangeError}
+            </p>
+          ) : null}
+
+          {arrangeResult ? (
+            <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <strong>Adaptación descargada:</strong> <code>{arrangeResult.filename}</code> ·{" "}
+              {arrangeResult.presetLabel} · {MODE_LABELS[arrangeResult.mode] ?? arrangeResult.mode} · Tonalidad:{" "}
+              <strong>{arrangeResult.key}</strong> · {arrangeResult.parts} partes · {arrangeResult.measures} compases.
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={arranging || (!arrangeFile && !arrangeJobId)}
+              className="rounded-lg bg-osap-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
+            >
+              {arranging ? "Generando adaptación…" : "Generar y descargar adaptación (.musicxml)"}
+            </button>
+            <span className="text-xs text-osap-muted">
+              Proceso instantáneo (2–5 segundos). No consume tu cuota diaria de conversión PDF.
+            </span>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }
