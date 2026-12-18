@@ -192,16 +192,22 @@ export function ConvertPdfPage() {
     fd.append("file", selected);
     try {
       const res = await fetch("/api/v1/omr/estimate", { method: "POST", body: fd });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? "No se pudo leer el PDF.");
+        if (res.status === 413) {
+          setError("El PDF supera el tamaño máximo permitido por el servidor (máx. 40 MB).");
+        } else {
+          setError(json?.error?.message ?? `No se pudo leer el PDF (HTTP ${res.status}).`);
+        }
         return;
       }
-      const est = json.data as EstimateInfo;
-      setEstimate(est);
-      setPagesSpec(est.pages <= 3 ? "all" : "1-3");
+      const est = json?.data as EstimateInfo;
+      if (est) {
+        setEstimate(est);
+        setPagesSpec(est.pages <= 3 ? "all" : "1-3");
+      }
     } catch {
-      setError("No se pudo analizar el PDF.");
+      setError("No se pudo conectar con el servidor para analizar el PDF.");
     }
   };
 
@@ -233,9 +239,13 @@ export function ConvertPdfPage() {
         headers: authHeaders(token),
         body: fd,
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? `Error ${res.status} al crear la conversión.`);
+        if (res.status === 413) {
+          setError("El PDF supera el tamaño máximo permitido (máx. 40 MB).");
+        } else {
+          setError(json?.error?.message ?? `Error ${res.status} al crear la conversión.`);
+        }
         return;
       }
       const created = json.data.job as OmrJob;
@@ -395,16 +405,51 @@ export function ConvertPdfPage() {
         ) : null}
 
         <div>
-          <label className="block text-sm font-medium text-osap-ink" htmlFor="omr-pdf-input">
+          <span className="block text-sm font-medium text-osap-ink">
             Subir fichero PDF musical (máx. 40 MB)
-          </label>
-          <input
-            id="omr-pdf-input"
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(e) => void onFileChange(e.target.files?.[0] ?? null)}
-            className="mt-1.5 block w-full rounded-lg border border-osap-border bg-osap-bg p-2 text-sm text-osap-ink"
-          />
+          </span>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-osap-border bg-osap-bg px-4 py-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <label
+                htmlFor="omr-pdf-input"
+                className="cursor-pointer rounded-lg border border-osap-accent bg-osap-surface px-3.5 py-2 text-xs font-semibold text-osap-accent shadow-sm hover:bg-osap-accent-soft"
+              >
+                {file ? "Cambiar archivo PDF…" : "Elegir archivo PDF…"}
+              </label>
+              <input
+                id="omr-pdf-input"
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => void onFileChange(e.target.files?.[0] ?? null)}
+                className="sr-only"
+              />
+              {file ? (
+                <div className="min-w-0 text-sm">
+                  <p className="truncate font-medium text-osap-ink">{file.name}</p>
+                  <p className="text-xs text-osap-muted">
+                    {(file.size / (1024 * 1024)).toFixed(2)} MB
+                  </p>
+                </div>
+              ) : (
+                <span className="text-xs text-osap-muted">
+                  Ningún archivo seleccionado todavía
+                </span>
+              )}
+            </div>
+            {file ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFile(null);
+                  setEstimate(null);
+                  setError(null);
+                }}
+                className="rounded-lg border border-osap-border px-2.5 py-1 text-xs text-osap-muted hover:text-osap-ink"
+              >
+                Quitar
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {estimate ? (
@@ -680,22 +725,33 @@ export function ConvertPdfPage() {
         <form onSubmit={handleArrange} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-file">
+              <span className="block text-xs font-medium text-osap-ink">
                 Subir fichero MusicXML (.musicxml, .xml, .mxl)
-              </label>
-              <input
-                id="omr-arrange-file"
-                type="file"
-                accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml"
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null;
-                  setArrangeFile(f);
-                  if (f) setArrangeJobId("");
-                  setArrangeError(null);
-                  setArrangeResult(null);
-                }}
-                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg p-2 text-xs text-osap-ink"
-              />
+              </span>
+              <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-osap-border bg-osap-bg px-3 py-2">
+                <label
+                  htmlFor="omr-arrange-file"
+                  className="cursor-pointer rounded border border-osap-accent bg-osap-surface px-2.5 py-1 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
+                >
+                  {arrangeFile ? "Cambiar MusicXML…" : "Elegir MusicXML…"}
+                </label>
+                <input
+                  id="omr-arrange-file"
+                  type="file"
+                  accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setArrangeFile(f);
+                    if (f) setArrangeJobId("");
+                    setArrangeError(null);
+                    setArrangeResult(null);
+                  }}
+                  className="sr-only"
+                />
+                <span className="truncate text-xs text-osap-muted">
+                  {arrangeFile ? arrangeFile.name : "Ningún archivo seleccionado"}
+                </span>
+              </div>
             </div>
 
             <div>
