@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Envelope } from "../components/Envelope";
 import { ComposerSearchSelect } from "../components/ComposerSearchSelect";
 import { useI18n } from "../i18n/I18n";
@@ -10,11 +10,14 @@ import type { ComposerSummary } from "../api/types";
 
 const LIMIT = 30;
 
-const REVIEW_OPTIONS: { value: string; key: TKey }[] = [
+const REVIEW_OPTIONS: { value: string; key?: TKey; label?: string }[] = [
+  { value: "reviewed", key: "composers.reviewReviewed" },
   { value: "correct", key: "composers.reviewCorrect" },
   { value: "incorrect", key: "composers.reviewIncorrect" },
-  { value: "reviewed", key: "composers.reviewReviewed" },
   { value: "not_reviewed", key: "composers.reviewNotReviewed" },
+  { value: "not_reviewed_1", label: "Sin revisar (nivel 1)" },
+  { value: "not_reviewed_2", label: "Sin revisar (nivel 2)" },
+  { value: "not_reviewed_3", label: "Sin revisar (nivel 3)" },
 ];
 
 const VISIBILITY_OPTIONS: { value: string; key: TKey }[] = [
@@ -25,6 +28,7 @@ const VISIBILITY_OPTIONS: { value: string; key: TKey }[] = [
 
 export function AdminComposersPage() {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { list, loading, error, q, setQuery, fetchList, review, setReview, visible, setVisible, merge, reviewComposer, setAttribution } = useComposers();
   const readOnly = useSystem((s) => s.health?.read_only ?? false);
   const [input, setInput] = useState(q);
@@ -34,6 +38,22 @@ export function AdminComposersPage() {
   const [attributionType, setAttributionType] = useState("TRADICIONAL");
 
   const ATTRIBUTION_OPTIONS = ["ANONIMA", "TRADICIONAL", "DESCONOCIDO", "POPULAR", "ATRIBUIDA"];
+
+  // Sincronizar filtros iniciales si se llega desde el panel Admin (?review=...&visible=...)
+  useEffect(() => {
+    const urlReview = searchParams.get("review");
+    const urlVisible = searchParams.get("visible");
+    if (urlReview && urlReview !== review) {
+      setReview(urlReview);
+      if (urlReview === "incorrect" && !urlVisible && visible === "visible") {
+        setVisible("all");
+      }
+    }
+    if (urlVisible && ["visible", "hidden", "all"].includes(urlVisible) && urlVisible !== visible) {
+      setVisible(urlVisible);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   useEffect(() => {
     void fetchList(q, LIMIT, offset, review, visible);
@@ -46,12 +66,25 @@ export function AdminComposersPage() {
 
   const onReviewChange = (value: string) => {
     setOffset(0);
-    setReview(value || null);
+    const nextReview = value || null;
+    setReview(nextReview);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextReview) nextParams.set("review", nextReview);
+    else nextParams.delete("review");
+    // Los incorrectos suelen estar ocultos: abrir visibilidad a "all" si estaba en "visible"
+    if (nextReview === "incorrect" && visible === "visible") {
+      setVisible("all");
+      nextParams.set("visible", "all");
+    }
+    setSearchParams(nextParams, { replace: true });
   };
 
   const onVisibilityChange = (value: string) => {
     setOffset(0);
     setVisible(value);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("visible", value);
+    setSearchParams(nextParams, { replace: true });
   };
 
   const toggleSelect = (id: string) => {
@@ -141,10 +174,15 @@ export function AdminComposersPage() {
           <option value="">{t("composers.reviewAll")}</option>
           {REVIEW_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
-              {t(o.key)}
+              {o.key ? t(o.key) : o.label}
             </option>
           ))}
         </select>
+        {list ? (
+          <span className="ml-auto text-xs text-osap-muted">
+            {list.total.toLocaleString("es-ES")} compositores
+          </span>
+        ) : null}
       </div>
 
       {selectedCount > 0 && (
@@ -221,7 +259,7 @@ export function AdminComposersPage() {
                     >
                       {REVIEW_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>
-                          {t(o.key)}
+                          {o.key ? t(o.key) : o.label}
                         </option>
                       ))}
                     </select>
