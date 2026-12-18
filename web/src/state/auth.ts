@@ -15,13 +15,22 @@ import type { FrontendUser } from "../api/types";
 const REFRESH_KEY = "osap.refresh_token";
 const LAST_ACTIVITY_KEY = "osap.last_activity";
 const SSO_CHECK_KEY = "osap.sso.checked_at";
-export const SESSION_IDLE_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+export const SESSION_IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 
 function ssoAuthOrigin(): string | null {
   if (typeof window === "undefined") return null;
   const host = window.location.hostname.toLowerCase();
   if (host === "openmusicrepository.com" || host.endsWith(".openmusicrepository.com")) {
     return "https://auth.openmusicrepository.com";
+  }
+  return null;
+}
+
+function storageAdminOrigin(): string | null {
+  if (typeof window === "undefined") return null;
+  const host = window.location.hostname.toLowerCase();
+  if (host === "openmusicrepository.com" || host.endsWith(".openmusicrepository.com")) {
+    return "https://storage.openmusicrepository.com";
   }
   return null;
 }
@@ -177,6 +186,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
+    const wasAdmin = (get().user?.roles ?? []).includes("admin");
     clearRefresh();
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(LAST_ACTIVITY_KEY);
@@ -184,6 +194,13 @@ export const useAuth = create<AuthState>((set, get) => ({
     const origin = ssoAuthOrigin();
     if (origin) {
       void fetch(`${origin}/auth/sso/logout`, {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => {});
+    }
+    const storageOrigin = wasAdmin ? storageAdminOrigin() : null;
+    if (storageOrigin) {
+      void fetch(`${storageOrigin}/admin/logout`, {
         method: "POST",
         credentials: "include",
       }).catch(() => {});
