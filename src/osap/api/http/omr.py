@@ -379,6 +379,32 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                 pass
         return ctx.ok(job)
 
+    @router.post(
+        "/api/v1/omr/jobs/{job_id}/cancel",
+        tags=["OMR"],
+        summary="Cancela una conversión OMR en cola o en curso",
+        response_model=None,
+    )
+    def omr_cancel_job(
+        job_id: str,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        with contextlib.suppress(requests.RequestException):
+            requests.post(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/cancel", timeout=5)
+        updated = store.update_job(
+            job_id,
+            status="cancelled",
+            error_message="Conversión cancelada por el usuario.",
+        )
+        return ctx.ok(updated or job)
+
     @router.get(
         "/api/v1/omr/jobs/{job_id}/musicxml",
         tags=["OMR"],

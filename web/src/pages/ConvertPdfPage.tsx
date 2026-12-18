@@ -39,7 +39,7 @@ interface OmrJob {
   filename: string;
   source_kind: string;
   pages_spec: string | null;
-  status: "queued" | "running" | "ready" | "failed";
+  status: "queued" | "running" | "ready" | "failed" | "cancelled";
   pages_total: number;
   pages_done: number;
   estimated_seconds: number;
@@ -114,6 +114,7 @@ export function ConvertPdfPage() {
   const [publishPdfAllowed, setPublishPdfAllowed] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Estado del adaptador multi-formación
@@ -172,7 +173,7 @@ export function ConvertPdfPage() {
           const updated = json.data as OmrJob;
           setActiveJob(updated);
           setJobs((prev) => [updated, ...prev.filter((j) => j.job_id !== updated.job_id)]);
-          if (updated.status === "ready" || updated.status === "failed") {
+          if (updated.status === "ready" || updated.status === "failed" || updated.status === "cancelled") {
             void loadStatusAndJobs();
           }
         }
@@ -349,7 +350,34 @@ export function ConvertPdfPage() {
     document.getElementById("omr-arranger-section")?.scrollIntoView({ behavior: "smooth" });
   };
 
+  const handleCancelJob = async (jobId: string) => {
+    setCancelling(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(jobId)}/cancel`, {
+        method: "POST",
+        headers: authHeaders(token),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data) {
+        const updated = json.data as OmrJob;
+        setActiveJob(updated);
+        setJobs((prev) => [updated, ...prev.filter((j) => j.job_id !== updated.job_id)]);
+        void loadStatusAndJobs();
+      } else {
+        setError(json?.error?.message ?? "No se pudo cancelar la conversión.");
+      }
+    } catch {
+      setError("Error de conexión al cancelar la conversión.");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const quota = status?.quota;
+  const isConverting = Boolean(
+    activeJob && (activeJob.status === "queued" || activeJob.status === "running"),
+  );
   const readyJobs = jobs.filter((j) => j.status === "ready");
   const currentPreset = presets.find((p) => p.id === arrangePreset) ?? null;
 
@@ -530,11 +558,25 @@ export function ConvertPdfPage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            disabled={submitting || (!file && !catalogPdfUrl)}
-            className="rounded-lg bg-osap-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
+            disabled={submitting || isConverting || (!file && !catalogPdfUrl)}
+            className="rounded-lg bg-osap-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting ? "Enviando a la cola OMR…" : "Iniciar conversión PDF → MusicXML"}
+            {submitting
+              ? "Enviando a la cola OMR…"
+              : isConverting
+                ? "Conversión en curso…"
+                : "Iniciar conversión PDF → MusicXML"}
           </button>
+          {isConverting && activeJob ? (
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => void handleCancelJob(activeJob.job_id)}
+              className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+            >
+              {cancelling ? "Cancelando…" : "Cancelar conversión"}
+            </button>
+          ) : null}
           <span className="text-xs text-osap-muted">
             Al terminar podrás revisar las diferencias, abrir el MusicXML y guardarlo o proponer su publicación.
           </span>
@@ -552,14 +594,16 @@ export function ConvertPdfPage() {
                 ? "En cola…"
                 : activeJob.status === "running"
                   ? `Procesando página ${activeJob.pages_done}/${activeJob.pages_total || "?"}`
-                  : activeJob.status === "ready"
-                    ? "Completada"
+                : activeJob.status === "ready"
+                  ? "Completada"
+                  : activeJob.status === "cancelled"
+                    ? "Cancelada"
                     : "Error"}
             </span>
           </div>
 
           {activeJob.status === "running" || activeJob.status === "queued" ? (
-            <div className="space-y-1">
+            <div className="space-y-2">
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-osap-bg">
                 <div
                   className="h-full bg-osap-accent transition-all"
@@ -571,14 +615,24 @@ export function ConvertPdfPage() {
                   }}
                 />
               </div>
-              <p className="text-xs text-osap-muted">
-                No se ha colgado: puedes dejar esta pestaña abierta o volver más tarde desde «Mis conversiones».
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-osap-muted">
+                  No se ha colgado: puedes dejar esta pestaña abierta o volver más tarde desde «Mis conversiones».
+                </p>
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={() => void handleCancelJob(activeJob.job_id)}
+                  className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-300"
+                >
+                  {cancelling ? "Cancelando…" : "Cancelar conversión"}
+                </button>
+              </div>
             </div>
           ) : null}
 
-          {activeJob.status === "failed" ? (
-            <p className="text-sm text-red-600">{activeJob.error || "Error durante la conversión."}</p>
+          {activeJob.status === "failed" || activeJob.status === "cancelled" ? (
+            <p className="text-sm text-red-600">{activeJob.error || "Conversión detenida."}</p>
           ) : null}
 
           {activeJob.status === "ready" ? (
