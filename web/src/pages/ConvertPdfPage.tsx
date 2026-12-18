@@ -3,7 +3,7 @@
 // con estimación previa de duración, seguimiento en vivo, Comparador Visual y descarga del MusicXML.
 
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
 import { chorusBaseUrl } from "../lib/chorus";
 import { useAuth } from "../state/auth";
@@ -669,13 +669,32 @@ export function ConvertPdfPage() {
                   ) : null}
                 </p>
               ) : null}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => openInMuseEncore(activeJob.job_id)}
+                    className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                  >
+                    Abrir en editor (MuseEncore) ↗
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => openInMuseEncore(activeJob.job_id)}
-                  className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                  onClick={() =>
+                    void openProtectedBlob(
+                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
+                      "application/vnd.recordare.musicxml+xml",
+                      `${activeJob.filename.replace(/\.pdf$/i, "")}.musicxml`,
+                    )
+                  }
+                  className={
+                    user
+                      ? "rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                      : "rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                  }
                 >
-                  Abrir en editor (MuseEncore) ↗
+                  Descargar MusicXML (.musicxml)
                 </button>
                 <button
                   type="button"
@@ -691,25 +710,22 @@ export function ConvertPdfPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    void openProtectedBlob(
-                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
-                      "application/vnd.recordare.musicxml+xml",
-                      `${activeJob.filename.replace(/\.pdf$/i, "")}.musicxml`,
-                    )
-                  }
-                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                >
-                  Descargar MusicXML (.musicxml)
-                </button>
-                <button
-                  type="button"
                   onClick={() => selectJobForArrange(activeJob.job_id)}
                   className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                 >
                   Adaptar a SATB / cámara / orquesta…
                 </button>
               </div>
+              {!user ? (
+                <p className="text-xs text-osap-muted">
+                  ¿Quieres corregir la partitura online en <strong>MuseEncore (Chorus)</strong>, guardar tu historial o
+                  publicar?{" "}
+                  <Link to="/cuenta" className="font-semibold text-osap-accent underline">
+                    Inicia sesión en OSAP
+                  </Link>
+                  .
+                </p>
+              ) : null}
             </div>
           ) : null}
         </section>
@@ -730,13 +746,15 @@ export function ConvertPdfPage() {
                 <div className="flex flex-wrap gap-2">
                   {j.status === "ready" ? (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => openInMuseEncore(j.job_id)}
-                        className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
-                      >
-                        Editar en MuseEncore ↗
-                      </button>
+                      {user ? (
+                        <button
+                          type="button"
+                          onClick={() => openInMuseEncore(j.job_id)}
+                          className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
+                        >
+                          Editar en MuseEncore ↗
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() =>
