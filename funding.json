@@ -184,6 +184,27 @@
         "metadata",
         "choirs"
       ]
+    },
+    {
+      "guid": "osap-omr",
+      "name": "OSAP OMR",
+      "description": "Servicio y pipeline híbrido de reconocimiento óptico musical (PDF a MusicXML) y adaptación automática a múltiples formaciones (SATB, SSA, TTBB, cuarteto de cuerda, vientos, orquesta de cámara y reducción a piano) con OCR de letra coral, reglas musicales y comparador óptico.",
+      "webpageUrl": {
+        "url": "https://app.openmusicrepository.com/convertir-pdf"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/recursosformacion/AI_osap_omr"
+      },
+      "licenses": ["spdx:GPL-3.0-only"],
+      "tags": [
+        "music",
+        "omr",
+        "musicxml",
+        "ocr",
+        "arrangement",
+        "choirs",
+        "orchestras"
+      ]
     }
   ],
   "funding": {

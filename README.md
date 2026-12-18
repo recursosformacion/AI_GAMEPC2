@@ -26,6 +26,7 @@ It is not the authoritative store for every catalogue record or physical file. T
 | **[ai_recogeYouTube](https://github.com/recursosformacion/ai_recogeYouTube)** | Discovery and review of YouTube recordings associated with musical works |
 | **[ai_noticias](https://github.com/recursosformacion/ai_noticias)** | News discovery and editorial feed consumed by OSAP |
 | **[ai_publicidad](https://github.com/recursosformacion/ai_publicidad)** | Campaign management, ad composition, impressions and click-through |
+| **[AI_osap_omr](https://github.com/recursosformacion/AI_osap_omr)** | Hybrid OMR (PDF to MusicXML), choral lyrics OCR, optical bar-by-bar diff and multi-ensemble arranger |
 
 Each service has its own configuration, database responsibilities, tests and deployment procedure. The API consumes service contracts; the public browser client must not bypass the API to access protected service databases or internal endpoints.
 
