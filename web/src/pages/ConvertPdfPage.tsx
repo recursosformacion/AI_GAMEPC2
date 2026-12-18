@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
+import { chorusBaseUrl } from "../lib/chorus";
 import { useAuth } from "../state/auth";
 
 interface QuotaInfo {
@@ -343,6 +344,16 @@ export function ConvertPdfPage() {
     }
   };
 
+  const openInMuseEncore = (jobId: string) => {
+    const source = new URL(
+      `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/musicxml?view=1`,
+      window.location.origin,
+    ).toString();
+    const viewerBase =
+      import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${chorusBaseUrl()}/muse/`;
+    window.open(`${viewerBase}?url=${encodeURIComponent(source)}`, "_blank", "noopener");
+  };
+
   const selectJobForArrange = (jobId: string) => {
     setArrangeFile(null);
     setArrangeJobId(jobId);
@@ -661,6 +672,13 @@ export function ConvertPdfPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  onClick={() => openInMuseEncore(activeJob.job_id)}
+                  className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                >
+                  Abrir en editor (MuseEncore) ↗
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     void openProtectedBlob(
                       `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
@@ -680,7 +698,7 @@ export function ConvertPdfPage() {
                       `${activeJob.filename.replace(/\.pdf$/i, "")}.musicxml`,
                     )
                   }
-                  className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                 >
                   Descargar MusicXML (.musicxml)
                 </button>
@@ -714,6 +732,13 @@ export function ConvertPdfPage() {
                     <>
                       <button
                         type="button"
+                        onClick={() => openInMuseEncore(j.job_id)}
+                        className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
+                      >
+                        Editar en MuseEncore ↗
+                      </button>
+                      <button
+                        type="button"
                         onClick={() =>
                           void openProtectedBlob(
                             `/api/v1/omr/jobs/${encodeURIComponent(j.job_id)}/visual-diff`,
@@ -733,7 +758,7 @@ export function ConvertPdfPage() {
                             `${j.filename.replace(/\.pdf$/i, "")}.musicxml`,
                           )
                         }
-                        className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
+                        className="rounded border border-osap-border px-2 py-1 font-medium text-osap-ink hover:border-osap-accent"
                       >
                         Descargar MXL
                       </button>

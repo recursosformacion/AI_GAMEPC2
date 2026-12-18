@@ -415,13 +415,14 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         job_id: str,
         response: Response,
         download: bool = Query(default=False),
+        view: bool = Query(default=False),
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
         job = store.get_job(job_id)
         if job is None:
             return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
-        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+        if not view and not is_admin and job["user_id"] and job["user_id"] != user_id:
             return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
         try:
             r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=30)
