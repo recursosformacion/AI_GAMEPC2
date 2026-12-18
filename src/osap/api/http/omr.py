@@ -20,16 +20,21 @@ if TYPE_CHECKING:
 
 
 _OMR_SERVICE_URL = os.getenv("OSAP_OMR_URL", "http://127.0.0.1:8010").rstrip("/")
+_PDF_PAGES_COUNT_RE = re.compile(
+    rb"/Type\s*/Pages\b[^<>]{0,200}?/Count\s+(\d+)|/Count\s+(\d+)[^<>]{0,200}?/Type\s*/Pages\b",
+    re.DOTALL,
+)
 _PDF_PAGE_RE = re.compile(rb"/Type\s*/Page\b(?!s)")
 _MAX_PDF_BYTES = 40 * 1024 * 1024  # 40 MB
 
 
 def _count_pdf_pages(pdf_bytes: bytes) -> int:
-    """Cuenta páginas de un PDF de forma ligera (<20 ms) sin requerir dependencias nativas extra."""
-    matches = _PDF_PAGE_RE.findall(pdf_bytes)
-    if matches:
-        return len(matches)
-    # Fallback si el PDF está comprimido en object streams
+    """Cuenta páginas reales de un PDF (<20 ms) sin duplicar revisiones incrementales."""
+    # 1. Leer /Count del árbol raíz /Type /Pages (inmune a objetos /Page duplicados en revisiones incrementales)
+    counts = [int(a or b) for a, b in _PDF_PAGES_COUNT_RE.findall(pdf_bytes) if (a or b)]
+    if counts:
+        return max(counts)
+    # 2. Fallback con pypdf si está disponible (PDFs con object streams comprimidos)
     try:
         import io
 
@@ -37,7 +42,10 @@ def _count_pdf_pages(pdf_bytes: bytes) -> int:
 
         return len(pypdf.PdfReader(io.BytesIO(pdf_bytes)).pages)
     except Exception:  # noqa: BLE001
-        return 1
+        pass
+    # 3. Último recurso: contar /Type /Page
+    matches = _PDF_PAGE_RE.findall(pdf_bytes)
+    return len(matches) if matches else 1
 
 
 def _estimate_duration(pages: int) -> dict[str, Any]:
