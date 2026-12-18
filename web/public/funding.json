@@ -22,7 +22,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/AI_GAMEPC2"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "music",
         "music-catalog",
@@ -44,7 +46,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/AI_osap-storage"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "music",
         "storage",
@@ -63,7 +67,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/AI_osap-auth"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "identity",
         "authentication",
@@ -82,7 +88,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/AI_osap-support"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "donations",
         "memberships",
@@ -101,7 +109,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/osap-videos"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "music",
         "youtube",
@@ -120,7 +130,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/ai_publicidad"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "advertising",
         "campaigns",
@@ -139,7 +151,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/osap-blog"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "blog",
         "publishing",
@@ -157,7 +171,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/ai-importacion"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "music",
         "import",
@@ -176,7 +192,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/ai_recogeYouTube"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "music",
         "youtube",
@@ -195,7 +213,9 @@
       "repositoryUrl": {
         "url": "https://github.com/recursosformacion/AI_osap_omr"
       },
-      "licenses": ["spdx:GPL-3.0-only"],
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
       "tags": [
         "music",
         "omr",
@@ -204,6 +224,48 @@
         "arrangement",
         "choirs",
         "orchestras"
+      ]
+    },
+    {
+      "guid": "ai-noticias",
+      "name": "ai_noticias",
+      "description": "Servicio independiente de descubrimiento, curación y publicación de noticias musicales y editoriales para OpenMusicRepository (OSAP).",
+      "webpageUrl": {
+        "url": "https://github.com/recursosformacion/ai_noticias"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/recursosformacion/ai_noticias"
+      },
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
+      "tags": [
+        "music",
+        "news",
+        "curation",
+        "rss",
+        "osap"
+      ]
+    },
+    {
+      "guid": "chorus",
+      "name": "Chorus — Estudio y ensayo coral",
+      "description": "Aplicación del ecosistema OSAP orientada a coralistas y directores de coro para el estudio de partituras, seguimiento de voces y ensayo.",
+      "webpageUrl": {
+        "url": "https://github.com/recursosformacion/ai_chorus"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/recursosformacion/ai_chorus"
+      },
+      "licenses": [
+        "spdx:GPL-3.0-only"
+      ],
+      "tags": [
+        "music",
+        "choirs",
+        "rehearsal",
+        "musicxml",
+        "osap"
       ]
     }
   ],
@@ -225,7 +287,9 @@
         "amount": 10000,
         "currency": "EUR",
         "frequency": "yearly",
-        "channels": ["osap-support"]
+        "channels": [
+          "osap-support"
+        ]
       },
       {
         "guid": "goodwill-one-time",
@@ -235,7 +299,9 @@
         "amount": 0,
         "currency": "USD",
         "frequency": "one-time",
-        "channels": ["osap-support"]
+        "channels": [
+          "osap-support"
+        ]
       }
     ]
   }
