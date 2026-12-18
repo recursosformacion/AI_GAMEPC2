@@ -17,6 +17,7 @@ interface QuotaInfo {
   bonus_credits: number;
   remaining: number;
   allowed: boolean;
+  promo_free_until?: string | null;
 }
 
 interface OmrStatus {
@@ -412,11 +413,13 @@ export function ConvertPdfPage() {
           ) : null}
           {quota ? (
             <span className="rounded-full border border-osap-border bg-osap-surface px-2.5 py-1 text-osap-ink">
-              {quota.unlimited
+              {quota.is_admin
                 ? "Cuota: Admin (sin limitaciones)"
-                : !user
-                  ? `Visitante: ${quota.used_today}/${quota.daily_limit} conversión/descarga hoy (inicia sesión para guardar o publicar)`
-                  : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Créditos extra: ${quota.bonus_credits}`}
+                : quota.promo_free_until
+                  ? `Acceso libre de lanzamiento hasta el ${quota.promo_free_until.split("-").reverse().join("/")}`
+                  : !user
+                    ? `Visitante: ${quota.used_today}/${quota.daily_limit} conversión/descarga hoy (inicia sesión para 3/día y guardar)`
+                    : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Créditos extra: ${quota.bonus_credits}`}
             </span>
           ) : null}
         </div>

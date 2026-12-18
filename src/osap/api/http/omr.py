@@ -250,7 +250,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                 response,
                 "OMR_QUOTA_EXCEEDED",
                 f"Has alcanzado tu cuota diaria de conversiones OMR ({quota.daily_limit}/día). "
-                "Inicia sesión y publica una partitura revisada para ganar +1 crédito gratuito, o suscríbete (5/día).",
+                "Inicia sesión (3/día), publica una partitura revisada (+1 crédito gratuito) o suscríbete (10/día).",
             )
 
         pdf_bytes: bytes

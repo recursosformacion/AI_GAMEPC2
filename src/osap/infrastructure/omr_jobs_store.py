@@ -1,4 +1,4 @@
-"""Almacén SQLite de jobs OMR, cuotas diarias (1 gratis / 5 suscrito / Admin ilimitado) y créditos bonus."""
+"""Almacén SQLite de jobs OMR, cuotas diarias (1/3/10 y Admin ilimitado) y créditos bonus."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-FREE_DAILY_LIMIT = 1
-SUBSCRIBER_DAILY_LIMIT = 5
+ANON_DAILY_LIMIT = 1
+FREE_DAILY_LIMIT = 3
+SUBSCRIBER_DAILY_LIMIT = 10
+DEFAULT_FREE_PROMO_UNTIL = "2026-12-22"
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,7 @@ class OmrQuotaStatus:
     bonus_credits: int
     remaining: int
     allowed: bool
+    promo_free_until: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -37,6 +40,7 @@ class OmrQuotaStatus:
             "bonus_credits": self.bonus_credits,
             "remaining": self.remaining,
             "allowed": self.allowed,
+            "promo_free_until": self.promo_free_until,
         }
 
 
@@ -51,10 +55,21 @@ def _utc_day() -> str:
 class OmrJobsStore:
     """Persistencia ligera para jobs de conversión OMR y control de cuotas."""
 
-    def __init__(self, db_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        db_path: Path | None = None,
+        *,
+        free_promo_until: str | None = None,
+    ) -> None:
         env_path = os.getenv("OSAP_OMR_DB_PATH")
         self.db_path = db_path or (Path(env_path) if env_path else Path("data/omr_jobs.db"))
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        env_promo = os.getenv("OSAP_OMR_FREE_UNTIL")
+        self.free_promo_until = (
+            free_promo_until
+            if free_promo_until is not None
+            else (env_promo if env_promo is not None else DEFAULT_FREE_PROMO_UNTIL)
+        )
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
@@ -111,7 +126,9 @@ class OmrJobsStore:
         client_ip: str | None = None,
         is_admin: bool,
         is_subscriber: bool,
+        today_utc: str | None = None,
     ) -> OmrQuotaStatus:
+        day = today_utc or _utc_day()
         if is_admin:
             return OmrQuotaStatus(
                 user_id=user_id,
@@ -124,11 +141,27 @@ class OmrJobsStore:
                 remaining=999999,
                 allowed=True,
             )
-        # Anónimo: 1 conversión y descarga al día identificada por IP (sin guardar ni publicar)
+        if self.free_promo_until and day <= self.free_promo_until:
+            return OmrQuotaStatus(
+                user_id=user_id,
+                is_admin=False,
+                is_subscriber=is_subscriber and (user_id is not None),
+                unlimited=True,
+                daily_limit=999999,
+                used_today=0,
+                bonus_credits=0,
+                remaining=999999,
+                allowed=True,
+                promo_free_until=self.free_promo_until,
+            )
+        # Anónimo: 1/día (sin guardar ni publicar) | Registrado: 3/día | Suscriptor: 10/día
         effective_key = user_id or (f"anon:{client_ip}" if client_ip else "anon:unknown")
         is_anon = user_id is None
-        daily_limit = FREE_DAILY_LIMIT if is_anon else (SUBSCRIBER_DAILY_LIMIT if is_subscriber else FREE_DAILY_LIMIT)
-        day = _utc_day()
+        daily_limit = (
+            ANON_DAILY_LIMIT
+            if is_anon
+            else (SUBSCRIBER_DAILY_LIMIT if is_subscriber else FREE_DAILY_LIMIT)
+        )
         with self._connect() as conn:
             row_used = conn.execute(
                 "SELECT COUNT(*) AS cnt FROM omr_usage WHERE user_id = ? AND day_utc = ? AND used_bonus = 0",
@@ -165,11 +198,17 @@ class OmrJobsStore:
         is_admin: bool,
         is_subscriber: bool,
         job_id: str,
+        today_utc: str | None = None,
     ) -> OmrQuotaStatus:
+        day = today_utc or _utc_day()
         status = self.quota_status(
-            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=is_subscriber
+            user_id=user_id,
+            client_ip=client_ip,
+            is_admin=is_admin,
+            is_subscriber=is_subscriber,
+            today_utc=day,
         )
-        if is_admin or not status.allowed:
+        if status.unlimited or not status.allowed:
             return status
 
         effective_key = user_id or (f"anon:{client_ip}" if client_ip else "anon:unknown")
@@ -184,11 +223,39 @@ class OmrJobsStore:
                 )
             conn.execute(
                 "INSERT INTO omr_usage (user_id, job_id, used_bonus, day_utc, created_at) VALUES (?, ?, ?, ?, ?)",
-                (effective_key, job_id, 1 if use_bonus else 0, _utc_day(), now),
+                (effective_key, job_id, 1 if use_bonus else 0, day, now),
             )
         return self.quota_status(
-            user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=is_subscriber
+            user_id=user_id,
+            client_ip=client_ip,
+            is_admin=is_admin,
+            is_subscriber=is_subscriber,
+            today_utc=day,
         )
+
+    def refund_quota(self, job_id: str) -> bool:
+        """Devuelve la cuota consumida por un job que falló o fue cancelado sin terminar."""
+        now = _utc_now()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, user_id, used_bonus FROM omr_usage WHERE job_id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            conn.execute("DELETE FROM omr_usage WHERE id = ?", (row["id"],))
+            if int(row["used_bonus"]) == 1:
+                conn.execute(
+                    """
+                    INSERT INTO omr_credits (user_id, bonus_credits, updated_at)
+                    VALUES (?, 1, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET
+                        bonus_credits = bonus_credits + 1,
+                        updated_at = excluded.updated_at
+                    """,
+                    (row["user_id"], now),
+                )
+            return True
 
     def grant_bonus_credit(self, user_id: str, amount: int = 1) -> int:
         now = _utc_now()
@@ -253,7 +320,9 @@ class OmrJobsStore:
         summary: dict[str, Any] | None = None,
         error_message: str | None = None,
     ) -> dict[str, Any] | None:
-        finished_at = _utc_now() if status in ("ready", "failed") else None
+        finished_at = _utc_now() if status in ("ready", "failed", "cancelled") else None
+        if status in ("failed", "cancelled"):
+            self.refund_quota(job_id)
         with self._connect() as conn:
             conn.execute(
                 """
