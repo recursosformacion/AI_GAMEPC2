@@ -23,7 +23,7 @@
         "url": "https://github.com/recursosformacion/AI_GAMEPC2"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -47,7 +47,7 @@
         "url": "https://github.com/recursosformacion/AI_osap-storage"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -68,7 +68,7 @@
         "url": "https://github.com/recursosformacion/AI_osap-auth"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "identity",
@@ -89,7 +89,7 @@
         "url": "https://github.com/recursosformacion/AI_osap-support"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "donations",
@@ -110,7 +110,7 @@
         "url": "https://github.com/recursosformacion/osap-videos"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -131,7 +131,7 @@
         "url": "https://github.com/recursosformacion/ai_publicidad"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "advertising",
@@ -152,7 +152,7 @@
         "url": "https://github.com/recursosformacion/osap-blog"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "blog",
@@ -172,7 +172,7 @@
         "url": "https://github.com/recursosformacion/ai-importacion"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -193,7 +193,7 @@
         "url": "https://github.com/recursosformacion/ai_recogeYouTube"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -214,7 +214,7 @@
         "url": "https://github.com/recursosformacion/AI_osap_omr"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -237,7 +237,7 @@
         "url": "https://github.com/recursosformacion/ai_noticias"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
@@ -258,13 +258,35 @@
         "url": "https://github.com/recursosformacion/ai_chorus"
       },
       "licenses": [
-        "spdx:GPL-3.0-only"
+        "spdx:AGPL-3.0-only"
       ],
       "tags": [
         "music",
         "choirs",
         "rehearsal",
         "musicxml",
+        "osap"
+      ]
+    },
+    {
+      "guid": "chorus-mobile",
+      "name": "Chorus Mobile — Cliente móvil Flutter",
+      "description": "Cliente móvil multiplataforma (Flutter) de Chorus para ensayos offline, visor de partituras PDF, audio y vídeo conectado a OpenMusicRepository.",
+      "webpageUrl": {
+        "url": "https://github.com/recursosformacion/Chorus"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/recursosformacion/Chorus"
+      },
+      "licenses": [
+        "spdx:AGPL-3.0-only"
+      ],
+      "tags": [
+        "music",
+        "choirs",
+        "flutter",
+        "mobile",
+        "offline",
         "osap"
       ]
     }
