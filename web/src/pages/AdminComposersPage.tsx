@@ -178,7 +178,7 @@ export function AdminComposersPage() {
             </option>
           ))}
         </select>
-        {list ? (
+        {list && typeof list.total === "number" ? (
           <span className="ml-auto text-xs text-osap-muted">
             {list.total.toLocaleString("es-ES")} compositores
           </span>
