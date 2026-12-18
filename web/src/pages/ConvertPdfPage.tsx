@@ -670,15 +670,13 @@ export function ConvertPdfPage() {
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={() => openInMuseEncore(activeJob.job_id)}
-                    className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
-                  >
-                    Abrir en editor (MuseEncore) ↗
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() => openInMuseEncore(activeJob.job_id)}
+                  className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                >
+                  Abrir en editor (MuseEncore) ↗
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -688,11 +686,7 @@ export function ConvertPdfPage() {
                       `${activeJob.filename.replace(/\.pdf$/i, "")}.musicxml`,
                     )
                   }
-                  className={
-                    user
-                      ? "rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                      : "rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
-                  }
+                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                 >
                   Descargar MusicXML (.musicxml)
                 </button>
@@ -718,10 +712,10 @@ export function ConvertPdfPage() {
               </div>
               {!user ? (
                 <p className="text-xs text-osap-muted">
-                  ¿Quieres corregir la partitura online en <strong>MuseEncore (Chorus)</strong>, guardar tu historial o
-                  publicar?{" "}
+                  Sin sesión puedes abrir en <strong>MuseEncore</strong> y descargar el resultado; si quieres guardar
+                  tu historial o proponer la publicación en OSAP,{" "}
                   <Link to="/cuenta" className="font-semibold text-osap-accent underline">
-                    Inicia sesión en OSAP
+                    inicia sesión
                   </Link>
                   .
                 </p>
@@ -746,15 +740,13 @@ export function ConvertPdfPage() {
                 <div className="flex flex-wrap gap-2">
                   {j.status === "ready" ? (
                     <>
-                      {user ? (
-                        <button
-                          type="button"
-                          onClick={() => openInMuseEncore(j.job_id)}
-                          className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
-                        >
-                          Editar en MuseEncore ↗
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => openInMuseEncore(j.job_id)}
+                        className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
+                      >
+                        Editar en MuseEncore ↗
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
