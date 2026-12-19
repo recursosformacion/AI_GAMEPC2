@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import hmac
+import io
 import ipaddress
 import os
 import re
@@ -12,6 +13,8 @@ import secrets
 import socket
 import time
 import urllib.parse
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -103,6 +106,40 @@ def _with_view_token(job: dict[str, Any]) -> dict[str, Any]:
     if jid:
         out["view_token"] = _sign_omr_view_token(jid)
     return out
+
+
+def _validate_musicxml_payload(data: bytes, filename: str) -> tuple[bool, str]:
+    """Valida estructuralmente un MusicXML (.musicxml/.xml) o MXL comprimido (.mxl)."""
+    if not data:
+        return False, "El fichero MusicXML está vacío."
+    lower = (filename or "").lower()
+    is_zip = lower.endswith(".mxl") or data[:4] == b"PK\x03\x04"
+    if is_zip:
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                names = zf.namelist()
+                if "META-INF/container.xml" not in names:
+                    return False, "El archivo .mxl no contiene META-INF/container.xml."
+                xml_entries = [
+                    n for n in names if n.lower().endswith((".xml", ".musicxml")) and not n.startswith("META-INF/")
+                ]
+                if not xml_entries:
+                    return False, "El archivo .mxl no contiene ninguna partitura XML."
+                root = ET.fromstring(zf.read(xml_entries[0]))
+        except (zipfile.BadZipFile, ET.ParseError, KeyError, ValueError):
+            return False, "El archivo .mxl está corrupto o no es un MusicXML válido."
+        tag = root.tag.split("}", 1)[-1]
+        if tag not in ("score-partwise", "score-timewise"):
+            return False, "El archivo .mxl no contiene un elemento raíz MusicXML válido."
+        return True, "valid_mxl"
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return False, "El fichero MusicXML no es un XML bien formado."
+    tag = root.tag.split("}", 1)[-1]
+    if tag not in ("score-partwise", "score-timewise"):
+        return False, "El XML no tiene raíz MusicXML (score-partwise / score-timewise)."
+    return True, "valid_musicxml"
 
 
 def _is_public_ip(ip_str: str) -> bool:
@@ -751,6 +788,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         license_code: Annotated[str | None, Form(alias="license")] = None,
         declared_source: Annotated[str | None, Form()] = None,
         include_pdf: Annotated[bool, Form()] = False,
+        pdf_rights_confirmed: Annotated[bool, Form()] = False,
         edited_musicxml: Annotated[UploadFile | None, File()] = None,
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
@@ -767,9 +805,9 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
         if not is_admin and job["user_id"] and job["user_id"] != user_id:
             return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
-        if str(job.get("status") or "") != "done":
+        if str(job.get("status") or "") not in ("ready", "done"):
             return ctx.fail(
-                409, response, "NOT_READY", "La conversión debe haber finalizado antes de poder aportarla."
+                409, response, "NOT_READY", "La conversión debe haber finalizado (ready) antes de poder aportarla."
             )
 
         clean_work_id = (target_work_id or "").strip() or None
@@ -780,11 +818,24 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                 422, response, "PAYLOAD_REQUIRED", "Indica el título de la obra nueva o selecciona una obra existente."
             )
 
+        if include_pdf and not pdf_rights_confirmed:
+            return ctx.fail(
+                422,
+                response,
+                "PDF_AUTHORIZATION_REQUIRED",
+                "Debes confirmar expresamente que tienes autorización para distribuir el PDF original.",
+            )
+
         stem = Path(str(job["filename"])).stem or "partitura"
+        edited_validation: str | None = None
         if edited_musicxml is not None:
             xml_bytes = await edited_musicxml.read()
             xml_name = edited_musicxml.filename or f"{stem}.musicxml"
             xml_mime = edited_musicxml.content_type or "application/vnd.recordare.musicxml+xml"
+            ok_xml, xml_msg = _validate_musicxml_payload(xml_bytes, xml_name)
+            if not ok_xml:
+                return ctx.fail(422, response, "INVALID_MUSICXML", xml_msg)
+            edited_validation = xml_msg
         else:
             try:
                 r_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=30)
@@ -800,10 +851,22 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         if include_pdf:
             try:
                 r_pdf = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/pdf", timeout=30)
-                if r_pdf.status_code == 200 and r_pdf.content:
-                    pdf_bytes = r_pdf.content
             except requests.RequestException:
-                pdf_bytes = None
+                return ctx.fail(
+                    502,
+                    response,
+                    "OMR_SERVICE_UNAVAILABLE",
+                    "No se pudo recuperar el PDF original desde el motor OMR.",
+                )
+            if r_pdf.status_code != 200 or not r_pdf.content:
+                return ctx.fail(
+                    409,
+                    response,
+                    "PDF_NOT_AVAILABLE",
+                    "El PDF original ya no está disponible en el motor OMR; "
+                    "desmarca «Adjuntar PDF» si quieres enviar solo el MusicXML.",
+                )
+            pdf_bytes = r_pdf.content
 
         relations: list[dict[str, Any]] = [
             {"relation_kind": "contribution", "relation_code": "aportante"}
@@ -827,7 +890,9 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             "omr_job_id": job_id,
             "omr_summary": job.get("summary"),
             "edited_by_user": edited_musicxml is not None,
+            "edited_validation": edited_validation,
             "include_pdf": bool(include_pdf and pdf_bytes is not None),
+            "pdf_rights_confirmed": bool(include_pdf and pdf_rights_confirmed),
         }
         if operation == "create_work":
             payload["title"] = clean_title

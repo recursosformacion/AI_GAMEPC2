@@ -5,8 +5,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -15,24 +13,33 @@ from src.osap.api.http.context import HttpContext
 from src.osap.api.platform.contributions import ContributionsMixin
 from src.osap.infrastructure.auth.token_authenticator import StaticTokenAuthenticator
 from src.osap.infrastructure.state.op_store import _MemoryStore
+from src.osap.infrastructure.storage.contribution_uploads import StorageContributionError
+
+if TYPE_CHECKING:
+    import pytest
 
 
 class _FakeStorage:
     def __init__(self) -> None:
         self.uploads: list[tuple[str, bytes]] = []
+        self.fail_next_pdf = False
 
     def work_exists(self, work_id: str) -> bool:
         return work_id == "42"
 
     def upload_file(self, *, name: str, mime_type: str | None, data: bytes) -> dict[str, int]:
+        if self.fail_next_pdf and name.lower().endswith(".pdf"):
+            self.fail_next_pdf = False
+            raise StorageContributionError("transient storage error on pdf")
         self.uploads.append((name, data))
         return {"id": 100 + len(self.uploads)}
 
 
-def _build_omr_test_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> tuple[TestClient, _FakeStorage, Any]:
+def _build_omr_test_app(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> tuple[TestClient, _FakeStorage, Any, _MemoryStore]:
     store = _MemoryStore()
     storage = _FakeStorage()
-
     auth = StaticTokenAuthenticator("tok-u1", "u-1", roles=("user",))
 
     class _FakeApi(ContributionsMixin):
@@ -49,7 +56,6 @@ def _build_omr_test_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> tuple
     api = _FakeApi()
     ctx = HttpContext(api=api, container=api._container)  # type: ignore[arg-type]
 
-    # Usar SQLite temporal para OmrJobsStore
     from src.osap.infrastructure.omr_jobs_store import OmrJobsStore
 
     omr_store = OmrJobsStore(db_path=tmp_path / "omr_jobs.db")
@@ -57,13 +63,13 @@ def _build_omr_test_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> tuple
 
     app = FastAPI()
     app.include_router(omr_http.build_omr_router(ctx))
-    return TestClient(app), storage, omr_store
+    return TestClient(app), storage, omr_store, store
 
 
 def test_omr_contribute_requires_login(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
-    client, _storage, omr_store = _build_omr_test_app(monkeypatch, tmp_path)
+    client, _storage, omr_store, _store = _build_omr_test_app(monkeypatch, tmp_path)
     omr_store.create_job(job_id="j1", user_id="u-1", source_kind="user_upload", filename="obra.pdf", pages_spec=None)
-    omr_store.update_job("j1", status="done")
+    omr_store.update_job("j1", status="ready")
 
     resp = client.post(
         "/api/v1/omr/jobs/j1/contribute",
@@ -72,14 +78,23 @@ def test_omr_contribute_requires_login(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert resp.status_code == 401
 
 
-def test_omr_contribute_bundles_musicxml_and_pdf_and_is_idempotent(
+def test_omr_contribute_rejects_running_job_and_accepts_ready(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    client, storage, omr_store = _build_omr_test_app(monkeypatch, tmp_path)
+    client, storage, omr_store, _store = _build_omr_test_app(monkeypatch, tmp_path)
     omr_store.create_job(
         job_id="j2", user_id="u-1", source_kind="user_upload", filename="ave_maria.pdf", pages_spec=None
     )
-    omr_store.update_job("j2", status="done")
+    omr_store.update_job("j2", status="running")
+
+    resp_running = client.post(
+        "/api/v1/omr/jobs/j2/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={"rights_declaration": "public_domain", "target_work_id": "42"},
+    )
+    assert resp_running.status_code == 409
+
+    omr_store.update_job("j2", status="ready")
 
     class _Resp:
         def __init__(self, status_code: int, content: bytes) -> None:
@@ -103,6 +118,7 @@ def test_omr_contribute_bundles_musicxml_and_pdf_and_is_idempotent(
             "resource_kind": "transcription",
             "target_work_id": "42",
             "include_pdf": "true",
+            "pdf_rights_confirmed": "true",
         },
     )
     assert resp.status_code == 200, resp.text
@@ -114,7 +130,7 @@ def test_omr_contribute_bundles_musicxml_and_pdf_and_is_idempotent(
     assert len(body["artifacts"]) == 2
     assert len(storage.uploads) == 2
 
-    # Segundo envío del mismo job es idempotente: no crea otra aportación ni sube otra vez
+    # Segundo envío idempotente
     resp2 = client.post(
         "/api/v1/omr/jobs/j2/contribute",
         headers={"Authorization": "Bearer tok-u1"},
@@ -123,6 +139,7 @@ def test_omr_contribute_bundles_musicxml_and_pdf_and_is_idempotent(
             "resource_kind": "transcription",
             "target_work_id": "42",
             "include_pdf": "true",
+            "pdf_rights_confirmed": "true",
         },
     )
     assert resp2.status_code == 200
@@ -130,36 +147,168 @@ def test_omr_contribute_bundles_musicxml_and_pdf_and_is_idempotent(
     assert len(storage.uploads) == 2
 
 
-def test_omr_contribute_create_work_with_composer_relation(
+def test_omr_contribute_validates_pdf_rights_and_availability(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    client, storage, omr_store = _build_omr_test_app(monkeypatch, tmp_path)
-    omr_store.create_job(job_id="j3", user_id="u-1", source_kind="user_upload", filename="nadales.pdf", pages_spec=None)
-    omr_store.update_job("j3", status="done")
+    client, _storage, omr_store, _store = _build_omr_test_app(monkeypatch, tmp_path)
+    omr_store.create_job(job_id="j_pdf", user_id="u-1", source_kind="user_upload", filename="x.pdf", pages_spec=None)
+    omr_store.update_job("j_pdf", status="ready")
+
+    # 1. include_pdf sin pdf_rights_confirmed -> 422
+    r1 = client.post(
+        "/api/v1/omr/jobs/j_pdf/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={
+            "rights_declaration": "public_domain",
+            "target_work_id": "42",
+            "include_pdf": "true",
+            "pdf_rights_confirmed": "false",
+        },
+    )
+    assert r1.status_code == 422
+    assert r1.json()["error"]["code"] == "PDF_AUTHORIZATION_REQUIRED"
+
+    # 2. include_pdf confirmado pero el PDF no existe en osap-omr -> 409 (no se omite en silencio)
+    class _Resp:
+        def __init__(self, status_code: int, content: bytes) -> None:
+            self.status_code = status_code
+            self.content = content
+
+    monkeypatch.setattr(
+        omr_http.requests,
+        "get",
+        lambda url, **_kw: _Resp(200, b"<score-partwise/>") if url.endswith("/musicxml") else _Resp(404, b""),
+    )
+    r2 = client.post(
+        "/api/v1/omr/jobs/j_pdf/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={
+            "rights_declaration": "public_domain",
+            "target_work_id": "42",
+            "include_pdf": "true",
+            "pdf_rights_confirmed": "true",
+        },
+    )
+    assert r2.status_code == 409
+    assert r2.json()["error"]["code"] == "PDF_NOT_AVAILABLE"
+
+
+def test_omr_contribute_validates_edited_musicxml(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    client, storage, omr_store, _store = _build_omr_test_app(monkeypatch, tmp_path)
+    omr_store.create_job(job_id="j_edit", user_id="u-1", source_kind="user_upload", filename="x.pdf", pages_spec=None)
+    omr_store.update_job("j_edit", status="ready")
+
+    r_bad = client.post(
+        "/api/v1/omr/jobs/j_edit/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={"rights_declaration": "public_domain", "target_work_id": "42"},
+        files={"edited_musicxml": ("corrupto.musicxml", b"esto no es xml", "application/xml")},
+    )
+    assert r_bad.status_code == 422
+    assert r_bad.json()["error"]["code"] == "INVALID_MUSICXML"
+    assert len(storage.uploads) == 0
+
+    r_ok = client.post(
+        "/api/v1/omr/jobs/j_edit/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={"rights_declaration": "public_domain", "target_work_id": "42"},
+        files={
+            "edited_musicxml": (
+                "editado.musicxml",
+                b"<score-partwise><part id='P1'/></score-partwise>",
+                "application/xml",
+            )
+        },
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["data"]["status"] == "submitted"
+    assert len(storage.uploads) == 1
+
+
+def test_omr_contribute_partial_pdf_failure_retry_and_changes_requested(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    client, storage, omr_store, store = _build_omr_test_app(monkeypatch, tmp_path)
+    omr_store.create_job(
+        job_id="j_retry", user_id="u-1", source_kind="user_upload", filename="nadales.pdf", pages_spec=None
+    )
+    omr_store.update_job("j_retry", status="ready")
 
     class _Resp:
-        status_code = 200
-        content = b"<score-partwise/>"
+        def __init__(self, status_code: int, content: bytes) -> None:
+            self.status_code = status_code
+            self.content = content
 
-    monkeypatch.setattr(omr_http.requests, "get", lambda *_a, **_kw: _Resp())
+    monkeypatch.setattr(
+        omr_http.requests,
+        "get",
+        lambda url, **_kw: _Resp(200, b"<score-partwise/>")
+        if url.endswith("/musicxml")
+        else _Resp(200, b"%PDF-1.4 score"),
+    )
 
-    resp = client.post(
-        "/api/v1/omr/jobs/j3/contribute",
+    # 1. Falla la subida del PDF tras haber subido el MusicXML
+    storage.fail_next_pdf = True
+    r_fail = client.post(
+        "/api/v1/omr/jobs/j_retry/contribute",
         headers={"Authorization": "Bearer tok-u1"},
         data={
             "rights_declaration": "authorized_by_holder",
             "resource_kind": "arrangement",
             "title": "Nadales Catalanes",
             "composer_name": "Salvador Brotons",
-            "include_pdf": "false",
+            "include_pdf": "true",
+            "pdf_rights_confirmed": "true",
         },
     )
-    assert resp.status_code == 200, resp.text
-    body = resp.json()["data"]
-    assert body["operation"] == "create_work"
-    assert body["status"] == "submitted"
-    assert len(body["artifacts"]) == 1
-    assert len(storage.uploads) == 1
-    rel_codes = {(r["relation_kind"], r["relation_code"]) for r in body["relations"]}
-    assert ("contribution", "aportante") in rel_codes
-    assert ("musical", "composer") in rel_codes
+    assert r_fail.status_code == 502
+    assert len(storage.uploads) == 1  # Solo subió el MusicXML
+
+    # 2. Reintento del usuario: NO duplica MusicXML (SHA-256), sube el PDF y completa submit()
+    r_ok = client.post(
+        "/api/v1/omr/jobs/j_retry/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={
+            "rights_declaration": "authorized_by_holder",
+            "resource_kind": "arrangement",
+            "title": "Nadales Catalanes",
+            "composer_name": "Salvador Brotons",
+            "include_pdf": "true",
+            "pdf_rights_confirmed": "true",
+        },
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    cid = r_ok.json()["data"]["id"]
+    assert r_ok.json()["data"]["status"] == "submitted"
+    assert len(r_ok.json()["data"]["artifacts"]) == 2
+    assert len(storage.uploads) == 2
+
+    # 3. Admin pasa a in_review y pide cambios (changes_requested)
+    from src.osap.application.contributions import ContributionService
+
+    svc = ContributionService(store)
+    svc.review(contribution_id=cid, action="in_review", reviewer="admin-1", note="")
+    svc.review(contribution_id=cid, action="request_changes", reviewer="admin-1", note="Corregir compás 8")
+
+    # 4. Usuario sube MusicXML corregido y reenvía
+    r_resub = client.post(
+        "/api/v1/omr/jobs/j_retry/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={
+            "rights_declaration": "authorized_by_holder",
+            "resource_kind": "arrangement",
+            "title": "Nadales Catalanes",
+            "include_pdf": "false",
+        },
+        files={
+            "edited_musicxml": (
+                "nadales_v2.musicxml",
+                b"<score-partwise><work><work-title>V2</work-title></work></score-partwise>",
+                "application/xml",
+            )
+        },
+    )
+    assert r_resub.status_code == 200, r_resub.text
+    assert r_resub.json()["data"]["id"] == cid
+    assert r_resub.json()["data"]["status"] == "submitted"
+    assert len(r_resub.json()["data"]["artifacts"]) == 3

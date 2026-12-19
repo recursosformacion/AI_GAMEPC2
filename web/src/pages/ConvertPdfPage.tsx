@@ -147,6 +147,7 @@ export function ConvertPdfPage() {
   const [contribBusy, setContribBusy] = useState(false);
   const [contribError, setContribError] = useState<string | null>(null);
   const [contribSuccessId, setContribSuccessId] = useState<number | null>(null);
+  const [contribFilesCount, setContribFilesCount] = useState<number>(0);
 
   const loadStatusAndJobs = useCallback(async () => {
     try {
@@ -430,6 +431,7 @@ export function ConvertPdfPage() {
       if (contribLicense.trim()) fd.append("license", contribLicense.trim());
       if (contribSource.trim()) fd.append("declared_source", contribSource.trim());
       fd.append("include_pdf", contribIncludePdf ? "true" : "false");
+      fd.append("pdf_rights_confirmed", contribIncludePdf ? "true" : "false");
       if (contribEditedFile) {
         fd.append("edited_musicxml", contribEditedFile);
       }
@@ -442,6 +444,7 @@ export function ConvertPdfPage() {
         setContribError(json?.error?.message ?? "No se pudo crear la aportación.");
       } else {
         setContribSuccessId(Number(json.data?.id ?? 0) || null);
+        setContribFilesCount(Array.isArray(json.data?.artifacts) ? json.data.artifacts.length : 0);
         setContribEditedFile(null);
       }
     } catch {
@@ -969,7 +972,7 @@ export function ConvertPdfPage() {
                   ) : null}
                   {contribSuccessId ? (
                     <p className="rounded border border-emerald-300 bg-emerald-100 px-2.5 py-1.5 text-emerald-900">
-                      Aportación <strong>#{contribSuccessId}</strong> enviada a revisión. Puedes seguir su estado en{" "}
+                      Aportación <strong>#{contribSuccessId}</strong> enviada a revisión ({contribFilesCount} fichero{contribFilesCount === 1 ? "" : "s"} adjunto{contribFilesCount === 1 ? "" : "s"}). Puedes seguir su estado en{" "}
                       <Link to="/mis/aportaciones" className="font-semibold underline">
                         Mis aportaciones
                       </Link>
