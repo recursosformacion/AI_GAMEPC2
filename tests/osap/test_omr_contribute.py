@@ -23,6 +23,7 @@ class _FakeStorage:
     def __init__(self) -> None:
         self.uploads: list[tuple[str, bytes]] = []
         self.fail_next_pdf = False
+        self.materialized_file_ids: list[int] = []
 
     def work_exists(self, work_id: str) -> bool:
         return work_id == "42"
@@ -33,6 +34,16 @@ class _FakeStorage:
             raise StorageContributionError("transient storage error on pdf")
         self.uploads.append((name, data))
         return {"id": 100 + len(self.uploads)}
+
+    def create_work(self, **_kw: Any) -> int:
+        return 9001
+
+    def create_representation(self, **_kw: Any) -> int:
+        return 8001
+
+    def create_resource(self, **kw: Any) -> dict[str, int]:
+        self.materialized_file_ids.append(int(kw["file_id"]))
+        return {"id": 7000 + len(self.materialized_file_ids)}
 
 
 def _build_omr_test_app(
@@ -290,12 +301,12 @@ def test_omr_contribute_partial_pdf_failure_retry_and_changes_requested(
     svc.review(contribution_id=cid, action="in_review", reviewer="admin-1", note="")
     svc.review(contribution_id=cid, action="request_changes", reviewer="admin-1", note="Corregir compás 8")
 
-    # 4. Usuario sube MusicXML corregido y reenvía
+    # 4. Usuario sube MusicXML corregido, desmarca PDF y actualiza derechos -> sustituye artefactos activos
     r_resub = client.post(
         "/api/v1/omr/jobs/j_retry/contribute",
         headers={"Authorization": "Bearer tok-u1"},
         data={
-            "rights_declaration": "authorized_by_holder",
+            "rights_declaration": "public_domain",
             "resource_kind": "arrangement",
             "title": "Nadales Catalanes",
             "include_pdf": "false",
@@ -309,6 +320,32 @@ def test_omr_contribute_partial_pdf_failure_retry_and_changes_requested(
         },
     )
     assert r_resub.status_code == 200, r_resub.text
-    assert r_resub.json()["data"]["id"] == cid
-    assert r_resub.json()["data"]["status"] == "submitted"
-    assert len(r_resub.json()["data"]["artifacts"]) == 3
+    resub_data = r_resub.json()["data"]
+    assert resub_data["id"] == cid
+    assert resub_data["status"] == "submitted"
+    assert resub_data["rights_declaration"] == "public_domain"
+    # Solo queda el fichero definitivo autorizado (file_id=103); ni v1 (101) ni PDF (102) siguen activos
+    assert len(resub_data["artifacts"]) == 1
+    final_file_id = resub_data["artifacts"][0]["file_id"]
+    assert final_file_id == 103
+    # El histórico append-only conserva el evento de sustitución
+    ev_types = [e["event_type"] for e in store.list_contribution_events(cid)]
+    assert "artifacts_replaced" in ev_types
+    assert "revision_updated" in ev_types
+
+    # 5. Admin pasa a in_review y acepta -> solo se materializa el MusicXML v2 (103), nunca v1 ni PDF
+    svc.review(contribution_id=cid, action="in_review", reviewer="admin-1", note="")
+    row_ready = store.get_contribution(cid)
+    assert row_ready is not None
+    # Ejecutar adaptador de materialización directamente sobre el mismo store/storage
+    api_for_mat = SimpleNamespace(
+        _store=store,
+        _container=SimpleNamespace(storage_contributions=lambda: storage),
+        _load_payload=ContributionsMixin._load_payload,
+    )
+    import types as _types
+
+    for fn_name in ("_contribution_service", "_materialize", "_ensure_representation", "_create_resources"):
+        setattr(api_for_mat, fn_name, _types.MethodType(getattr(ContributionsMixin, fn_name), api_for_mat))
+    api_for_mat._materialize(cid, row_ready, "admin-1")
+    assert storage.materialized_file_ids == [103]

@@ -281,6 +281,49 @@ class ContributionService:
 
     # --- envío y retirada ---------------------------------------------------
 
+    def prepare_revision(
+        self,
+        *,
+        actor_user_id: str,
+        contribution_id: int,
+        payload: dict[str, Any] | None,
+        declared_source: str | None,
+        is_admin: bool,
+    ) -> dict[str, object]:
+        """Prepara un reenvío tras `changes_requested`: sustituye los artefactos activos
+        anteriores (conservándolos en `contribution_events`) y actualiza payload/derechos."""
+        row = self._get_owned(actor_user_id, contribution_id, is_admin)
+        if str(row["status"]) != "changes_requested":
+            raise ContributionError(
+                409,
+                "INVALID_STATE",
+                "Solo se pueden sustituir artefactos y datos cuando el estado es changes_requested",
+            )
+        merged = self._load_payload(row.get("payload_json"))
+        if payload:
+            merged.update(payload)
+        rights_decl = merged.get("rights_declaration")
+        if rights_decl is not None and str(rights_decl).strip() not in RIGHTS_DECLARATIONS:
+            raise ContributionError(
+                422, "INVALID_RIGHTS_DECLARATION", "Declaración de derechos no válida"
+            )
+        resource_kind = merged.get("resource_kind")
+        if resource_kind is not None and str(resource_kind).strip() not in RESOURCE_KINDS:
+            raise ContributionError(
+                422, "INVALID_RESOURCE_KIND", "Tipo de recurso musical no válido"
+            )
+        self._store.clear_contribution_artifacts(
+            contribution_id=contribution_id, actor=actor_user_id
+        )
+        return dict(
+            self._store.update_contribution_revision(
+                contribution_id=contribution_id,
+                payload_json=json.dumps(merged) if merged else None,
+                declared_source=declared_source,
+                actor=actor_user_id,
+            )
+        )
+
     def submit(self, *, actor_user_id: str, contribution_id: int, is_admin: bool) -> dict[str, object]:
         row = self._get_owned(actor_user_id, contribution_id, is_admin)
         self._ensure_transition("submit", str(row["status"]))

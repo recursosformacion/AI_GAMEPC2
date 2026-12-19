@@ -80,6 +80,8 @@ class ContributionRead(_Frozen):
     target_kind: str
     target_id: str | None = None
     declared_source: str | None = None
+    rights_declaration: str | None = None
+    resource_kind: str | None = None
     idempotency_key: str | None = None
     status: str
     reviewed_by: str | None = None

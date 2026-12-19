@@ -131,12 +131,22 @@ export function AdminContributionsPage() {
                 </span>
               </div>
 
-              {c.declared_source && (
-                <p className="text-xs text-osap-muted">Fuente declarada: {c.declared_source}</p>
-              )}
+              <div className="flex flex-wrap gap-3 text-xs text-osap-muted">
+                {c.rights_declaration && (
+                  <span>
+                    Derechos: <strong className="text-osap-ink">{c.rights_declaration}</strong>
+                  </span>
+                )}
+                {c.resource_kind && (
+                  <span>
+                    Recurso: <strong className="text-osap-ink">{c.resource_kind}</strong>
+                  </span>
+                )}
+                {c.declared_source && <span>Fuente: {c.declared_source}</span>}
+              </div>
 
               <div className="text-xs">
-                <span className="font-medium">Artefactos ({c.artifacts.length}): </span>
+                <span className="font-medium">Ficheros activos a materializar ({c.artifacts.length}): </span>
                 {c.artifacts.length === 0
                   ? "Ninguno"
                   : c.artifacts

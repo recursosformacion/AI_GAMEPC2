@@ -1342,3 +1342,39 @@ class MemoryStore:
             yield
         finally:
             lock.release()
+
+    def clear_contribution_artifacts(self, *, contribution_id: int, actor: str | None) -> list[int]:
+        cid = int(contribution_id)
+        removed = [int(str(r["file_id"])) for r in self._contribution_artifacts if r["contribution_id"] == cid]
+        self._contribution_artifacts = [r for r in self._contribution_artifacts if r["contribution_id"] != cid]
+        if removed:
+            self.add_contribution_event(
+                contribution_id=cid,
+                event_type="artifacts_replaced",
+                detail_json=json.dumps({"replaced_file_ids": removed}),
+                actor=actor,
+            )
+        return removed
+
+    def update_contribution_revision(
+        self,
+        *,
+        contribution_id: int,
+        payload_json: str | None,
+        declared_source: str | None,
+        actor: str | None,
+    ) -> dict[str, object]:
+        cid = int(contribution_id)
+        row = self._contributions[cid]
+        if payload_json is not None:
+            row["payload_json"] = payload_json
+        if declared_source is not None:
+            row["declared_source"] = declared_source
+        row["updated_at"] = now()
+        self.add_contribution_event(
+            contribution_id=cid,
+            event_type="revision_updated",
+            detail_json=payload_json,
+            actor=actor,
+        )
+        return dict(row)

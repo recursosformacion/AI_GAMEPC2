@@ -1456,6 +1456,8 @@ export interface ContributionRead {
   target_kind: string;
   target_id?: string | null;
   declared_source?: string | null;
+  rights_declaration?: string | null;
+  resource_kind?: string | null;
   idempotency_key?: string | null;
   status: "draft" | "submitted" | "in_review" | "accepted" | "rejected" | "withdrawn" | string;
   reviewed_by?: string | null;

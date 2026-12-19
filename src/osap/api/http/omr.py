@@ -897,18 +897,28 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         if operation == "create_work":
             payload["title"] = clean_title
 
+        clean_source = (declared_source or "").strip() or f"omr:{job_id}"
         try:
             created = ctx.api.create_contribution(
                 authorization,
                 operation,
                 "work",
                 clean_work_id,
-                (declared_source or "").strip() or f"omr:{job_id}",
+                clean_source,
                 relations,
                 payload,
                 f"omr:{job_id}",
             )
             if created.status in ("draft", "changes_requested"):
+                # En reenvío tras changes_requested, sustituir el conjunto activo de ficheros
+                # y actualizar derechos/payload (los anteriores quedan en contribution_events).
+                if created.status == "changes_requested":
+                    ctx.api.prepare_contribution_revision(
+                        authorization,
+                        created.id,
+                        payload=payload,
+                        declared_source=clean_source,
+                    )
                 ctx.api.upload_contribution(
                     authorization, created.id, xml_name, xml_mime, xml_bytes
                 )

@@ -159,6 +159,24 @@ class ContributionsMixin(PlatformApiCore):
         )
         return self._contribution_read(updated)
 
+    def prepare_contribution_revision(
+        self,
+        token: str | None,
+        contribution_id: int,
+        *,
+        payload: dict[str, Any] | None = None,
+        declared_source: str | None = None,
+    ) -> ContributionRead:
+        actor = self._require_user(token)
+        row = self._contribution_service().prepare_revision(
+            actor_user_id=actor,
+            contribution_id=contribution_id,
+            payload=payload,
+            declared_source=declared_source,
+            is_admin=False,
+        )
+        return self._contribution_read(row)
+
     def submit_contribution(self, token: str | None, contribution_id: int) -> ContributionRead:
         actor = self._require_user(token)
         row = self._contribution_service().submit(
@@ -456,6 +474,9 @@ class ContributionsMixin(PlatformApiCore):
             )
             for a in self._store.list_contribution_artifacts(cid)
         ]
+        payload_data = ContributionsMixin._load_payload(row.get("payload_json"))
+        rights_decl = str(payload_data.get("rights_declaration") or "").strip() or None
+        res_kind = str(payload_data.get("resource_kind") or payload_data.get("type") or "").strip() or None
         return ContributionRead(
             id=cid,
             actor_user_id=str(row["actor_user_id"]),
@@ -463,6 +484,8 @@ class ContributionsMixin(PlatformApiCore):
             target_kind=str(row["target_kind"]),
             target_id=str(row["target_id"]) if row.get("target_id") else None,
             declared_source=str(row["declared_source"]) if row.get("declared_source") else None,
+            rights_declaration=rights_decl,
+            resource_kind=res_kind,
             idempotency_key=str(row["idempotency_key"]) if row.get("idempotency_key") else None,
             status=str(row["status"]),
             reviewed_by=str(row["reviewed_by"]) if row.get("reviewed_by") else None,

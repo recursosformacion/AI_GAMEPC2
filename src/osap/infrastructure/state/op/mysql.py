@@ -1034,6 +1034,70 @@ class _MysqlStore(_MemoryStore):
             (contribution_id,),
         )
 
+
+    def clear_contribution_artifacts(self, *, contribution_id: int, actor: str | None) -> list[int]:
+        conn = self._conn()
+        try:
+            conn.autocommit(False)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT file_id FROM contribution_artifacts WHERE contribution_id = %s ORDER BY id",
+                    (contribution_id,),
+                )
+                removed = [int(r["file_id"]) for r in cur.fetchall()]
+                if removed:
+                    cur.execute(
+                        "DELETE FROM contribution_artifacts WHERE contribution_id = %s",
+                        (contribution_id,),
+                    )
+                    cur.execute(
+                        "INSERT INTO contribution_events "
+                        "(contribution_id, event_type, detail_json, actor, created_at) "
+                        "VALUES (%s, 'artifacts_replaced', %s, %s, %s)",
+                        (contribution_id, json.dumps({"replaced_file_ids": removed}), actor, _now()),
+                    )
+            conn.commit()
+            return removed
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def update_contribution_revision(
+        self,
+        *,
+        contribution_id: int,
+        payload_json: str | None,
+        declared_source: str | None,
+        actor: str | None,
+    ) -> dict[str, object]:
+        ts = _now()
+        conn = self._conn()
+        try:
+            conn.autocommit(False)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE contributions SET payload_json = COALESCE(%s, payload_json), "
+                    "declared_source = COALESCE(%s, declared_source), updated_at = %s WHERE id = %s",
+                    (payload_json, declared_source, ts, contribution_id),
+                )
+                cur.execute(
+                    "INSERT INTO contribution_events "
+                    "(contribution_id, event_type, detail_json, actor, created_at) "
+                    "VALUES (%s, 'revision_updated', %s, %s, %s)",
+                    (contribution_id, payload_json, actor, ts),
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        row = self.get_contribution(contribution_id)
+        assert row is not None
+        return row
+
     def list_contribution_artifacts(self, contribution_id: int) -> list[dict[str, object]]:
         return self._run(
             "SELECT * FROM contribution_artifacts WHERE contribution_id = %s ORDER BY id",
