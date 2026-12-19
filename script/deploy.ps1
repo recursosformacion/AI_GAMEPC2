@@ -1,4 +1,4 @@
-﻿# Deploy de OSAP a producción (app.openmusicrepository.com)
+# Deploy de OSAP a producción (app.openmusicrepository.com)
 #
 #   - Construye el frontend (web/dist) localmente.
 #   - Empaqueta el backend (src/, providers/, resources/, run.py, pyproject.toml).
