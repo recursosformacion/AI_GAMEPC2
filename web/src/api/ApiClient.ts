@@ -1199,7 +1199,7 @@ export class ApiClient {
 
   async reviewAdminContribution(
     contributionId: number,
-    action: "in_review" | "accept" | "reject",
+    action: "in_review" | "request_changes" | "accept" | "reject",
     message = "",
   ): Promise<ContributionRead> {
     return this.post<ContributionRead>(`/admin/contributions/${contributionId}/review`, {

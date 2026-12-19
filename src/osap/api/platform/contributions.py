@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from typing import Any
 
 from src.osap.api.contracts import (
@@ -20,6 +21,18 @@ from src.osap.api.platform.core import PlatformApiCore
 from src.osap.application.contributions import ContributionError, ContributionService
 from src.osap.domain.votes import UnauthenticatedError
 from src.osap.infrastructure.storage.contribution_uploads import StorageContributionError
+
+_CONTRIBUTION_LOCKS_GUARD = threading.Lock()
+_CONTRIBUTION_LOCKS: dict[int, threading.Lock] = {}
+
+
+def _contribution_lock(contribution_id: int) -> threading.Lock:
+    with _CONTRIBUTION_LOCKS_GUARD:
+        lock = _CONTRIBUTION_LOCKS.get(contribution_id)
+        if lock is None:
+            lock = threading.Lock()
+            _CONTRIBUTION_LOCKS[contribution_id] = lock
+        return lock
 
 
 class ContributionsMixin(PlatformApiCore):
@@ -140,7 +153,7 @@ class ContributionsMixin(PlatformApiCore):
             actor_user_id=actor,
             contribution_id=contribution_id,
             file_id=file_id,
-            kind=self._resource_type(name, mime_type),
+            kind=self._file_format(name, mime_type),
             is_admin=False,
             sha256=digest,
         )
@@ -186,18 +199,19 @@ class ContributionsMixin(PlatformApiCore):
         self._require_admin(token)
         reviewer = self._reviewer(token)
         service = self._contribution_service()
-        if action == "accept":
-            current = service.get(
-                actor_user_id="", contribution_id=contribution_id, is_admin=True
-            )
+        with _contribution_lock(contribution_id):
+            # 1. Validar existencia y transición editorial ANTES de tocar Storage.
+            current = service.ensure_can_review(contribution_id=contribution_id, action=action)
             if current is None:
                 return None
-            # Materializa PRIMERO; si storage falla, la aportación NO pasa a accepted.
-            self._materialize(contribution_id, current, reviewer)
-        row = service.review(
-            contribution_id=contribution_id, action=action, reviewer=reviewer, note=message
-        )
-        return self._contribution_read(row) if row else None
+            # 2. Si es accept, materializa en Storage; si falla, el estado NO pasa a accepted.
+            if action == "accept":
+                self._materialize(contribution_id, current, reviewer)
+            # 3. Registrar transición final.
+            row = service.review(
+                contribution_id=contribution_id, action=action, reviewer=reviewer, note=message
+            )
+            return self._contribution_read(row) if row else None
 
     def review_contribution_relation(
         self,
@@ -244,8 +258,8 @@ class ContributionsMixin(PlatformApiCore):
         return str(user_id)
 
     @staticmethod
-    def _resource_type(name: str, mime_type: str | None) -> str:
-        """Tipo de recurso de catálogo a partir del nombre/mime (para la materialización)."""
+    def _file_format(name: str, mime_type: str | None) -> str:
+        """Formato físico del fichero (PDF/MXL/MusicXML/MIDI/MP3), distinto de `resource_kind`."""
         lowered = (name or "").lower()
         if lowered.endswith(".mxl"):
             return "MXL"
@@ -259,7 +273,10 @@ class ContributionsMixin(PlatformApiCore):
             return "MP3"
         if mime_type == "application/vnd.recordare.musicxml+xml":
             return "MusicXML"
-        return "score"
+        return "binary"
+
+    # Alias temporal de compatibilidad para pruebas/llamadores antiguos.
+    _resource_type = _file_format
 
     def _materialize(
         self, contribution_id: int, row: dict[str, object], reviewer: str

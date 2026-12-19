@@ -39,6 +39,7 @@ def _create(service: ContributionService, *, actor: str = "u-1", target_id: str 
         declared_source=None,
         relations=relations or [],
         representation_exists=lambda rid: rid == "rep-1",
+        payload={"rights_declaration": "public_domain"},
     )
 
 
@@ -629,7 +630,7 @@ class TestContributionClosedRules:
             _store=store,
             _contribution_service=lambda: service,
             _require_user=lambda _t: "u-1",
-            _resource_type=ContributionsMixin._resource_type,
+            _file_format=ContributionsMixin._file_format,
         )
         fake_self._relation_read = _types.MethodType(ContributionsMixin._relation_read, fake_self)
         fake_self._contribution_read = _types.MethodType(
@@ -773,6 +774,7 @@ class TestUnifiedContributionContract:
             relations=[],
             representation_exists=None,
             work_exists=lambda _: True,
+            payload={"rights_declaration": "public_domain"},
         )
         cid = int(str(row["id"]))
         service.attach_artifact(
@@ -803,6 +805,7 @@ class TestUnifiedContributionContract:
             relations=[],
             representation_exists=None,
             work_exists=lambda _: True,
+            payload={"rights_declaration": "public_domain"},
         )
         cid = int(str(row["id"]))
         service.attach_artifact(
@@ -882,4 +885,101 @@ class TestUnifiedContributionContract:
         # Reintento: NO debe duplicar work ni representation ni file 501; solo crea file 502
         fake_api._materialize(cid, row, "admin")
         assert calls == {"works": 1, "reps": 1, "resources": 2}
+
+    def test_submit_exige_rights_declaration_pero_draft_no(self) -> None:
+        service, _ = _store_service()
+        row = service.create(
+            actor_user_id="u-1",
+            operation="add_resource",
+            target_kind="work",
+            target_id="42",
+            declared_source="omr",
+            relations=[],
+            representation_exists=None,
+            work_exists=lambda _: True,
+        )
+        cid = int(str(row["id"]))
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=201, kind="PDF", is_admin=False
+        )
+        with pytest.raises(ContributionError) as exc:
+            service.submit(actor_user_id="u-1", contribution_id=cid, is_admin=False)
+        assert exc.value.status == 422
+        assert exc.value.code == "RIGHTS_DECLARATION_REQUIRED"
+
+    def test_create_work_submit_exige_al_menos_un_archivo(self) -> None:
+        service, _ = _store_service()
+        row = service.create(
+            actor_user_id="u-1",
+            operation="create_work",
+            target_kind="work",
+            target_id=None,
+            declared_source="chorus",
+            relations=[],
+            representation_exists=None,
+            payload={
+                "title": "Motete",
+                "origin": "chorus",
+                "type": "score",
+                "rights_declaration": "own_creation",
+            },
+        )
+        cid = int(str(row["id"]))
+        with pytest.raises(ContributionError) as exc:
+            service.submit(actor_user_id="u-1", contribution_id=cid, is_admin=False)
+        assert exc.value.status == 422
+        assert exc.value.code == "ARTIFACT_REQUIRED"
+
+    def test_resource_kind_separado_de_file_format(self) -> None:
+        from src.osap.api.platform.contributions import ContributionsMixin
+
+        service, _ = _store_service()
+        with pytest.raises(ContributionError) as exc:
+            service.create(
+                actor_user_id="u-1",
+                operation="add_resource",
+                target_kind="work",
+                target_id="42",
+                declared_source="omr",
+                relations=[],
+                representation_exists=None,
+                work_exists=lambda _: True,
+                payload={"resource_kind": "PDF"},
+            )
+        assert exc.value.code == "INVALID_RESOURCE_KIND"
+        assert ContributionsMixin._file_format("partitura.mxl", None) == "MXL"
+        assert ContributionsMixin._file_format("partitura.pdf", "application/pdf") == "PDF"
+
+    def test_accept_valida_estado_antes_de_materializar(self) -> None:
+        import types as _types
+        from types import SimpleNamespace
+
+        from src.osap.api.platform.contributions import ContributionsMixin
+
+        service, store = _store_service()
+        row = _create(service)
+        cid = int(str(row["id"]))
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=301, kind="PDF", is_admin=False
+        )
+        # Sigue en draft (NO ha pasado por submitted -> in_review)
+        storage_called = {"n": 0}
+
+        def _should_not_materialize(*_a: object, **_kw: object) -> None:
+            storage_called["n"] += 1
+
+        fake_api = SimpleNamespace(
+            _store=store,
+            _require_admin=lambda _t: None,
+            _reviewer=lambda _t: "admin-1",
+            _materialize=_should_not_materialize,
+        )
+        for name in ("_contribution_service", "_contribution_read", "_relation_read", "review_contribution"):
+            setattr(fake_api, name, _types.MethodType(getattr(ContributionsMixin, name), fake_api))
+
+        with pytest.raises(ContributionError) as exc:
+            fake_api.review_contribution("tok", cid, "accept", "ok")
+        assert exc.value.status == 409
+        assert exc.value.code == "INVALID_TRANSITION"
+        assert storage_called["n"] == 0
 

@@ -79,6 +79,7 @@ export function ContributionsPage() {
 
   // Paso 3: Ficheros y metadatos de la edición/recurso
   const [repType, setRepType] = useState("edition");
+  const [rightsDeclaration, setRightsDeclaration] = useState("public_domain");
   const [license, setLicense] = useState("PD");
   const [declaredSource, setDeclaredSource] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -196,8 +197,8 @@ export function ContributionsPage() {
   }, [workQuery, selectedWork, selectedComposer]);
 
   // Clasificación automática: si seleccionó obra existente → recurso/edición; si no → obra nueva.
-  const effectiveOperation: "add_representation" | "create_work" = selectedWork
-    ? "add_representation"
+  const effectiveOperation: "add_resource" | "create_work" = selectedWork
+    ? "add_resource"
     : "create_work";
 
   const resolvedComposerName =
@@ -246,6 +247,8 @@ export function ContributionsPage() {
               origin: "user",
               attribution: attribution === "composer" ? null : attribution,
               type: repType.trim() || "edition",
+              resource_kind: repType.trim() || "edition",
+              rights_declaration: rightsDeclaration,
               license: license.trim() || null,
               year: parsedWorkYear && Number.isFinite(parsedWorkYear) ? parsedWorkYear : null,
               catalogue: workCatalogue.trim() || null,
@@ -266,6 +269,8 @@ export function ContributionsPage() {
           : {
               origin: "user",
               type: repType.trim() || "edition",
+              resource_kind: repType.trim() || "edition",
+              rights_declaration: rightsDeclaration,
               license: license.trim() || null,
             };
 
@@ -695,9 +700,11 @@ export function ContributionsPage() {
               <span className={FIELD_LABEL_CLS}>Tipo de edición</span>
               <select value={repType} onChange={(e) => setRepType(e.target.value)} className={FIELD_INPUT_CLS}>
                 <option value="edition">Edición moderna / partitura</option>
-                <option value="arrangement">Arreglo / transcripción</option>
-                <option value="manuscript">Manuscrito</option>
-                <option value="facsimile">Facsímil</option>
+                <option value="score">Partitura general</option>
+                <option value="arrangement">Arreglo</option>
+                <option value="transcription">Transcripción</option>
+                <option value="adaptation">Adaptación</option>
+                <option value="parts">Particellas</option>
               </select>
             </label>
             <label className="text-sm">
@@ -710,6 +717,22 @@ export function ContributionsPage() {
               </select>
             </label>
           </div>
+
+          <label className="block text-sm">
+            <span className={FIELD_LABEL_CLS}>Declaración de derechos y procedencia</span>
+            <select
+              value={rightsDeclaration}
+              onChange={(e) => setRightsDeclaration(e.target.value)}
+              className={FIELD_INPUT_CLS}
+            >
+              <option value="public_domain">Obra de dominio público</option>
+              <option value="own_creation">Creación propia</option>
+              <option value="licensed">Material bajo licencia abierta identificada</option>
+              <option value="authorized_by_holder">Material con autorización del titular</option>
+              <option value="external_source">Material procedente de fuente externa</option>
+              <option value="unknown_pending">Derechos desconocidos o pendientes de comprobar</option>
+            </select>
+          </label>
 
           <label className="block text-sm">
             <span className={FIELD_LABEL_CLS}>Fuente declarada (opcional)</span>
@@ -767,7 +790,7 @@ export function ContributionsPage() {
                     <span>
                       {c.operation === "create_work"
                         ? "Obra nueva"
-                        : c.operation === "add_representation"
+                        : c.operation === "add_resource" || c.operation === "add_representation"
                           ? "Recurso / edición"
                           : c.operation}
                     </span>

@@ -34,6 +34,19 @@ RIGHTS_DECLARATIONS = frozenset(
         "unknown_pending",
     }
 )
+# Tipos semánticos de recurso musical (distintos del formato físico del fichero: PDF/MXL/MIDI).
+RESOURCE_KINDS = frozenset(
+    {
+        "score",
+        "edition",
+        "arrangement",
+        "transcription",
+        "adaptation",
+        "parts",
+        "recording",
+        "audio",
+    }
+)
 
 # Estados del ciclo de vida.
 STATUSES = frozenset(
@@ -111,6 +124,11 @@ class ContributionService:
         if rights_decl is not None and str(rights_decl).strip() not in RIGHTS_DECLARATIONS:
             raise ContributionError(
                 422, "INVALID_RIGHTS_DECLARATION", "Declaración de derechos no válida"
+            )
+        resource_kind = data.get("resource_kind")
+        if resource_kind is not None and str(resource_kind).strip() not in RESOURCE_KINDS:
+            raise ContributionError(
+                422, "INVALID_RESOURCE_KIND", "Tipo de recurso musical no válido"
             )
         if operation == "add_resource" and target_kind not in ("work", "representation"):
             raise ContributionError(
@@ -266,10 +284,16 @@ class ContributionService:
     def submit(self, *, actor_user_id: str, contribution_id: int, is_admin: bool) -> dict[str, object]:
         row = self._get_owned(actor_user_id, contribution_id, is_admin)
         self._ensure_transition("submit", str(row["status"]))
-        if str(row["operation"]) in ("add_resource", "add_file") and not self._store.list_contribution_artifacts(
-            contribution_id
-        ):
-            raise ContributionError(422, "ARTIFACT_REQUIRED", "Falta adjuntar un fichero")
+        if not self._store.list_contribution_artifacts(contribution_id):
+            raise ContributionError(422, "ARTIFACT_REQUIRED", "Falta adjuntar al menos un fichero")
+        payload = self._load_payload(row.get("payload_json"))
+        rights = str(payload.get("rights_declaration") or "").strip()
+        if rights not in RIGHTS_DECLARATIONS:
+            raise ContributionError(
+                422,
+                "RIGHTS_DECLARATION_REQUIRED",
+                "Debes indicar la declaración de derechos y procedencia antes de enviar a revisión",
+            )
         return dict(
             self._store.set_contribution_status(
                 contribution_id=contribution_id,
@@ -324,13 +348,20 @@ class ContributionService:
 
     # --- revisión administrativa -------------------------------------------
 
-    def review(self, *, contribution_id: int, action: str, reviewer: str, note: str) -> dict[str, object] | None:
+    def ensure_can_review(self, *, contribution_id: int, action: str) -> dict[str, object] | None:
+        """Valida existencia, acción y transición editorial ANTES de materializar en Storage."""
         row = self._store.get_contribution(contribution_id)
         if row is None:
             return None
         if action not in ("in_review", "request_changes", "accept", "reject"):
             raise ContributionError(422, "INVALID_ACTION", "Acción de revisión inválida")
         self._ensure_transition(action, str(row["status"]))
+        return dict(row)
+
+    def review(self, *, contribution_id: int, action: str, reviewer: str, note: str) -> dict[str, object] | None:
+        row = self.ensure_can_review(contribution_id=contribution_id, action=action)
+        if row is None:
+            return None
         target = _TRANSITIONS[action][str(row["status"])]
         return dict(
             self._store.set_contribution_status(
@@ -475,3 +506,11 @@ class ContributionService:
             raise ContributionError(
                 409, "INVALID_TRANSITION", f"Transición no permitida: {current} → {action}"
             )
+
+    @staticmethod
+    def _load_payload(raw: object) -> dict[str, Any]:
+        try:
+            data = json.loads(str(raw or "{}"))
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
