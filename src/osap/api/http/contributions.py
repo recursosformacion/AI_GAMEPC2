@@ -1,4 +1,4 @@
-"""Router de aportaciones (contributions): ciclo de vida add_resource (usuario + admin)."""
+"""Router de aportaciones (contributions): circuito único de incorporación (usuario + admin)."""
 
 from __future__ import annotations
 
@@ -33,11 +33,11 @@ def build_contributions_router(ctx: HttpContext) -> APIRouter:
     @router.post(
         "/api/v1/contributions",
         tags=["Support"],
-        summary="Crear una aportación (add_resource)",
+        summary="Crear una aportación",
         description=(
-            "Requiere login. En este bloque solo `operation=add_resource` con "
-            "`target_kind=representation` y `target_id=representation_id`. Queda en `draft`; "
-            "no modifica el catálogo."
+            "Requiere login. Operaciones canónicas: `create_work` (`target_kind=work`), "
+            "`add_resource` (`target_kind=work`, o `representation` legacy) y `add_file` "
+            "(`target_kind=resource`). Queda en `draft` hasta enviarse y aprobarse."
         ),
         response_model=SuccessEnvelope[ContributionRead] | ErrorEnvelope,
         responses={

@@ -1,10 +1,8 @@
-"""Contratos de aportaciones (contributions) — gestión del ciclo de vida (bloque actual).
+"""Contratos de aportaciones (contributions) — circuito único de incorporación al catálogo.
 
-Solo `add_resource` está habilitado en este bloque:
-`operation=add_resource`, `target_kind=representation`, `target_id=representation_id`.
-
-Las relaciones declaradas (musicales | de aportación) se validan por separado del estado de
-la aportación. `materialized` permanece 0: nada se escribe aún en el catálogo.
+Soporta `create_work`, `add_resource` (sobre `work` o `representation` legacy), `add_file`
+y `add_representation` (legacy), con revisión (`in_review | request_changes | accept | reject`),
+relaciones declaradas y materialización idempotente en `osap-storage` al aceptar.
 """
 
 from __future__ import annotations
@@ -37,7 +35,7 @@ class ContributionArtifactRequest(_Frozen):
 
 
 class ContributionReviewRequest(_Frozen):
-    action: str  # in_review | accept | reject
+    action: str  # in_review | request_changes | accept | reject
     message: str = ""
 
 

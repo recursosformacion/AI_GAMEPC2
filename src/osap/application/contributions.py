@@ -1,14 +1,14 @@
-"""Circuito de aportaciones (contributions) — primera capa funcional.
+"""Circuito único de aportaciones (contributions) de OSAP API.
 
-Alcance de este bloque: **solo `add_resource`** (`target_kind=representation`,
-`target_id=representation_id`), ciclo de vida `draft → submitted → in_review →
-accepted | rejected`, más `withdrawn`, y relaciones declaradas con validación independiente.
-
-NO materializa nada en el catálogo: aceptar una aportación solo la marca `accepted`
-(la materialización vía storage/`POST /api/admin/resources` es el bloque siguiente).
-
-Persistencia vía el store operativo de osap-api (`_MysqlStore`/`MemoryStore`), que
-implementa las cuatro tablas definidas por la migración preparada (no ejecutada).
+Desacoplado de la estructura interna de `osap-storage`:
+- Operaciones canónicas: `create_work` (`target_kind=work`), `add_resource` (`target_kind=work`)
+  y `add_file` (`target_kind=resource`). Se mantienen `add_resource` sobre `representation` y
+  `add_representation` como alias de compatibilidad mientras dure la transición de Storage.
+- Ciclo editorial: `draft → submitted → in_review → accepted | rejected | changes_requested`,
+  con reenvío desde `changes_requested → submitted` y retirada (`withdrawn`) únicamente antes
+  de la aceptación.
+- La materialización real en `osap-storage` la ejecuta el adaptador de `PlatformApi` antes de
+  marcar la aportación como `accepted`, con idempotencia por evento en `contribution_events`.
 """
 
 from __future__ import annotations
@@ -16,30 +16,43 @@ from __future__ import annotations
 import json
 from typing import Any
 
-OPERATIONS = frozenset({"create_work", "add_representation", "add_resource"})
+OPERATIONS = frozenset({"create_work", "add_representation", "add_resource", "add_file"})
 TARGET_KINDS = frozenset({"work", "representation", "resource"})
 RELATION_KINDS = frozenset({"musical", "contribution"})
 # Códigos de relación **de aportación** (los musicales son los roles existentes del catálogo).
 CONTRIBUTION_RELATION_CODES = frozenset(
     {"aportante", "propietario_comparte", "fuente_declarada"}
 )
+# Declaraciones normalizadas de derechos / procedencia (no equivalen a verificación legal).
+RIGHTS_DECLARATIONS = frozenset(
+    {
+        "own_creation",
+        "public_domain",
+        "licensed",
+        "authorized_by_holder",
+        "external_source",
+        "unknown_pending",
+    }
+)
 
 # Estados del ciclo de vida.
 STATUSES = frozenset(
-    {"draft", "submitted", "in_review", "accepted", "rejected", "withdrawn"}
+    {"draft", "submitted", "in_review", "changes_requested", "accepted", "rejected", "withdrawn"}
 )
 # Transiciones administrativas/de envío permitidas (origen -> destino).
 _TRANSITIONS: dict[str, dict[str, str]] = {
-    "submit": {"draft": "submitted"},
+    "submit": {"draft": "submitted", "changes_requested": "submitted"},
     "in_review": {"submitted": "in_review"},
+    "request_changes": {"in_review": "changes_requested"},
     "accept": {"in_review": "accepted"},
     "reject": {"in_review": "rejected"},
 }
-_WITHDRAWABLE = frozenset({"draft", "submitted", "in_review", "accepted"})
-_ARTIFACT_EDITABLE = frozenset({"draft", "submitted"})
+# Una vez aceptada/publicada no se puede retirar unilateralmente (requiere retirada editorial).
+_WITHDRAWABLE = frozenset({"draft", "submitted", "in_review", "changes_requested"})
+_ARTIFACT_EDITABLE = frozenset({"draft", "submitted", "changes_requested"})
 
-# Operaciones soportadas (create_work / add_representation / add_resource).
-SUPPORTED_OPERATIONS = frozenset({"create_work", "add_representation", "add_resource"})
+# Operaciones soportadas (canónicas + alias legacy de transición).
+SUPPORTED_OPERATIONS = frozenset({"create_work", "add_representation", "add_resource", "add_file"})
 
 # Campos obligatorios del `payload` por operación (metadatos declarados).
 REQUIRED_PAYLOAD: dict[str, tuple[str, ...]] = {
@@ -94,10 +107,17 @@ class ContributionService:
             raise ContributionError(422, "INVALID_OPERATION", "Operación o destino inválidos")
 
         data = dict(payload or {})
-        if operation == "add_resource" and target_kind != "representation":
+        rights_decl = data.get("rights_declaration")
+        if rights_decl is not None and str(rights_decl).strip() not in RIGHTS_DECLARATIONS:
             raise ContributionError(
-                422, "INVALID_TARGET", "add_resource requiere target_kind=representation"
+                422, "INVALID_RIGHTS_DECLARATION", "Declaración de derechos no válida"
             )
+        if operation == "add_resource" and target_kind not in ("work", "representation"):
+            raise ContributionError(
+                422, "INVALID_TARGET", "add_resource requiere target_kind=work (o representation legacy)"
+            )
+        if operation == "add_file" and target_kind != "resource":
+            raise ContributionError(422, "INVALID_TARGET", "add_file requiere target_kind=resource")
         if operation == "add_representation" and target_kind != "work":
             raise ContributionError(
                 422, "INVALID_TARGET", "add_representation requiere target_kind=work"
@@ -116,12 +136,13 @@ class ContributionService:
             raise ContributionError(422, "TARGET_REQUIRED", "target_id es obligatorio")
         if (
             operation == "add_resource"
+            and target_kind == "representation"
             and representation_exists is not None
             and not representation_exists(str(target_id))
         ):
             raise ContributionError(404, "REPRESENTATION_NOT_FOUND", "La representación no existe")
         if (
-            operation == "add_representation"
+            ((operation == "add_resource" and target_kind == "work") or operation == "add_representation")
             and work_exists is not None
             and not work_exists(str(target_id))
         ):
@@ -245,7 +266,7 @@ class ContributionService:
     def submit(self, *, actor_user_id: str, contribution_id: int, is_admin: bool) -> dict[str, object]:
         row = self._get_owned(actor_user_id, contribution_id, is_admin)
         self._ensure_transition("submit", str(row["status"]))
-        if str(row["operation"]) == "add_resource" and not self._store.list_contribution_artifacts(
+        if str(row["operation"]) in ("add_resource", "add_file") and not self._store.list_contribution_artifacts(
             contribution_id
         ):
             raise ContributionError(422, "ARTIFACT_REQUIRED", "Falta adjuntar un fichero")
@@ -307,7 +328,7 @@ class ContributionService:
         row = self._store.get_contribution(contribution_id)
         if row is None:
             return None
-        if action not in ("in_review", "accept", "reject"):
+        if action not in ("in_review", "request_changes", "accept", "reject"):
             raise ContributionError(422, "INVALID_ACTION", "Acción de revisión inválida")
         self._ensure_transition(action, str(row["status"]))
         target = _TRANSITIONS[action][str(row["status"])]
@@ -392,6 +413,52 @@ class ContributionService:
             if isinstance(detail, dict) and detail.get("file_id") is not None:
                 result.add(int(detail["file_id"]))
         return result
+
+    def record_work_materialization(
+        self, *, contribution_id: int, work_id: int, actor: str
+    ) -> None:
+        """Registra el `work_id` creado en Storage para reutilizarlo en reintentos."""
+        self._store.add_contribution_event(
+            contribution_id=contribution_id,
+            event_type="materialized_work",
+            detail_json=json.dumps({"work_id": work_id}),
+            actor=actor,
+        )
+
+    def materialized_work_id(self, contribution_id: int) -> int | None:
+        for event in self._store.list_contribution_events(contribution_id):
+            if str(event.get("event_type")) != "materialized_work":
+                continue
+            try:
+                detail = json.loads(str(event.get("detail_json") or "{}"))
+            except ValueError:
+                continue
+            if isinstance(detail, dict) and detail.get("work_id") is not None:
+                return int(detail["work_id"])
+        return None
+
+    def record_representation_materialization(
+        self, *, contribution_id: int, work_id: int, representation_id: int, actor: str
+    ) -> None:
+        """Registra la `representation_id` contenedora creada en Storage para reintentos."""
+        self._store.add_contribution_event(
+            contribution_id=contribution_id,
+            event_type="materialized_representation",
+            detail_json=json.dumps({"work_id": work_id, "representation_id": representation_id}),
+            actor=actor,
+        )
+
+    def materialized_representation_id(self, contribution_id: int) -> int | None:
+        for event in self._store.list_contribution_events(contribution_id):
+            if str(event.get("event_type")) != "materialized_representation":
+                continue
+            try:
+                detail = json.loads(str(event.get("detail_json") or "{}"))
+            except ValueError:
+                continue
+            if isinstance(detail, dict) and detail.get("representation_id") is not None:
+                return int(detail["representation_id"])
+        return None
 
     # --- helpers ------------------------------------------------------------
 

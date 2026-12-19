@@ -521,8 +521,8 @@ class TestMaterialize:
         fake_self._create_resources = _types.MethodType(
             ContributionsMixin._create_resources, fake_self
         )
-        fake_self._create_representation = _types.MethodType(
-            ContributionsMixin._create_representation, fake_self
+        fake_self._ensure_representation = _types.MethodType(
+            ContributionsMixin._ensure_representation, fake_self
         )
         ContributionsMixin._materialize(fake_self, cid, store.get_contribution(cid), "admin")
         # Idempotente: un segundo intento no vuelve a crear el recurso.
@@ -578,8 +578,9 @@ class TestContributionClosedRules:
         assert len(store._contributions) == 2
 
     def test_sha256_idempotencia_antes_de_storage_y_reutilizacion_en_otro_destino(self) -> None:
-        from types import SimpleNamespace
         import types as _types
+        from types import SimpleNamespace
+
         from src.osap.api.platform.contributions import ContributionsMixin
 
         service, store = _store_service()
@@ -724,3 +725,161 @@ class TestContributionClosedRules:
         assert updated["person_id"] == "p-encina-001"
         assert updated["person_resolution_status"] == "resolved"
         assert updated["validation_status"] == "accepted"
+
+
+class TestUnifiedContributionContract:
+    """Contrato único desacoplado de Storage: add_resource sobre work, changes_requested,
+    protección post-aceptación, declaración de derechos e idempotencia ante fallo parcial."""
+
+    def test_add_resource_directo_sobre_work_y_validacion_rights(self) -> None:
+        service, _ = _store_service()
+        with pytest.raises(ContributionError) as exc:
+            service.create(
+                actor_user_id="u-1",
+                operation="add_resource",
+                target_kind="work",
+                target_id="42",
+                declared_source="chorus",
+                relations=[],
+                representation_exists=None,
+                work_exists=lambda wid: wid == "42",
+                payload={"rights_declaration": "inventado"},
+            )
+        assert exc.value.code == "INVALID_RIGHTS_DECLARATION"
+
+        row = service.create(
+            actor_user_id="u-1",
+            operation="add_resource",
+            target_kind="work",
+            target_id="42",
+            declared_source="chorus",
+            relations=[],
+            representation_exists=None,
+            work_exists=lambda wid: wid == "42",
+            payload={"resource_kind": "arrangement", "rights_declaration": "public_domain"},
+        )
+        assert row["operation"] == "add_resource"
+        assert row["target_kind"] == "work"
+        assert row["target_id"] == "42"
+
+    def test_changes_requested_permite_corregir_y_reenviar(self) -> None:
+        service, _ = _store_service()
+        row = service.create(
+            actor_user_id="u-1",
+            operation="add_resource",
+            target_kind="work",
+            target_id="42",
+            declared_source="omr",
+            relations=[],
+            representation_exists=None,
+            work_exists=lambda _: True,
+        )
+        cid = int(str(row["id"]))
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=101, kind="MusicXML", is_admin=False
+        )
+        service.submit(actor_user_id="u-1", contribution_id=cid, is_admin=False)
+        service.review(contribution_id=cid, action="in_review", reviewer="adm", note="")
+        asked = service.review(
+            contribution_id=cid, action="request_changes", reviewer="adm", note="Falta compás 12"
+        )
+        assert asked is not None and asked["status"] == "changes_requested"
+
+        # Puede adjuntar versión corregida y reenviar a revisión
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=102, kind="PDF", is_admin=False
+        )
+        resub = service.submit(actor_user_id="u-1", contribution_id=cid, is_admin=False)
+        assert resub["status"] == "submitted"
+
+    def test_no_se_puede_retirar_aportacion_ya_aceptada(self) -> None:
+        service, _ = _store_service()
+        row = service.create(
+            actor_user_id="u-1",
+            operation="add_resource",
+            target_kind="work",
+            target_id="42",
+            declared_source="omr",
+            relations=[],
+            representation_exists=None,
+            work_exists=lambda _: True,
+        )
+        cid = int(str(row["id"]))
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=101, kind="PDF", is_admin=False
+        )
+        service.submit(actor_user_id="u-1", contribution_id=cid, is_admin=False)
+        service.review(contribution_id=cid, action="in_review", reviewer="adm", note="")
+        service.review(contribution_id=cid, action="accept", reviewer="adm", note="ok")
+        with pytest.raises(ContributionError) as exc:
+            service.withdraw(actor_user_id="u-1", contribution_id=cid, is_admin=False)
+        assert exc.value.status == 409
+        assert exc.value.code == "INVALID_TRANSITION"
+
+    def test_materialize_create_work_reutiliza_work_y_rep_tras_fallo_parcial(self) -> None:
+        import types as _types
+        from types import SimpleNamespace
+
+        from src.osap.api.platform.contributions import ContributionsMixin
+        from src.osap.infrastructure.storage.contribution_uploads import StorageContributionError
+
+        service, store = _store_service()
+        row = service.create(
+            actor_user_id="u-1",
+            operation="create_work",
+            target_kind="work",
+            target_id=None,
+            declared_source="chorus",
+            relations=[],
+            representation_exists=None,
+            payload={"title": "Ave Maria", "origin": "chorus", "type": "score"},
+        )
+        cid = int(str(row["id"]))
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=501, kind="PDF", is_admin=False
+        )
+        service.attach_artifact(
+            actor_user_id="u-1", contribution_id=cid, file_id=502, kind="MusicXML", is_admin=False
+        )
+
+        calls = {"works": 0, "reps": 0, "resources": 0}
+        fail_once = {"flag": True}
+
+        class _FlakyStorage:
+            def create_work(self, **_kw: object) -> int:
+                calls["works"] += 1
+                return 9001
+
+            def create_representation(self, **_kw: object) -> int:
+                calls["reps"] += 1
+                return 8001
+
+            def create_resource(self, **kw: object) -> dict[str, object]:
+                if fail_once["flag"] and kw.get("file_id") == 502:
+                    fail_once["flag"] = False
+                    raise StorageContributionError("transient error")
+                calls["resources"] += 1
+                return {"id": 7000 + calls["resources"]}
+
+        fake_api = SimpleNamespace(
+            _store=store,
+            _container=SimpleNamespace(storage_contributions=lambda: _FlakyStorage()),
+            _load_payload=ContributionsMixin._load_payload,
+        )
+        for name in (
+            "_contribution_service",
+            "_materialize",
+            "_ensure_representation",
+            "_create_resources",
+        ):
+            setattr(fake_api, name, _types.MethodType(getattr(ContributionsMixin, name), fake_api))
+
+        # Primer intento: crea work (9001), rep (8001), file 501 y falla en file 502
+        with pytest.raises(ContributionError) as exc:
+            fake_api._materialize(cid, row, "admin")
+        assert exc.value.status == 502
+
+        # Reintento: NO debe duplicar work ni representation ni file 501; solo crea file 502
+        fake_api._materialize(cid, row, "admin")
+        assert calls == {"works": 1, "reps": 1, "resources": 2}
+

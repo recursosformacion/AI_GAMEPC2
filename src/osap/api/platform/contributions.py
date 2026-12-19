@@ -100,7 +100,7 @@ class ContributionsMixin(PlatformApiCore):
         row = service.get(actor_user_id=actor, contribution_id=contribution_id, is_admin=False)
         if row is None:
             raise ContributionError(404, "NOT_FOUND", "Aportación no encontrada")
-        if str(row["status"]) not in ("draft", "submitted"):
+        if str(row["status"]) not in ("draft", "submitted", "changes_requested"):
             raise ContributionError(409, "INVALID_STATE", "No se puede subir en este estado")
         # Idempotencia de contenido ANTES de llamar a Storage (evita transferencia de bytes).
         digest = hashlib.sha256(data).hexdigest()
@@ -110,9 +110,15 @@ class ContributionsMixin(PlatformApiCore):
         if existing_same is not None:
             return self._contribution_read(row)
         operation = str(row.get("operation"))
+        target_kind = str(row.get("target_kind") or "")
         target_id = row.get("target_id")
         client = self._container.storage_contributions()
-        if operation == "add_resource":
+        if operation == "add_resource" and target_kind == "work":
+            if not target_id:
+                raise ContributionError(422, "TARGET_REQUIRED", "Falta la obra destino")
+            if not client.work_exists(str(target_id)):
+                raise ContributionError(404, "WORK_NOT_FOUND", "La obra no existe")
+        elif operation == "add_resource":
             if not target_id:
                 raise ContributionError(422, "TARGET_REQUIRED", "Falta la representación destino")
             if client.representation_work_id(str(target_id)) is None:
@@ -258,12 +264,27 @@ class ContributionsMixin(PlatformApiCore):
     def _materialize(
         self, contribution_id: int, row: dict[str, object], reviewer: str
     ) -> None:
-        """Materializa la aportación al aceptar, según su operación. Idempotente por evento."""
+        """Adaptador único hacia osap-storage al aceptar una aportación.
+
+        Aísla a osap-api de la estructura física actual de Storage (`representation` como
+        contenedor de recursos) y garantiza idempotencia ante fallos parciales reutilizando
+        `work_id` / `representation_id` / `file_id` ya registrados en `contribution_events`.
+        """
         operation = str(row.get("operation"))
+        target_kind = str(row.get("target_kind") or "")
         payload = self._load_payload(row.get("payload_json"))
         client = self._container.storage_contributions()
+        service = self._contribution_service()
         try:
-            if operation == "add_resource":
+            if operation == "add_resource" and target_kind == "work":
+                work_id = int(str(row.get("target_id")))
+                representation_id = self._ensure_representation(
+                    service, client, contribution_id, work_id, payload, reviewer
+                )
+                self._create_resources(
+                    client, contribution_id, work_id, representation_id, reviewer
+                )
+            elif operation == "add_resource":
                 rep_raw = str(row.get("target_id") or "")
                 work_id = client.representation_work_id(rep_raw)
                 if work_id is None:
@@ -275,18 +296,27 @@ class ContributionsMixin(PlatformApiCore):
                 )
             elif operation == "add_representation":
                 work_id = int(str(row.get("target_id")))
-                representation_id = self._create_representation(client, work_id, payload)
+                representation_id = self._ensure_representation(
+                    service, client, contribution_id, work_id, payload, reviewer
+                )
                 self._create_resources(
                     client, contribution_id, work_id, representation_id, reviewer
                 )
             elif operation == "create_work":
-                work_id = client.create_work(
-                    title=str(payload.get("title") or ""),
-                    origin=str(payload.get("origin") or ""),
-                    license=payload.get("license"),
-                    song_name=payload.get("song_name"),
+                work_id = service.materialized_work_id(contribution_id)
+                if work_id is None:
+                    work_id = client.create_work(
+                        title=str(payload.get("title") or ""),
+                        origin=str(payload.get("origin") or ""),
+                        license=payload.get("license"),
+                        song_name=payload.get("song_name"),
+                    )
+                    service.record_work_materialization(
+                        contribution_id=contribution_id, work_id=work_id, actor=reviewer
+                    )
+                representation_id = self._ensure_representation(
+                    service, client, contribution_id, work_id, payload, reviewer
                 )
-                representation_id = self._create_representation(client, work_id, payload)
                 self._create_resources(
                     client, contribution_id, work_id, representation_id, reviewer
                 )
@@ -297,18 +327,34 @@ class ContributionsMixin(PlatformApiCore):
                 502, "STORAGE_UNAVAILABLE", "No se pudo materializar en storage"
             ) from exc
 
-    def _create_representation(
-        self, client: Any, work_id: int, payload: dict[str, Any]
+    def _ensure_representation(
+        self,
+        service: ContributionService,
+        client: Any,
+        contribution_id: int,
+        work_id: int,
+        payload: dict[str, Any],
+        reviewer: str,
     ) -> int:
+        existing = service.materialized_representation_id(contribution_id)
+        if existing is not None:
+            return existing
         created = client.create_representation(
             works_id=work_id,
-            origin=str(payload.get("origin") or ""),
-            rep_type=str(payload.get("type") or ""),
+            origin=str(payload.get("origin") or "user_contribution"),
+            rep_type=str(payload.get("resource_kind") or payload.get("type") or "score"),
             license=payload.get("license"),
             source_name=payload.get("source_name"),
             origin_id=payload.get("origin_id"),
         )
-        return int(str(created))
+        rep_id = int(str(created))
+        service.record_representation_materialization(
+            contribution_id=contribution_id,
+            work_id=work_id,
+            representation_id=rep_id,
+            actor=reviewer,
+        )
+        return rep_id
 
     def _create_resources(
         self,
