@@ -79,7 +79,7 @@ export function ContributionsPage() {
 
   // Paso 3: Ficheros y metadatos de la edición/recurso
   const [repType, setRepType] = useState("edition");
-  const [rightsDeclaration, setRightsDeclaration] = useState("public_domain");
+  const [rightsDeclaration, setRightsDeclaration] = useState("");
   const [license, setLicense] = useState("PD");
   const [declaredSource, setDeclaredSource] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -725,6 +725,7 @@ export function ContributionsPage() {
               onChange={(e) => setRightsDeclaration(e.target.value)}
               className={FIELD_INPUT_CLS}
             >
+              <option value="">— Selecciona la procedencia y derechos —</option>
               <option value="public_domain">Obra de dominio público</option>
               <option value="own_creation">Creación propia</option>
               <option value="licensed">Material bajo licencia abierta identificada</option>

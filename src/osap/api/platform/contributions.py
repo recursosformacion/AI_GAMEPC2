@@ -199,7 +199,9 @@ class ContributionsMixin(PlatformApiCore):
         self._require_admin(token)
         reviewer = self._reviewer(token)
         service = self._contribution_service()
-        with _contribution_lock(contribution_id):
+        lock_fn = getattr(self._store, "contribution_lock", None)
+        lock_ctx = lock_fn(contribution_id) if callable(lock_fn) else _contribution_lock(contribution_id)
+        with lock_ctx:
             # 1. Validar existencia y transición editorial ANTES de tocar Storage.
             current = service.ensure_can_review(contribution_id=contribution_id, action=action)
             if current is None:

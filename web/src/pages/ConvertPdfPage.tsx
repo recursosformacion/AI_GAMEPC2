@@ -39,6 +39,7 @@ interface OmrJob {
   job_id: string;
   filename: string;
   view_token?: string;
+  work_id?: string | null;
   source_kind: string;
   pages_spec: string | null;
   status: "queued" | "running" | "ready" | "failed" | "cancelled";
@@ -128,6 +129,24 @@ export function ConvertPdfPage() {
   const [arranging, setArranging] = useState(false);
   const [arrangeError, setArrangeError] = useState<string | null>(null);
   const [arrangeResult, setArrangeResult] = useState<ArrangeResultInfo | null>(null);
+
+  // Flujo voluntario "Aportar a OpenMusicRepository" tras finalizar conversión
+  const [contribOpen, setContribOpen] = useState(false);
+  const [contribMode, setContribMode] = useState<"existing" | "new">(
+    catalogWorkId ? "existing" : "new",
+  );
+  const [contribWorkId, setContribWorkId] = useState(catalogWorkId);
+  const [contribTitle, setContribTitle] = useState(catalogTitle);
+  const [contribComposer, setContribComposer] = useState("");
+  const [contribResourceKind, setContribResourceKind] = useState("transcription");
+  const [contribRights, setContribRights] = useState("");
+  const [contribLicense, setContribLicense] = useState("PD");
+  const [contribSource, setContribSource] = useState("");
+  const [contribIncludePdf, setContribIncludePdf] = useState(false);
+  const [contribEditedFile, setContribEditedFile] = useState<File | null>(null);
+  const [contribBusy, setContribBusy] = useState(false);
+  const [contribError, setContribError] = useState<string | null>(null);
+  const [contribSuccessId, setContribSuccessId] = useState<number | null>(null);
 
   const loadStatusAndJobs = useCallback(async () => {
     try {
@@ -366,6 +385,70 @@ export function ConvertPdfPage() {
     setArrangeError(null);
     setArrangeResult(null);
     document.getElementById("omr-arranger-section")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const openContributePanel = (job: OmrJob) => {
+    setContribOpen((prev) => !prev);
+    setContribError(null);
+    setContribSuccessId(null);
+    if (job.work_id) {
+      setContribMode("existing");
+      setContribWorkId(job.work_id);
+    } else if (!contribTitle) {
+      setContribTitle(job.filename.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim());
+    }
+  };
+
+  const handleSubmitContribution = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeJob || !user) return;
+    setContribError(null);
+    setContribSuccessId(null);
+    if (!contribRights) {
+      setContribError("Debes seleccionar expresamente la declaración de derechos y procedencia.");
+      return;
+    }
+    if (contribMode === "existing" && !contribWorkId.trim()) {
+      setContribError("Indica el ID de la obra existente o cambia a «Obra nueva».");
+      return;
+    }
+    if (contribMode === "new" && !contribTitle.trim()) {
+      setContribError("Indica el título de la obra nueva.");
+      return;
+    }
+    setContribBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("rights_declaration", contribRights);
+      fd.append("resource_kind", contribResourceKind);
+      if (contribMode === "existing") {
+        fd.append("target_work_id", contribWorkId.trim());
+      } else {
+        fd.append("title", contribTitle.trim());
+      }
+      if (contribComposer.trim()) fd.append("composer_name", contribComposer.trim());
+      if (contribLicense.trim()) fd.append("license", contribLicense.trim());
+      if (contribSource.trim()) fd.append("declared_source", contribSource.trim());
+      fd.append("include_pdf", contribIncludePdf ? "true" : "false");
+      if (contribEditedFile) {
+        fd.append("edited_musicxml", contribEditedFile);
+      }
+      const res = await fetch(
+        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/contribute`,
+        { method: "POST", headers: authHeaders(token), body: fd },
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setContribError(json?.error?.message ?? "No se pudo crear la aportación.");
+      } else {
+        setContribSuccessId(Number(json.data?.id ?? 0) || null);
+        setContribEditedFile(null);
+      }
+    } catch {
+      setContribError("Error de conexión al enviar la aportación.");
+    } finally {
+      setContribBusy(false);
+    }
   };
 
   const handleCancelJob = async (jobId: string) => {
@@ -715,7 +798,193 @@ export function ConvertPdfPage() {
                 >
                   Adaptar a SATB / cámara / orquesta…
                 </button>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => openContributePanel(activeJob)}
+                    className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Aportar a OpenMusicRepository
+                  </button>
+                ) : null}
               </div>
+              {user && contribOpen ? (
+                <form
+                  onSubmit={(e) => void handleSubmitContribution(e)}
+                  className="mt-3 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-semibold text-osap-ink">
+                      Aportar esta conversión a OpenMusicRepository
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setContribOpen(false)}
+                      className="text-osap-muted hover:text-osap-ink"
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                  <p className="text-osap-muted">
+                    No necesitas ser compositor. El envío crea un expediente de revisión en{" "}
+                    <Link to="/mis/aportaciones" className="underline">
+                      Mis aportaciones
+                    </Link>{" "}
+                    y solo se incorpora al catálogo tras aprobación administrativa.
+                  </p>
+                  <div className="flex gap-3">
+                    <label className="flex items-center gap-1.5 font-medium">
+                      <input
+                        type="radio"
+                        checked={contribMode === "existing"}
+                        onChange={() => setContribMode("existing")}
+                      />
+                      Obra existente en OSAP
+                    </label>
+                    <label className="flex items-center gap-1.5 font-medium">
+                      <input
+                        type="radio"
+                        checked={contribMode === "new"}
+                        onChange={() => setContribMode("new")}
+                      />
+                      Proponer obra nueva
+                    </label>
+                  </div>
+                  {contribMode === "existing" ? (
+                    <label className="block">
+                      <span className="font-medium text-osap-ink">ID de obra en OSAP</span>
+                      <input
+                        type="text"
+                        value={contribWorkId}
+                        onChange={(e) => setContribWorkId(e.target.value)}
+                        placeholder="p. ej. 264"
+                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </label>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="font-medium text-osap-ink">Título de la obra *</span>
+                        <input
+                          type="text"
+                          value={contribTitle}
+                          onChange={(e) => setContribTitle(e.target.value)}
+                          placeholder="Título musical"
+                          className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-medium text-osap-ink">Compositor (opcional)</span>
+                        <input
+                          type="text"
+                          value={contribComposer}
+                          onChange={(e) => setContribComposer(e.target.value)}
+                          placeholder="Nombre del compositor si se conoce"
+                          className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                    </div>
+                  )}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="font-medium text-osap-ink">Declaración de derechos y procedencia *</span>
+                      <select
+                        value={contribRights}
+                        onChange={(e) => setContribRights(e.target.value)}
+                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">— Selecciona una opción —</option>
+                        <option value="public_domain">Obra de dominio público</option>
+                        <option value="own_creation">Creación propia</option>
+                        <option value="licensed">Material bajo licencia abierta identificada</option>
+                        <option value="authorized_by_holder">Material con autorización del titular</option>
+                        <option value="external_source">Material procedente de fuente externa</option>
+                        <option value="unknown_pending">Derechos desconocidos o pendientes de comprobar</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="font-medium text-osap-ink">Tipo de recurso musical</span>
+                      <select
+                        value={contribResourceKind}
+                        onChange={(e) => setContribResourceKind(e.target.value)}
+                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="transcription">Transcripción (PDF → MusicXML)</option>
+                        <option value="edition">Edición moderna</option>
+                        <option value="arrangement">Arreglo</option>
+                        <option value="adaptation">Adaptación</option>
+                        <option value="score">Partitura general</option>
+                        <option value="parts">Particellas</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="font-medium text-osap-ink">Licencia</span>
+                      <select
+                        value={contribLicense}
+                        onChange={(e) => setContribLicense(e.target.value)}
+                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="PD">Dominio público (PD)</option>
+                        <option value="CC0">CC0</option>
+                        <option value="CC-BY">CC-BY</option>
+                        <option value="CC-BY-SA">CC-BY-SA</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="font-medium text-osap-ink">Fuente / URL de procedencia (opcional)</span>
+                      <input
+                        type="text"
+                        value={contribSource}
+                        onChange={(e) => setContribSource(e.target.value)}
+                        placeholder="URL o referencia de la edición origen"
+                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </label>
+                  </div>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={contribIncludePdf}
+                      onChange={(e) => setContribIncludePdf(e.target.checked)}
+                    />
+                    <span>Adjuntar también el PDF original en la misma aportación (declaro tener autorización para distribuirlo)</span>
+                  </label>
+                  <label className="block">
+                    <span className="font-medium text-osap-ink">
+                      MusicXML corregido en MuseEncore (opcional; si lo dejas vacío se envía el generado por OMR)
+                    </span>
+                    <input
+                      type="file"
+                      accept=".musicxml,.xml,.mxl"
+                      onChange={(e) => setContribEditedFile(e.target.files?.[0] ?? null)}
+                      className="mt-1 block w-full text-xs"
+                    />
+                  </label>
+                  {contribError ? (
+                    <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-700">
+                      {contribError}
+                    </p>
+                  ) : null}
+                  {contribSuccessId ? (
+                    <p className="rounded border border-emerald-300 bg-emerald-100 px-2.5 py-1.5 text-emerald-900">
+                      Aportación <strong>#{contribSuccessId}</strong> enviada a revisión. Puedes seguir su estado en{" "}
+                      <Link to="/mis/aportaciones" className="font-semibold underline">
+                        Mis aportaciones
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
+                  <button
+                    type="submit"
+                    disabled={contribBusy}
+                    className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {contribBusy ? "Enviando aportación…" : "Enviar aportación a revisión"}
+                  </button>
+                </form>
+              ) : null}
               {!user ? (
                 <p className="text-xs text-osap-muted">
                   Sin sesión puedes abrir en <strong>MuseEncore</strong> y descargar el resultado; si quieres guardar

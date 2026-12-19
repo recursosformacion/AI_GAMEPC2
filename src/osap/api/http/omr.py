@@ -726,4 +726,141 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             headers=passthrough_headers,
         )
 
+
+    @router.post(
+        "/api/v1/omr/jobs/{job_id}/contribute",
+        tags=["OMR"],
+        summary="Envía el resultado de una conversión OMR al circuito único de aportaciones",
+        description=(
+            "Crea un único expediente en `contributions` (idempotente por `omr:{job_id}`), "
+            "adjunta el MusicXML (o versión corregida) y opcionalmente el PDF original si el "
+            "usuario declara autorización, y lo envía a revisión administrativa. Nunca publica "
+            "directamente en el catálogo."
+        ),
+        response_model=None,
+    )
+    async def omr_contribute_job(
+        job_id: str,
+        response: Response,
+        rights_declaration: Annotated[str, Form()],
+        resource_kind: Annotated[str, Form()] = "transcription",
+        target_work_id: Annotated[str | None, Form()] = None,
+        title: Annotated[str | None, Form()] = None,
+        composer_name: Annotated[str | None, Form()] = None,
+        composer_id: Annotated[str | None, Form()] = None,
+        license_code: Annotated[str | None, Form(alias="license")] = None,
+        declared_source: Annotated[str | None, Form()] = None,
+        include_pdf: Annotated[bool, Form()] = False,
+        edited_musicxml: Annotated[UploadFile | None, File()] = None,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        from src.osap.application.contributions import ContributionError
+        from src.osap.domain.votes import UnauthenticatedError
+
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        if not user_id:
+            return ctx.fail(
+                401, response, "UNAUTHORIZED", "Inicia sesión para aportar partituras a OpenMusicRepository."
+            )
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        if str(job.get("status") or "") != "done":
+            return ctx.fail(
+                409, response, "NOT_READY", "La conversión debe haber finalizado antes de poder aportarla."
+            )
+
+        clean_work_id = (target_work_id or "").strip() or None
+        clean_title = (title or "").strip() or None
+        operation = "add_resource" if clean_work_id else "create_work"
+        if operation == "create_work" and not clean_title:
+            return ctx.fail(
+                422, response, "PAYLOAD_REQUIRED", "Indica el título de la obra nueva o selecciona una obra existente."
+            )
+
+        stem = Path(str(job["filename"])).stem or "partitura"
+        if edited_musicxml is not None:
+            xml_bytes = await edited_musicxml.read()
+            xml_name = edited_musicxml.filename or f"{stem}.musicxml"
+            xml_mime = edited_musicxml.content_type or "application/vnd.recordare.musicxml+xml"
+        else:
+            try:
+                r_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=30)
+            except requests.RequestException:
+                return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo obtener el MusicXML del job.")
+            if r_xml.status_code != 200 or not r_xml.content:
+                return ctx.fail(404, response, "NOT_READY", "El MusicXML de esta conversión no está disponible.")
+            xml_bytes = r_xml.content
+            xml_name = f"{stem}.musicxml"
+            xml_mime = "application/vnd.recordare.musicxml+xml"
+
+        pdf_bytes: bytes | None = None
+        if include_pdf:
+            try:
+                r_pdf = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/pdf", timeout=30)
+                if r_pdf.status_code == 200 and r_pdf.content:
+                    pdf_bytes = r_pdf.content
+            except requests.RequestException:
+                pdf_bytes = None
+
+        relations: list[dict[str, Any]] = [
+            {"relation_kind": "contribution", "relation_code": "aportante"}
+        ]
+        if (composer_id or "").strip() or (composer_name or "").strip():
+            relations.append(
+                {
+                    "relation_kind": "musical",
+                    "relation_code": "composer",
+                    "person_id": (composer_id or "").strip() or None,
+                    "person_name": (composer_name or "").strip() or None,
+                }
+            )
+
+        payload: dict[str, Any] = {
+            "origin": "omr",
+            "type": resource_kind.strip() or "transcription",
+            "resource_kind": resource_kind.strip() or "transcription",
+            "rights_declaration": rights_declaration.strip(),
+            "license": (license_code or "").strip() or None,
+            "omr_job_id": job_id,
+            "omr_summary": job.get("summary"),
+            "edited_by_user": edited_musicxml is not None,
+            "include_pdf": bool(include_pdf and pdf_bytes is not None),
+        }
+        if operation == "create_work":
+            payload["title"] = clean_title
+
+        try:
+            created = ctx.api.create_contribution(
+                authorization,
+                operation,
+                "work",
+                clean_work_id,
+                (declared_source or "").strip() or f"omr:{job_id}",
+                relations,
+                payload,
+                f"omr:{job_id}",
+            )
+            if created.status in ("draft", "changes_requested"):
+                ctx.api.upload_contribution(
+                    authorization, created.id, xml_name, xml_mime, xml_bytes
+                )
+                if pdf_bytes is not None:
+                    ctx.api.upload_contribution(
+                        authorization,
+                        created.id,
+                        str(job["filename"]),
+                        "application/pdf",
+                        pdf_bytes,
+                    )
+                submitted = ctx.api.submit_contribution(authorization, created.id)
+                return ctx.ok(submitted)
+            return ctx.ok(created)
+        except UnauthenticatedError:
+            return ctx.fail(401, response, "UNAUTHORIZED", "Login required")
+        except ContributionError as exc:
+            return ctx.fail(exc.status, response, exc.code, exc.message)
+
     return router

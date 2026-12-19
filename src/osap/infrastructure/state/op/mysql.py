@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import secrets
@@ -53,6 +54,31 @@ class _MysqlStore(_MemoryStore):
             autocommit=True,
             ssl_disabled=str(self._params["host"]) in ("127.0.0.1", "localhost"),
         )
+
+    @contextlib.contextmanager
+    def contribution_lock(self, contribution_id: int, timeout: int = 10):
+        """Lock distribuido entre procesos/workers vía MySQL GET_LOCK."""
+        lock_name = f"osap_contrib_{int(contribution_id)}"
+        conn = self._conn()
+        acquired = False
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT GET_LOCK(%s, %s) AS locked", (lock_name, int(timeout)))
+                row = cur.fetchone()
+                acquired = bool(row and row.get("locked") == 1)
+            if not acquired:
+                from src.osap.application.contributions import ContributionError
+
+                raise ContributionError(
+                    409, "CONTRIBUTION_LOCKED", "La aportación está siendo procesada en este momento"
+                )
+            yield
+        finally:
+            if acquired:
+                with contextlib.suppress(Exception), conn.cursor() as cur:
+                    cur.execute("SELECT RELEASE_LOCK(%s)", (lock_name,))
+            with contextlib.suppress(Exception):
+                conn.close()
 
     def _run(self, sql: str, args: tuple[object, ...] | None = None) -> list[dict[str, object]]:
         conn = self._conn()

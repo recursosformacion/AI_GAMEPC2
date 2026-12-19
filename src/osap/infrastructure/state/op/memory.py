@@ -7,8 +7,10 @@ Parte de la división de `op_store.py` (F5.2): almacén en memoria puro, sin SQL
 
 from __future__ import annotations
 
+import contextlib
 import json
 import secrets
+import threading
 from datetime import UTC, datetime
 
 
@@ -29,6 +31,8 @@ class MemoryStore:
         self._contributions: dict[int, dict[str, object]] = {}
         self._contribution_relations: list[dict[str, object]] = []
         self._contribution_events: list[dict[str, object]] = []
+        self._contrib_locks_guard = threading.Lock()
+        self._contrib_locks: dict[int, threading.Lock] = {}
         self._contribution_artifacts: list[dict[str, object]] = []
         self._contrib_seq = 0
         self._contrib_rel_seq = 0
@@ -1320,5 +1324,21 @@ class MemoryStore:
         rows.sort(key=lambda e: int(str(e.get("id") or 0)))
         return rows
 
+    @contextlib.contextmanager
+    def contribution_lock(self, contribution_id: int, timeout: int = 10):
+        with self._contrib_locks_guard:
+            lock = self._contrib_locks.get(contribution_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._contrib_locks[contribution_id] = lock
+        acquired = lock.acquire(timeout=timeout)
+        if not acquired:
+            from src.osap.application.contributions import ContributionError
 
-
+            raise ContributionError(
+                409, "CONTRIBUTION_LOCKED", "La aportación está siendo procesada en este momento"
+            )
+        try:
+            yield
+        finally:
+            lock.release()
