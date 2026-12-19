@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import hmac
+import ipaddress
 import os
 import re
+import secrets
+import socket
+import time
 import urllib.parse
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
@@ -26,6 +32,142 @@ _PDF_PAGES_COUNT_RE = re.compile(
 )
 _PDF_PAGE_RE = re.compile(rb"/Type\s*/Page\b(?!s)")
 _MAX_PDF_BYTES = 40 * 1024 * 1024  # 40 MB
+_OMR_VIEW_TOKEN_TTL = 3600  # 1 hora
+_OMR_VIEW_KEY_FILE = Path("var") / "omr_view.key"
+_OWN_STORAGE_HOSTS = frozenset({
+    "storage.openmusicrepository.com",
+    "cdn.openmusicrepository.com",
+    "app.openmusicrepository.com",
+})
+_ALLOWED_SOURCE_DOMAINS = (
+    "imslp.org",
+    "cpdl.org",
+    "mutopiaproject.org",
+    "archive.org",
+    "wikimedia.org",
+    "zenodo.org",
+    "github.com",
+    "raw.githubusercontent.com",
+    "bne.es",
+    "mdc.csuc.cat",
+)
+
+
+def _omr_view_secret() -> bytes:
+    env_secret = os.getenv("OSAP_OMR_VIEW_SECRET", "").strip()
+    if len(env_secret) >= 32:
+        return env_secret.encode()
+    try:
+        _OMR_VIEW_KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        if _OMR_VIEW_KEY_FILE.exists():
+            raw = _OMR_VIEW_KEY_FILE.read_text(encoding="ascii").strip()
+            if len(raw) >= 32:
+                return raw.encode("ascii")
+        key = secrets.token_urlsafe(48)
+        try:
+            fd = os.open(_OMR_VIEW_KEY_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "w", encoding="ascii") as fh:
+                fh.write(key)
+            return key.encode("ascii")
+        except FileExistsError:
+            raw = _OMR_VIEW_KEY_FILE.read_text(encoding="ascii").strip()
+            if len(raw) >= 32:
+                return raw.encode("ascii")
+    except OSError:
+        pass
+    return (os.getenv("OSAP_OIDC_CLIENT_SECRET") or "osap-omr-view-fallback").encode()
+
+
+def _sign_omr_view_token(job_id: str, ttl_seconds: int = _OMR_VIEW_TOKEN_TTL) -> str:
+    exp = int(time.time()) + max(60, int(ttl_seconds))
+    sig = hmac.new(_omr_view_secret(), f"{job_id}:{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{exp}.{sig}"
+
+
+def _verify_omr_view_token(job_id: str, token: str | None) -> bool:
+    if not token or "." not in token:
+        return False
+    exp_s, sig = token.split(".", 1)
+    if not exp_s.isdigit() or not sig:
+        return False
+    exp = int(exp_s)
+    if exp < int(time.time()):
+        return False
+    expected = hmac.new(_omr_view_secret(), f"{job_id}:{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+    return hmac.compare_digest(sig, expected)
+
+
+def _with_view_token(job: dict[str, Any]) -> dict[str, Any]:
+    out = dict(job)
+    jid = str(out.get("job_id") or "")
+    if jid:
+        out["view_token"] = _sign_omr_view_token(jid)
+    return out
+
+
+def _is_public_ip(ip_str: str) -> bool:
+    ip = ipaddress.ip_address(ip_str)
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _validate_omr_source_url(url: str) -> tuple[bool, bool, str]:
+    """Valida `source_url` contra SSRF. Devuelve `(ok, is_own_storage, error_msg)`."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return False, False, "URL de PDF no válida (solo http/https)."
+    if parsed.username or parsed.password:
+        return False, False, "No se admiten credenciales en la URL."
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return False, False, "URL sin host válido."
+    if parsed.port not in (None, 80, 443):
+        return False, False, "Puerto no permitido en la URL."
+    if host in _OWN_STORAGE_HOSTS:
+        return True, True, ""
+    if not any(host == d or host.endswith("." + d) for d in _ALLOWED_SOURCE_DOMAINS):
+        return False, False, "Dominio de origen no permitido para descarga directa."
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError:
+        return False, False, "No se pudo resolver el host de origen."
+    if not infos:
+        return False, False, "No se pudo resolver el host de origen."
+    for info in infos:
+        addr = info[4][0]
+        if not _is_public_ip(str(addr)):
+            return False, False, "Destino interno o privado no permitido."
+    return True, False, ""
+
+
+def _fetch_safe_pdf(ctx: Any, shared_mod: Any, url: str) -> tuple[requests.Response | None, str | None]:
+    current = url
+    for _ in range(4):
+        ok, is_own, err = _validate_omr_source_url(current)
+        if not ok:
+            return None, err
+        headers = dict(shared_mod._BROWSER_FETCH_HEADERS)
+        if is_own:
+            headers.update(shared_mod._storage_fetch_headers(ctx, current))
+        try:
+            resp = requests.get(current, timeout=60, headers=headers, allow_redirects=False)
+        except requests.RequestException:
+            return None, "No se pudo descargar el PDF origen."
+        if resp.status_code in (301, 302, 303, 307, 308):
+            loc = resp.headers.get("Location")
+            if not loc:
+                return None, "Redirección inválida al obtener el PDF origen."
+            current = urllib.parse.urljoin(current, loc)
+            continue
+        return resp, None
+    return None, "Demasiadas redirecciones al obtener el PDF origen."
 
 
 def _count_pdf_pages(pdf_bytes: bytes) -> int:
@@ -263,16 +405,14 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             source_kind = "user_upload"
         elif source_url:
             parsed = urllib.parse.urlparse(source_url)
-            if parsed.scheme not in ("http", "https"):
-                return ctx.fail(400, response, "INVALID_URL", "URL de PDF no válida.")
-            try:
-                up = requests.get(
-                    source_url,
-                    timeout=60,
-                    headers={**_shared._BROWSER_FETCH_HEADERS, **_shared._storage_fetch_headers(ctx, source_url)},
-                )
-            except requests.RequestException:
-                return ctx.fail(502, response, "UPSTREAM_ERROR", "No se pudo descargar el PDF origen.")
+            ok_url, _is_own, err_msg = _validate_omr_source_url(source_url)
+            if not ok_url:
+                return ctx.fail(400, response, "INVALID_URL", err_msg)
+            up, fetch_err = _fetch_safe_pdf(ctx, _shared, source_url)
+            if up is None:
+                code = 400 if fetch_err and "permitid" in fetch_err else 502
+                err_code = "INVALID_URL" if code == 400 else "UPSTREAM_ERROR"
+                return ctx.fail(code, response, err_code, fetch_err or "No se pudo descargar el PDF origen.")
             if up.status_code != 200:
                 return ctx.fail(502, response, "UPSTREAM_ERROR", f"Error {up.status_code} al obtener el PDF origen.")
             pdf_bytes = up.content
@@ -326,7 +466,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         new_quota = store.consume_quota(
             user_id=user_id, client_ip=client_ip, is_admin=is_admin, is_subscriber=sub, job_id=job_id
         )
-        return ctx.ok({"job": job, "estimate": est, "quota": new_quota.to_dict()})
+        return ctx.ok({"job": _with_view_token(job), "estimate": est, "quota": new_quota.to_dict()})
 
     @router.get(
         "/api/v1/omr/jobs",
@@ -339,7 +479,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         limit: int = Query(default=20, ge=1, le=50),
     ) -> SuccessEnvelope[object]:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
-        jobs = store.list_jobs(user_id=user_id, is_admin=is_admin, limit=limit)
+        jobs = [_with_view_token(j) for j in store.list_jobs(user_id=user_id, is_admin=is_admin, limit=limit)]
         return ctx.ok({"items": jobs})
 
     @router.get(
@@ -377,7 +517,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                         job = updated
             except requests.RequestException:
                 pass
-        return ctx.ok(job)
+        return ctx.ok(_with_view_token(job))
 
     @router.post(
         "/api/v1/omr/jobs/{job_id}/cancel",
@@ -422,14 +562,15 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         response: Response,
         filename: str | None = None,
         download: bool = Query(default=False),
-        view: bool = Query(default=False),
+        vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
         job = store.get_job(job_id)
         if job is None:
             return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
-        if not view and not is_admin and job["user_id"] and job["user_id"] != user_id:
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
             return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
         try:
             r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=30)

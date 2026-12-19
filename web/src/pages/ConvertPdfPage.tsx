@@ -38,6 +38,7 @@ interface EstimateInfo {
 interface OmrJob {
   job_id: string;
   filename: string;
+  view_token?: string;
   source_kind: string;
   pages_spec: string | null;
   status: "queued" | "running" | "ready" | "failed" | "cancelled";
@@ -343,13 +344,14 @@ export function ConvertPdfPage() {
     }
   };
 
-  const openInMuseEncore = (jobId: string, filename?: string) => {
+  const openInMuseEncore = (jobId: string, filename?: string, viewToken?: string) => {
     const stem = (filename || "partitura")
       .replace(/\.pdf$/i, "")
       .replace(/[^a-zA-Z0-9._-]+/g, "_")
       .replace(/^_+|_+$/g, "") || "partitura";
+    const qs = viewToken ? `?vt=${encodeURIComponent(viewToken)}` : "";
     const source = new URL(
-      `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml?view=1`,
+      `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml${qs}`,
       window.location.origin,
     ).toString();
     // Abrir MuseEncore en el mismo dominio (app.openmusicrepository.com/muse/) sin redirigir a Chorus
@@ -676,7 +678,7 @@ export function ConvertPdfPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename)}
+                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token)}
                   className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                 >
                   Abrir en editor (MuseEncore) ↗
@@ -746,7 +748,7 @@ export function ConvertPdfPage() {
                     <>
                       <button
                         type="button"
-                        onClick={() => openInMuseEncore(j.job_id, j.filename)}
+                        onClick={() => openInMuseEncore(j.job_id, j.filename, j.view_token)}
                         className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
                       >
                         Editar en MuseEncore ↗
