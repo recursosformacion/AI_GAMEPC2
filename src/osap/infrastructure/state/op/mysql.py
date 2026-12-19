@@ -1098,6 +1098,64 @@ class _MysqlStore(_MemoryStore):
         assert row is not None
         return row
 
+
+    def replace_pending_contribution_relations(
+        self,
+        *,
+        contribution_id: int,
+        relations: list[dict[str, object]],
+        actor: str | None,
+    ) -> None:
+        ts = _now()
+        conn = self._conn()
+        try:
+            conn.autocommit(False)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, relation_kind, relation_code, person_name FROM contribution_relations "
+                    "WHERE contribution_id = %s AND validation_status = 'pending' ORDER BY id",
+                    (contribution_id,),
+                )
+                removed = [dict(r) for r in cur.fetchall()]
+                cur.execute(
+                    "DELETE FROM contribution_relations "
+                    "WHERE contribution_id = %s AND validation_status = 'pending'",
+                    (contribution_id,),
+                )
+                for rel in relations:
+                    cur.execute(
+                        "INSERT INTO contribution_relations "
+                        "(contribution_id, relation_kind, relation_code, person_id, person_name, "
+                        "person_resolution_status, validation_status, materialized, created_at) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, 'pending', 0, %s)",
+                        (
+                            contribution_id,
+                            rel["relation_kind"],
+                            rel["relation_code"],
+                            rel.get("person_id"),
+                            rel.get("person_name"),
+                            rel.get("person_resolution_status", "resolved"),
+                            ts,
+                        ),
+                    )
+                cur.execute(
+                    "INSERT INTO contribution_events "
+                    "(contribution_id, event_type, detail_json, actor, created_at) "
+                    "VALUES (%s, 'relations_replaced', %s, %s, %s)",
+                    (
+                        contribution_id,
+                        json.dumps({"replaced": removed, "new_count": len(relations)}),
+                        actor,
+                        ts,
+                    ),
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def list_contribution_artifacts(self, contribution_id: int) -> list[dict[str, object]]:
         return self._run(
             "SELECT * FROM contribution_artifacts WHERE contribution_id = %s ORDER BY id",

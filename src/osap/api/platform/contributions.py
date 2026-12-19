@@ -166,6 +166,7 @@ class ContributionsMixin(PlatformApiCore):
         *,
         payload: dict[str, Any] | None = None,
         declared_source: str | None = None,
+        relations: list[dict[str, Any]] | None = None,
     ) -> ContributionRead:
         actor = self._require_user(token)
         row = self._contribution_service().prepare_revision(
@@ -174,6 +175,7 @@ class ContributionsMixin(PlatformApiCore):
             payload=payload,
             declared_source=declared_source,
             is_admin=False,
+            relations=relations,
         )
         return self._contribution_read(row)
 

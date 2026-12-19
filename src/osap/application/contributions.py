@@ -289,6 +289,7 @@ class ContributionService:
         payload: dict[str, Any] | None,
         declared_source: str | None,
         is_admin: bool,
+        relations: list[dict[str, Any]] | None = None,
     ) -> dict[str, object]:
         """Prepara un reenvío tras `changes_requested`: sustituye los artefactos activos
         anteriores (conservándolos en `contribution_events`) y actualiza payload/derechos."""
@@ -312,9 +313,16 @@ class ContributionService:
             raise ContributionError(
                 422, "INVALID_RESOURCE_KIND", "Tipo de recurso musical no válido"
             )
+        clean_relations = [self._validate_relation(r) for r in relations] if relations is not None else None
         self._store.clear_contribution_artifacts(
             contribution_id=contribution_id, actor=actor_user_id
         )
+        if clean_relations is not None:
+            self._store.replace_pending_contribution_relations(
+                contribution_id=contribution_id,
+                relations=clean_relations,
+                actor=actor_user_id,
+            )
         return dict(
             self._store.update_contribution_revision(
                 contribution_id=contribution_id,

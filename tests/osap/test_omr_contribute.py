@@ -219,19 +219,35 @@ def test_omr_contribute_validates_edited_musicxml(monkeypatch: pytest.MonkeyPatc
     assert r_bad.json()["error"]["code"] == "INVALID_MUSICXML"
     assert len(storage.uploads) == 0
 
-    r_ok = client.post(
+    # XML sintácticamente válido pero partitura vacía (sin compases ni notas) -> 422
+    r_empty = client.post(
         "/api/v1/omr/jobs/j_edit/contribute",
         headers={"Authorization": "Bearer tok-u1"},
         data={"rights_declaration": "public_domain", "target_work_id": "42"},
         files={
             "edited_musicxml": (
-                "editado.musicxml",
+                "vacio.musicxml",
                 b"<score-partwise><part id='P1'/></score-partwise>",
                 "application/xml",
             )
         },
     )
-    assert r_ok.status_code == 200
+    assert r_empty.status_code == 422
+    assert r_empty.json()["error"]["code"] == "INVALID_MUSICXML"
+    assert len(storage.uploads) == 0
+
+    valid_xml = (
+        b"<score-partwise><part id='P1'><measure number='1'>"
+        b"<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note>"
+        b"</measure></part></score-partwise>"
+    )
+    r_ok = client.post(
+        "/api/v1/omr/jobs/j_edit/contribute",
+        headers={"Authorization": "Bearer tok-u1"},
+        data={"rights_declaration": "public_domain", "target_work_id": "42"},
+        files={"edited_musicxml": ("editado.musicxml", valid_xml, "application/xml")},
+    )
+    assert r_ok.status_code == 200, r_ok.text
     assert r_ok.json()["data"]["status"] == "submitted"
     assert len(storage.uploads) == 1
 
@@ -302,6 +318,11 @@ def test_omr_contribute_partial_pdf_failure_retry_and_changes_requested(
     svc.review(contribution_id=cid, action="request_changes", reviewer="admin-1", note="Corregir compás 8")
 
     # 4. Usuario sube MusicXML corregido, desmarca PDF y actualiza derechos -> sustituye artefactos activos
+    v2_xml = (
+        b"<score-partwise><part id='P1'><measure number='1'>"
+        b"<note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration></note>"
+        b"</measure></part></score-partwise>"
+    )
     r_resub = client.post(
         "/api/v1/omr/jobs/j_retry/contribute",
         headers={"Authorization": "Bearer tok-u1"},
@@ -309,15 +330,10 @@ def test_omr_contribute_partial_pdf_failure_retry_and_changes_requested(
             "rights_declaration": "public_domain",
             "resource_kind": "arrangement",
             "title": "Nadales Catalanes",
+            "composer_name": "Pau Casals",
             "include_pdf": "false",
         },
-        files={
-            "edited_musicxml": (
-                "nadales_v2.musicxml",
-                b"<score-partwise><work><work-title>V2</work-title></work></score-partwise>",
-                "application/xml",
-            )
-        },
+        files={"edited_musicxml": ("nadales_v2.musicxml", v2_xml, "application/xml")},
     )
     assert r_resub.status_code == 200, r_resub.text
     resub_data = r_resub.json()["data"]
@@ -328,10 +344,16 @@ def test_omr_contribute_partial_pdf_failure_retry_and_changes_requested(
     assert len(resub_data["artifacts"]) == 1
     final_file_id = resub_data["artifacts"][0]["file_id"]
     assert final_file_id == 103
-    # El histórico append-only conserva el evento de sustitución
+    # La relación de compositor se actualizó a Pau Casals (sin arrastrar Salvador Brotons)
+    composer_names = [
+        r["person_name"] for r in resub_data["relations"] if r["relation_code"] == "composer"
+    ]
+    assert composer_names == ["Pau Casals"]
+    # El histórico append-only conserva sustitución de artefactos, payload y relaciones
     ev_types = [e["event_type"] for e in store.list_contribution_events(cid)]
     assert "artifacts_replaced" in ev_types
     assert "revision_updated" in ev_types
+    assert "relations_replaced" in ev_types
 
     # 5. Admin pasa a in_review y acepta -> solo se materializa el MusicXML v2 (103), nunca v1 ni PDF
     svc.review(contribution_id=cid, action="in_review", reviewer="admin-1", note="")

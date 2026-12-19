@@ -108,38 +108,51 @@ def _with_view_token(job: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _validate_musicxml_payload(data: bytes, filename: str) -> tuple[bool, str]:
-    """Valida estructuralmente un MusicXML (.musicxml/.xml) o MXL comprimido (.mxl)."""
+def _validate_musicxml_payload(data: bytes, filename: str) -> tuple[bool, str, dict[str, int] | None]:
+    """Valida sintaxis MusicXML/MXL y contenido musical mínimo (>=1 parte, compás y nota)."""
     if not data:
-        return False, "El fichero MusicXML está vacío."
+        return False, "El fichero MusicXML está vacío.", None
     lower = (filename or "").lower()
     is_zip = lower.endswith(".mxl") or data[:4] == b"PK\x03\x04"
+    fmt_label = "valid_mxl" if is_zip else "valid_musicxml"
     if is_zip:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
                 names = zf.namelist()
                 if "META-INF/container.xml" not in names:
-                    return False, "El archivo .mxl no contiene META-INF/container.xml."
+                    return False, "El archivo .mxl no contiene META-INF/container.xml.", None
                 xml_entries = [
                     n for n in names if n.lower().endswith((".xml", ".musicxml")) and not n.startswith("META-INF/")
                 ]
                 if not xml_entries:
-                    return False, "El archivo .mxl no contiene ninguna partitura XML."
+                    return False, "El archivo .mxl no contiene ninguna partitura XML.", None
                 root = ET.fromstring(zf.read(xml_entries[0]))
         except (zipfile.BadZipFile, ET.ParseError, KeyError, ValueError):
-            return False, "El archivo .mxl está corrupto o no es un MusicXML válido."
-        tag = root.tag.split("}", 1)[-1]
-        if tag not in ("score-partwise", "score-timewise"):
-            return False, "El archivo .mxl no contiene un elemento raíz MusicXML válido."
-        return True, "valid_mxl"
-    try:
-        root = ET.fromstring(data)
-    except ET.ParseError:
-        return False, "El fichero MusicXML no es un XML bien formado."
+            return False, "El archivo .mxl está corrupto o no es un MusicXML válido.", None
+    else:
+        try:
+            root = ET.fromstring(data)
+        except ET.ParseError:
+            return False, "El fichero MusicXML no es un XML bien formado.", None
     tag = root.tag.split("}", 1)[-1]
     if tag not in ("score-partwise", "score-timewise"):
-        return False, "El XML no tiene raíz MusicXML (score-partwise / score-timewise)."
-    return True, "valid_musicxml"
+        return False, "El XML no tiene raíz MusicXML (score-partwise / score-timewise).", None
+    parts = measures = notes = 0
+    for elem in root.iter():
+        local = elem.tag.split("}", 1)[-1]
+        if local == "part":
+            parts += 1
+        elif local == "measure":
+            measures += 1
+        elif local == "note":
+            notes += 1
+    if parts == 0 or measures == 0 or notes == 0:
+        return (
+            False,
+            "La partitura MusicXML está vacía (debe contener al menos una parte, un compás y una nota).",
+            None,
+        )
+    return True, fmt_label, {"parts": parts, "measures": measures, "notes": notes}
 
 
 def _is_public_ip(ip_str: str) -> bool:
@@ -828,14 +841,16 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
 
         stem = Path(str(job["filename"])).stem or "partitura"
         edited_validation: str | None = None
+        edited_music_summary: dict[str, int] | None = None
         if edited_musicxml is not None:
             xml_bytes = await edited_musicxml.read()
             xml_name = edited_musicxml.filename or f"{stem}.musicxml"
             xml_mime = edited_musicxml.content_type or "application/vnd.recordare.musicxml+xml"
-            ok_xml, xml_msg = _validate_musicxml_payload(xml_bytes, xml_name)
+            ok_xml, xml_msg, xml_summary = _validate_musicxml_payload(xml_bytes, xml_name)
             if not ok_xml:
                 return ctx.fail(422, response, "INVALID_MUSICXML", xml_msg)
             edited_validation = xml_msg
+            edited_music_summary = xml_summary
         else:
             try:
                 r_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=30)
@@ -891,6 +906,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             "omr_summary": job.get("summary"),
             "edited_by_user": edited_musicxml is not None,
             "edited_validation": edited_validation,
+            "edited_music_summary": edited_music_summary,
             "include_pdf": bool(include_pdf and pdf_bytes is not None),
             "pdf_rights_confirmed": bool(include_pdf and pdf_rights_confirmed),
         }
@@ -918,6 +934,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                         created.id,
                         payload=payload,
                         declared_source=clean_source,
+                        relations=relations,
                     )
                 ctx.api.upload_contribution(
                     authorization, created.id, xml_name, xml_mime, xml_bytes

@@ -1378,3 +1378,53 @@ class MemoryStore:
             actor=actor,
         )
         return dict(row)
+
+    def replace_pending_contribution_relations(
+        self,
+        *,
+        contribution_id: int,
+        relations: list[dict[str, object]],
+        actor: str | None,
+    ) -> None:
+        cid = int(contribution_id)
+        removed = [
+            {
+                "id": r["id"],
+                "relation_kind": r["relation_kind"],
+                "relation_code": r["relation_code"],
+                "person_name": r.get("person_name"),
+            }
+            for r in self._contribution_relations
+            if r["contribution_id"] == cid and r["validation_status"] == "pending"
+        ]
+        self._contribution_relations = [
+            r
+            for r in self._contribution_relations
+            if not (r["contribution_id"] == cid and r["validation_status"] == "pending")
+        ]
+        ts = now()
+        for rel in relations:
+            self._contrib_rel_seq += 1
+            self._contribution_relations.append(
+                {
+                    "id": self._contrib_rel_seq,
+                    "contribution_id": cid,
+                    "relation_kind": rel["relation_kind"],
+                    "relation_code": rel["relation_code"],
+                    "person_id": rel.get("person_id"),
+                    "person_name": rel.get("person_name"),
+                    "person_resolution_status": rel.get("person_resolution_status", "resolved"),
+                    "validation_status": "pending",
+                    "validated_by": None,
+                    "validated_at": None,
+                    "validation_note": None,
+                    "materialized": False,
+                    "created_at": ts,
+                }
+            )
+        self.add_contribution_event(
+            contribution_id=cid,
+            event_type="relations_replaced",
+            detail_json=json.dumps({"replaced": removed, "new_count": len(relations)}),
+            actor=actor,
+        )
