@@ -1311,7 +1311,7 @@ def _ingest_page(
                             record["catalogue_raw"],
                             record["cat_key"],
                             record["year_int"],
-                            record.get("instrumentation") or None,
+                            (str(record.get("instrumentation") or "").strip()[:255].rstrip(", ") or None),
                             int(record["genre_id"]) if record.get("genre_id") is not None else None,
                             int(row["id"]),
                         )
@@ -1339,7 +1339,7 @@ def _ingest_page(
                     record["catalogue_raw"],
                     record["cat_key"],
                     record["year_int"],
-                    record.get("instrumentation") or None,
+                    (str(record.get("instrumentation") or "").strip()[:255].rstrip(", ") or None),
                     int(record["genre_id"]) if record.get("genre_id") is not None else None,
                 )
             )
