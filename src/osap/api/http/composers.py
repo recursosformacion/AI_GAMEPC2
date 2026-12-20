@@ -304,6 +304,15 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
             response.headers["X-Filter-Cache"] = "MISS"
         return ctx.ok(dto)
 
+    def _is_admin(authorization: str | None) -> bool:
+        if not authorization:
+            return False
+        try:
+            ctx.api._require_admin(authorization)
+            return True
+        except (UnauthenticatedError, ForbiddenError):
+            return False
+
     @router.get(
         "/api/v1/composers/{person_id}",
         tags=["Composers"],
@@ -316,13 +325,17 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
             **_shared._standard_errors(),
         },
     )
-    def get_composer(person_id: str, response: Response) -> SuccessEnvelope[object] | ErrorEnvelope:
+    def get_composer(
+        person_id: str,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
             detail = ctx.api.get_composer(person_id)
         except StorageComposerError:
             return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Composer service is not configured")
-        # La consulta pública solo expone compositores visibles del Maestro.
-        if detail is None or not bool(detail.get("visible", True)):
+        # La consulta pública solo expone compositores visibles; admin puede inspeccionar ocultos.
+        if detail is None or (not bool(detail.get("visible", True)) and not _is_admin(authorization)):
             return ctx.fail(404, response, "NOT_FOUND", "Composer not found")
         counts = ctx.api.index_works_counts([str(detail.get("id") or "")])
         if str(detail.get("id") or "") in counts:
@@ -343,12 +356,16 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
             **_shared._standard_errors(),
         },
     )
-    def get_composer_biography(person_id: str, response: Response) -> SuccessEnvelope[object] | ErrorEnvelope:
+    def get_composer_biography(
+        person_id: str,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
             detail = ctx.api.get_composer_biography(person_id)
         except StorageComposerError:
             return ctx.fail(503, response, "SERVICE_UNAVAILABLE", "Composer service is not configured")
-        if detail is None or not bool(detail.get("visible", True)):
+        if detail is None or (not bool(detail.get("visible", True)) and not _is_admin(authorization)):
             return ctx.fail(404, response, "NOT_FOUND", "Composer not found")
         counts = ctx.api.index_works_counts([str(detail.get("id") or "")])
         if str(detail.get("id") or "") in counts:
@@ -394,10 +411,11 @@ def build_composers_router(ctx: HttpContext) -> APIRouter:
         person_id: str,
         limit: int = Query(50, ge=1, le=500),
         offset: int = Query(0, ge=0),
+        authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         try:
             detail = ctx.api.get_composer(person_id)
-            if detail is None or not bool(detail.get("visible", True)):
+            if detail is None or (not bool(detail.get("visible", True)) and not _is_admin(authorization)):
                 return ctx.fail(404, response, "NOT_FOUND", "Composer not found")
             return ctx.ok(_shared._composer_works_dto(ctx.api.composer_works(person_id, limit, offset)))
         except StorageComposerError:
