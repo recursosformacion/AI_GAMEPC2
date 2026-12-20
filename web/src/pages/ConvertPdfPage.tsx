@@ -51,6 +51,21 @@ interface OmrJob {
     measures_per_part?: number;
     rhythm_accuracy_pct?: number;
     lyrics_attached?: number;
+    edited?: boolean;
+    saved_private?: boolean;
+    deep_study?: {
+      recommended: boolean;
+      problematic_measures: number;
+      problematic_staves: number;
+      estimated_seconds: number;
+      reason: string;
+      applied?: boolean;
+      staves_reanalyzed?: number;
+      staves_improved?: number;
+      octave_fixes?: number;
+      rhythm_before?: number;
+      rhythm_after?: number;
+    };
     visual_verification?: {
       checked_measures?: number;
       suspicious_measures?: number;
@@ -378,6 +393,104 @@ export function ConvertPdfPage() {
     const viewerBase =
       import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${window.location.origin}/muse/`;
     window.open(`${viewerBase}?url=${encodeURIComponent(source)}`, "_blank", "noopener");
+  };
+
+  const [deepStudyBusy, setDeepStudyBusy] = useState(false);
+  const [savePrivateBusy, setSavePrivateBusy] = useState(false);
+  const [uploadEditedBusy, setUploadEditedBusy] = useState(false);
+  const [jobActionNotice, setJobActionNotice] = useState<string | null>(null);
+
+  const handleLaunchDeepStudy = async (jobId: string) => {
+    setError(null);
+    setJobActionNotice(null);
+    setDeepStudyBusy(true);
+    try {
+      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(jobId)}/deep-study`, {
+        method: "POST",
+        headers: authHeaders(token),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(json?.error?.message ?? `Error ${res.status} al iniciar el estudio profundo.`);
+        return;
+      }
+      const updated = json.data as OmrJob;
+      setActiveJob(updated);
+      setJobs((prev) => prev.map((j) => (j.job_id === jobId ? updated : j)));
+      setJobActionNotice("Estudio profundo en curso sobre los pentagramas con incidencias…");
+    } catch {
+      setError("No se pudo conectar para iniciar el estudio profundo.");
+    } finally {
+      setDeepStudyBusy(false);
+    }
+  };
+
+  const handleUploadEditedMusicXml = async (jobId: string, editedFile: File) => {
+    setError(null);
+    setJobActionNotice(null);
+    setUploadEditedBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", editedFile);
+      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(jobId)}/musicxml`, {
+        method: "PUT",
+        headers: authHeaders(token),
+        body: fd,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(json?.error?.message ?? `Error ${res.status} al guardar la edición.`);
+        return;
+      }
+      const updated = json.data as OmrJob;
+      setActiveJob(updated);
+      setJobs((prev) => prev.map((j) => (j.job_id === jobId ? updated : j)));
+      setJobActionNotice("Versión modificada guardada. Las descargas (MusicXML y PDF) usarán tu edición.");
+    } catch {
+      setError("No se pudo guardar el MusicXML modificado.");
+    } finally {
+      setUploadEditedBusy(false);
+    }
+  };
+
+  const handleSavePrivate = async (jobId: string) => {
+    setError(null);
+    setJobActionNotice(null);
+    setSavePrivateBusy(true);
+    try {
+      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(jobId)}/save-private`, {
+        method: "POST",
+        headers: authHeaders(token),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(json?.error?.message ?? `Error ${res.status} al guardar en tu área privada.`);
+        return;
+      }
+      const updated = json.data as OmrJob;
+      setActiveJob(updated);
+      setJobs((prev) => prev.map((j) => (j.job_id === jobId ? updated : j)));
+      setJobActionNotice("Trabajo guardado en tu área privada (no se ha compartido con OSAP).");
+    } catch {
+      setError("No se pudo guardar el trabajo en tu área privada.");
+    } finally {
+      setSavePrivateBusy(false);
+    }
+  };
+
+  const downloadDirectOrBlob = (url: string, contentType: string, downloadName: string, viewToken?: string) => {
+    // Usar enlace directo firmado con ?vt=... evita avisos extra de blob URLs en navegadores
+    if (viewToken) {
+      const sep = url.includes("?") ? "&" : "?";
+      const a = document.createElement("a");
+      a.href = `${url}${sep}vt=${encodeURIComponent(viewToken)}`;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    void openProtectedBlob(url, contentType, downloadName);
   };
 
   const selectJobForArrange = (jobId: string) => {
@@ -764,6 +877,36 @@ export function ConvertPdfPage() {
                   ) : null}
                 </p>
               ) : null}
+              {activeJob.summary?.deep_study?.recommended && !activeJob.summary?.deep_study?.applied ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                  <div>
+                    <strong>Estudio profundo recomendado:</strong> {activeJob.summary.deep_study.reason}{" "}
+                    Podemos reanalizar solo los {activeJob.summary.deep_study.problematic_staves} pentagramas
+                    problemáticos con teoría musical avanzada (tiempo aproximado:{" "}
+                    <strong>~{activeJob.summary.deep_study.estimated_seconds} s</strong>, sin consumir cuota).
+                  </div>
+                  <button
+                    type="button"
+                    disabled={deepStudyBusy}
+                    onClick={() => void handleLaunchDeepStudy(activeJob.job_id)}
+                    className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                  >
+                    {deepStudyBusy
+                      ? "Iniciando…"
+                      : `Lanzar estudio profundo (~${activeJob.summary.deep_study.estimated_seconds} s)`}
+                  </button>
+                </div>
+              ) : null}
+              {activeJob.summary?.deep_study?.applied ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">
+                  ✓ {activeJob.summary.deep_study.reason}
+                </p>
+              ) : null}
+              {jobActionNotice ? (
+                <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
+                  {jobActionNotice}
+                </p>
+              ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -775,16 +918,47 @@ export function ConvertPdfPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    void openProtectedBlob(
+                    downloadDirectOrBlob(
                       `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
-                      "application/vnd.recordare.musicxml+xml",
-                      `${activeJob.filename.replace(/\.pdf$/i, "")}.musicxml`,
+                      "application/xml; charset=utf-8",
+                      `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.musicxml`,
+                      activeJob.view_token,
                     )
                   }
                   className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                 >
-                  Descargar MusicXML (.musicxml)
+                  {activeJob.summary?.edited
+                    ? "Descargar MusicXML (modificado)"
+                    : "Descargar MusicXML (.musicxml)"}
                 </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadDirectOrBlob(
+                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/rendered-pdf?download=1`,
+                      "application/pdf",
+                      `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.pdf`,
+                      activeJob.view_token,
+                    )
+                  }
+                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                >
+                  {activeJob.summary?.edited ? "Descargar en PDF (modificado)" : "Descargar en PDF (.pdf)"}
+                </button>
+                <label className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent">
+                  {uploadEditedBusy ? "Guardando edición…" : "Subir edición de MuseEncore"}
+                  <input
+                    type="file"
+                    accept=".musicxml,.xml"
+                    className="hidden"
+                    disabled={uploadEditedBusy}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleUploadEditedMusicXml(activeJob.job_id, f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
                 <button
                   type="button"
                   onClick={() =>
@@ -805,13 +979,27 @@ export function ConvertPdfPage() {
                   Adaptar a SATB / cámara / orquesta…
                 </button>
                 {user ? (
-                  <button
-                    type="button"
-                    onClick={() => openContributePanel(activeJob)}
-                    className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                  >
-                    Aportar a OpenMusicRepository
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={savePrivateBusy}
+                      onClick={() => void handleSavePrivate(activeJob.job_id)}
+                      className="rounded-lg border border-sky-600 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                    >
+                      {activeJob.summary?.saved_private
+                        ? "✓ Guardado en mi área privada"
+                        : savePrivateBusy
+                          ? "Guardando…"
+                          : "Guardar en mi área (privado)"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openContributePanel(activeJob)}
+                      className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      Aportar a OpenMusicRepository
+                    </button>
+                  </>
                 ) : null}
               </div>
               {user && contribOpen ? (

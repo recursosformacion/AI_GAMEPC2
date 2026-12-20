@@ -629,11 +629,133 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         if r.status_code != 200:
             return ctx.fail(404, response, "NOT_READY", "El MusicXML aún no está disponible.")
         stem = Path(str(job["filename"])).stem or "partitura"
-        headers: dict[str, str] = {}
+        headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
         if download:
             encoded = urllib.parse.quote(f"{stem}.musicxml")
             headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded}"
-        return Response(content=r.content, media_type="application/vnd.recordare.musicxml+xml", headers=headers)
+        return Response(content=r.content, media_type="application/xml; charset=utf-8", headers=headers)
+
+    @router.put(
+        "/api/v1/omr/jobs/{job_id}/musicxml",
+        tags=["OMR"],
+        summary="Guarda una versión modificada (p. ej. editada en MuseEncore) como MusicXML activo del trabajo",
+        response_model=None,
+    )
+    async def omr_put_musicxml(
+        job_id: str,
+        response: Response,
+        file: Annotated[UploadFile, File(...)],
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        xml_bytes = await file.read()
+        if not xml_bytes or (b"<score-partwise" not in xml_bytes and b"<score-timewise" not in xml_bytes):
+            return ctx.fail(422, response, "INVALID_MUSICXML", "El fichero no es un MusicXML válido.")
+        try:
+            r = requests.put(
+                f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml",
+                files={"file": (file.filename or "edited.musicxml", xml_bytes, "application/xml")},
+                timeout=30,
+            )
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo guardar la edición en OMR.")
+        if r.status_code != 200:
+            return ctx.fail(422, response, "SAVE_FAILED", "No se pudo guardar el MusicXML editado.")
+        summary = dict(job.get("summary") or {})
+        summary["edited"] = True
+        updated = store.update_job(job_id, summary=summary)
+        return ctx.ok(_with_view_token(updated or job))
+
+    @router.post(
+        "/api/v1/omr/jobs/{job_id}/deep-study",
+        tags=["OMR"],
+        summary="Lanza el Estudio Profundo (Fase 2) sobre los pentagramas con incidencias del mismo trabajo",
+        response_model=None,
+    )
+    def omr_deep_study_job(
+        job_id: str,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        try:
+            r = requests.post(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/deep-study", timeout=15)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "El servicio OMR no responde.")
+        if r.status_code not in (200, 202):
+            detail = "No se pudo iniciar el estudio profundo."
+            with contextlib.suppress(ValueError):
+                detail = str(r.json().get("detail") or detail)
+            return ctx.fail(409, response, "DEEP_STUDY_UNAVAILABLE", detail)
+        updated = store.update_job(job_id, status="running", error_message=None)
+        return ctx.ok(_with_view_token(updated or job))
+
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/rendered-pdf",
+        tags=["OMR"],
+        summary="Exporta a PDF limpio la partitura convertida (o su última versión editada en MuseEncore)",
+        response_model=None,
+    )
+    def omr_get_rendered_pdf(
+        job_id: str,
+        response: Response,
+        download: bool = Query(default=True),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/rendered-pdf", timeout=60)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo generar el PDF.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "El PDF aún no está disponible.")
+        stem = Path(str(job["filename"])).stem or "partitura"
+        headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
+        if download:
+            encoded = urllib.parse.quote(f"{stem}.pdf")
+            headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded}"
+        return Response(content=r.content, media_type="application/pdf", headers=headers)
+
+    @router.post(
+        "/api/v1/omr/jobs/{job_id}/save-private",
+        tags=["OMR"],
+        summary="Guarda el trabajo OMR en el área privada del usuario sin compartirlo con OSAP",
+        response_model=None,
+    )
+    def omr_save_private_job(
+        job_id: str,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        if not user_id:
+            return ctx.fail(401, response, "UNAUTHORIZED", "Inicia sesión para guardar trabajos en tu área privada.")
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        summary = dict(job.get("summary") or {})
+        summary["saved_private"] = True
+        updated = store.update_job(job_id, summary=summary)
+        return ctx.ok(_with_view_token(updated or job))
 
     @router.get(
         "/api/v1/omr/jobs/{job_id}/visual-diff",
