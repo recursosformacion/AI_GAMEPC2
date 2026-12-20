@@ -961,15 +961,23 @@ export function ConvertPdfPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    void openProtectedBlob(
-                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
-                      "text/html; charset=utf-8",
-                    )
-                  }
+                  onClick={() => {
+                    if (activeJob.view_token) {
+                      window.open(
+                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
+                        "_blank",
+                        "noopener",
+                      );
+                    } else {
+                      void openProtectedBlob(
+                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
+                        "text/html; charset=utf-8",
+                      );
+                    }
+                  }}
                   className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
                 >
-                  Abrir Comparador Visual (compás a compás) ↗
+                  Abrir Comparador Visual y corrector (compás a compás) ↗
                 </button>
                 <button
                   type="button"

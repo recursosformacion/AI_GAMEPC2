@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import io
 import ipaddress
+import json
 import os
 import re
 import secrets
@@ -758,21 +759,98 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         return ctx.ok(_with_view_token(updated or job))
 
     @router.get(
+        "/api/v1/omr/jobs/{job_id}/measure",
+        tags=["OMR"],
+        summary="Lee las notas y silencios de un compás concreto para el corrector rápido",
+        response_model=None,
+    )
+    def omr_get_measure(
+        job_id: str,
+        response: Response,
+        part_index: int = Query(..., ge=1),
+        measure_number: int = Query(..., ge=0),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        try:
+            r = requests.get(
+                f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/measure",
+                params={"part_index": part_index, "measure_number": measure_number},
+                timeout=15,
+            )
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo leer el compás.")
+        if r.status_code != 200:
+            detail = "Compás no disponible."
+            with contextlib.suppress(ValueError):
+                detail = str(r.json().get("detail") or detail)
+            return ctx.fail(r.status_code, response, "MEASURE_ERROR", detail)
+        return ctx.ok(r.json())
+
+    @router.patch(
+        "/api/v1/omr/jobs/{job_id}/measure",
+        tags=["OMR"],
+        summary="Aplica una corrección puntual de notas/duraciones/letra a un compás y devuelve su vista Verovio",
+        response_model=None,
+    )
+    async def omr_patch_measure(
+        job_id: str,
+        request: Request,
+        response: Response,
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        try:
+            body = await request.json()
+        except Exception:
+            return ctx.fail(422, response, "INVALID_JSON", "Cuerpo JSON inválido.")
+        try:
+            r = requests.patch(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/measure", json=body, timeout=30)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo guardar el compás.")
+        if r.status_code != 200:
+            detail = "No se pudo actualizar el compás."
+            with contextlib.suppress(ValueError):
+                detail = str(r.json().get("detail") or detail)
+            return ctx.fail(422, response, "MEASURE_UPDATE_FAILED", detail)
+        summary = dict(job.get("summary") or {})
+        summary["edited"] = True
+        store.update_job(job_id, summary=summary)
+        return ctx.ok(r.json())
+
+    @router.get(
         "/api/v1/omr/jobs/{job_id}/visual-diff",
         tags=["OMR"],
-        summary="Devuelve el Comparador Visual HTML (compás a compás) de la conversión",
+        summary="Devuelve el Comparador Visual HTML (compás a compás) con corrector rápido integrado",
         response_model=None,
     )
     def omr_get_visual_diff(
         job_id: str,
+        request: Request,
         response: Response,
+        vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:
         user_id, is_admin = _shared._current_identity(ctx, authorization)
         job = store.get_job(job_id)
         if job is None:
             return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
-        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
             return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
         try:
             r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/visual-diff", timeout=30)
@@ -780,7 +858,32 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo obtener el comparador visual.")
         if r.status_code != 200:
             return ctx.fail(404, response, "NOT_READY", "El comparador visual aún no está disponible.")
-        return Response(content=r.content, media_type="text/html; charset=utf-8")
+
+        # Inyectar contexto firmado para el corrector rápido inline y el salto a MuseEncore
+        signed_vt = _sign_omr_view_token(job_id)
+        raw_stem = Path(str(job["filename"])).stem or "partitura"
+        stem = re.sub(r"[^a-zA-Z0-9._-]+", "_", raw_stem).strip("_") or "partitura"
+        origin = str(request.base_url).rstrip("/")
+        q_job = urllib.parse.quote(job_id)
+        q_stem = urllib.parse.quote(stem)
+        q_vt = urllib.parse.quote(signed_vt)
+        mxl_url = f"{origin}/api/v1/omr/jobs/{q_job}/file/{q_stem}.musicxml?vt={q_vt}"
+        ctx_payload = json.dumps(
+            {
+                "jobId": job_id,
+                "viewToken": signed_vt,
+                "apiBase": f"/api/v1/omr/jobs/{urllib.parse.quote(job_id)}",
+                "museUrl": f"/muse/?url={urllib.parse.quote(mxl_url, safe='')}",
+            },
+            ensure_ascii=False,
+        )
+        html_text = r.text
+        inject = f"<script>window.__OSAP_DIFF_CTX__ = {ctx_payload};</script>"
+        if "<!-- OSAP_DIFF_CTX -->" in html_text:
+            html_text = html_text.replace("<!-- OSAP_DIFF_CTX -->", inject, 1)
+        else:
+            html_text = html_text.replace("</body>", f"{inject}</body>", 1)
+        return Response(content=html_text.encode("utf-8"), media_type="text/html; charset=utf-8")
 
     # --- Adaptador / arreglista automático de partituras (SATB, cámara, orquesta, piano) ---
 
