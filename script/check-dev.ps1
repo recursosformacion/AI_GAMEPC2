@@ -9,6 +9,7 @@
 $services = @(
     [pscustomobject]@{ Name = "osap-storage"; Port = 8000; Health = "http://127.0.0.1:8000/api/v1/health" },
     [pscustomobject]@{ Name = "osap-api"; Port = 8001; Health = "http://127.0.0.1:8001/api/v1/system/health" },
+    [pscustomobject]@{ Name = "osap-omr"; Port = 8010; Health = "http://127.0.0.1:8010/v1/health" },
     [pscustomobject]@{ Name = "osap-auth"; Port = 8200; Health = "http://127.0.0.1:8200/health" },
     [pscustomobject]@{ Name = "osap-support"; Port = 8300; Health = "http://127.0.0.1:8300/health" },
     [pscustomobject]@{ Name = "ai-noticias"; Port = 8401; Health = "http://127.0.0.1:8401/health" },

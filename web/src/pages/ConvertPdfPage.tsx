@@ -511,7 +511,10 @@ export function ConvertPdfPage() {
             >
               {status.service_online
                 ? `Motor OMR activo (en cola: ${status.queue_pending})`
-                : "Motor OMR en espera (arranca `osap-omr serve` en el servidor)"}
+                : typeof window !== "undefined" &&
+                    ["localhost", "127.0.0.1", "osap-app"].includes(window.location.hostname)
+                  ? "Motor OMR en espera (arranca `osap-omr serve` o `restart-dev.ps1`)"
+                  : "Servicio de conversión temporalmente en mantenimiento"}
             </span>
           ) : null}
           {quota ? (
