@@ -1009,6 +1009,97 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             return ctx.fail(404, response, "NOT_READY", "La partitura aún no está lista para revisión.")
         return ctx.ok(r.json())
 
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/video",
+        tags=["OMR"],
+        summary="Genera un vídeo MP4 HD con partitura completa sincronizada, voz resaltada y audio coral",
+        response_model=None,
+    )
+    def omr_get_video(
+        job_id: str,
+        response: Response,
+        mode: str = Query(default="focus"),
+        part_index: int | None = Query(default=None, ge=1),
+        unrolled: bool = Query(default=False),
+        bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        params: dict[str, Any] = {"mode": mode, "unrolled": "true" if unrolled else "false"}
+        if part_index is not None:
+            params["part_index"] = part_index
+        if bpm is not None:
+            params["bpm"] = bpm
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/video", params=params, timeout=480)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo generar el vídeo MP4.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "No se pudo generar el vídeo de ensayo.")
+        stem = Path(str(job["filename"])).stem or "partitura"
+        suffix = f"_{mode}" + (f"_v{part_index}" if part_index else "") + ("_entera" if unrolled else "")
+        encoded = urllib.parse.quote(f"{stem}{suffix}.mp4")
+        return Response(
+            content=r.content,
+            media_type="video/mp4",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+            },
+        )
+
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/videos-pack",
+        tags=["OMR"],
+        summary="Genera un ZIP con los vídeos MP4 de ensayo para todas las voces + Tutti",
+        response_model=None,
+    )
+    def omr_get_videos_pack(
+        job_id: str,
+        response: Response,
+        unrolled: bool = Query(default=False),
+        bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        include_tutti: bool = Query(default=True),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        params: dict[str, Any] = {
+            "unrolled": "true" if unrolled else "false",
+            "include_tutti": "true" if include_tutti else "false",
+        }
+        if bpm is not None:
+            params["bpm"] = bpm
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/videos-pack", params=params, timeout=600)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo generar el pack de vídeos.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "No se pudo generar el pack de vídeos de ensayo.")
+        stem = Path(str(job["filename"])).stem or "partitura"
+        encoded = urllib.parse.quote(f"{stem}_videos_voces.zip")
+        return Response(
+            content=r.content,
+            media_type="application/zip",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+            },
+        )
+
     @router.post(
         "/api/v1/omr/jobs/{job_id}/save-private",
         tags=["OMR"],

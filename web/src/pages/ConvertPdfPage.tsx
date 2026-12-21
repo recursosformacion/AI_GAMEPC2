@@ -295,6 +295,8 @@ export function ConvertPdfPage() {
   const [audioElapsed, setAudioElapsed] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [audioAbort, setAudioAbort] = useState<AbortController | null>(null);
+  const [videoBusy, setVideoBusy] = useState<null | "single" | "pack">(null);
+  const [videoElapsed, setVideoElapsed] = useState(0);
 
   // Notas/comentarios por partitura (persistidos en localStorage)
   const [jobNotes, setJobNotes] = useState<Record<string, string>>(() => readLocalNotes());
@@ -919,6 +921,54 @@ export function ConvertPdfPage() {
       window.clearInterval(timer);
       setAudioLoading(false);
       setAudioAbort(null);
+    }
+  };
+
+  const handleDownloadVideo = async (job: OmrJob, kind: "single" | "pack") => {
+    setAudioError(null);
+    setVideoBusy(kind);
+    setVideoElapsed(0);
+    const t0 = Date.now();
+    const timer = window.setInterval(() => {
+      setVideoElapsed(Math.floor((Date.now() - t0) / 1000));
+    }, 1000);
+    try {
+      const p = new URLSearchParams();
+      p.set("unrolled", audioUnrolled ? "true" : "false");
+      if (job.view_token) p.set("vt", job.view_token);
+      let url = "";
+      let outName = "";
+      if (kind === "single") {
+        p.set("mode", audioMode);
+        if (audioMode !== "tutti") p.set("part_index", String(audioPartIdx));
+        url = `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/video?${p.toString()}`;
+        const partTag = audioMode === "tutti" ? "tutti" : `${audioMode}_v${audioPartIdx}`;
+        outName = `${stripScoreExt(job.filename)}_${partTag}.mp4`;
+      } else {
+        p.set("include_tutti", "true");
+        url = `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/videos-pack?${p.toString()}`;
+        outName = `${stripScoreExt(job.filename)}_videos_voces.zip`;
+      }
+      const res = await fetch(url, { headers: authHeaders(token) });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        setAudioError(errJson?.error?.message ?? `Error ${res.status} al generar el vídeo.`);
+        return;
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = outName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+    } catch {
+      setAudioError("No se pudo conectar o se superó el tiempo de espera al generar el vídeo.");
+    } finally {
+      window.clearInterval(timer);
+      setVideoBusy(null);
     }
   };
 
@@ -2163,7 +2213,7 @@ export function ConvertPdfPage() {
                         ) : null}
                         <button
                           type="button"
-                          disabled={audioLoading}
+                          disabled={audioLoading || videoBusy !== null}
                           onClick={() =>
                             downloadDirectOrBlob(
                               buildAudioUrl(activeJob, true),
@@ -2175,7 +2225,50 @@ export function ConvertPdfPage() {
                         >
                           Descargar MP3
                         </button>
+                        <button
+                          type="button"
+                          disabled={audioLoading || videoBusy !== null}
+                          onClick={() => void handleDownloadVideo(activeJob, "single")}
+                          title="Genera un vídeo MP4 HD con todas las voces visibles, la voz elegida resaltada y cursor sincronizado"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60"
+                        >
+                          {videoBusy === "single" ? (
+                            <>
+                              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" />
+                              Vídeo MP4… ({videoElapsed}s)
+                            </>
+                          ) : (
+                            "🎬 Vídeo MP4"
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={audioLoading || videoBusy !== null}
+                          onClick={() => void handleDownloadVideo(activeJob, "pack")}
+                          title="Genera un archivo ZIP con un vídeo MP4 por cada cuerda (voz destacada + coro) y Tutti"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-wait disabled:opacity-60"
+                        >
+                          {videoBusy === "pack" ? (
+                            <>
+                              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-emerald-300 border-t-emerald-700" />
+                              Pack ZIP voces… ({videoElapsed}s)
+                            </>
+                          ) : (
+                            "📦 Pack ZIP (todas las voces)"
+                          )}
+                        </button>
                       </div>
+
+                      {videoBusy !== null ? (
+                        <div className="flex items-center gap-2 rounded-md border border-indigo-300 bg-indigo-50/70 px-3 py-2 text-indigo-950">
+                          <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" />
+                          <span>
+                            {videoBusy === "pack"
+                              ? `Generando pack ZIP con los vídeos MP4 de todas las voces + Tutti… ${videoElapsed}s transcurridos.`
+                              : `Generando vídeo MP4 HD sincronizado… ${videoElapsed}s transcurridos.`}
+                          </span>
+                        </div>
+                      ) : null}
 
                       {audioLoading ? (
                         <div className="flex items-center gap-2 rounded-md border border-purple-300 bg-purple-50/70 px-3 py-2 text-purple-900">
