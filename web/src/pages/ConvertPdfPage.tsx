@@ -3,7 +3,7 @@
 // revisar con Comparador Visual, desplegar repeticiones (Entera), adaptar/transponer (SATB/cámara/orquesta)
 // y generar pistas de ensayo coral (FluidSynth), con persistencia local e historial interactivo.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
 import { useAuth } from "../state/auth";
@@ -98,10 +98,20 @@ interface ArrangeResultInfo {
   key: string;
   parts: string;
   measures: string;
+  blobUrl?: string;
+  adaptedJob?: OmrJob;
+}
+
+interface ScoreSvgData {
+  bpm: number;
+  total_s: number;
+  pages: string[];
+  measures: Array<{ index: number; number: number; start_s: number; end_s: number }>;
 }
 
 const LS_RECENT_KEY = "osap_omr_recent_jobs_v1";
 const LS_ACTIVE_KEY = "osap_omr_active_job_v1";
+const LS_NOTES_KEY = "osap_omr_job_notes_v1";
 
 const CATEGORY_LABELS: Record<string, string> = {
   coro: "Coro",
@@ -165,6 +175,25 @@ function writeLocalActiveId(jobId: string | null) {
   try {
     if (jobId) localStorage.setItem(LS_ACTIVE_KEY, jobId);
     else localStorage.removeItem(LS_ACTIVE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readLocalNotes(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(LS_NOTES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalNotes(notes: Record<string, string>) {
+  try {
+    localStorage.setItem(LS_NOTES_KEY, JSON.stringify(notes));
   } catch {
     /* ignore */
   }
@@ -248,6 +277,30 @@ export function ConvertPdfPage() {
   const [audioError, setAudioError] = useState<string | null>(null);
   const [audioAbort, setAudioAbort] = useState<AbortController | null>(null);
 
+  // Notas/comentarios por partitura (persistidos en localStorage)
+  const [jobNotes, setJobNotes] = useState<Record<string, string>>(() => readLocalNotes());
+  const setJobNote = useCallback((jobId: string, text: string) => {
+    setJobNotes((prev) => {
+      const next = { ...prev, [jobId]: text };
+      writeLocalNotes(next);
+      return next;
+    });
+  }, []);
+
+  // Visor sincronizado de partitura SVG + cursor deslizante para Ensayo (audio)
+  const [scoreSvg, setScoreSvg] = useState<ScoreSvgData | null>(null);
+  const [scoreSvgLoading, setScoreSvgLoading] = useState(false);
+  const [showSyncScore, setShowSyncScore] = useState(true);
+  const [cursorStyle, setCursorStyle] = useState<{ left: number; top: number; height: number; visible: boolean }>({
+    left: 0,
+    top: 0,
+    height: 0,
+    visible: false,
+  });
+  const [currentMeasureNum, setCurrentMeasureNum] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const scoreWrapRef = useRef<HTMLDivElement | null>(null);
+
   // Persistir historial y selección en localStorage para que refrescar no deje la pantalla en blanco
   useEffect(() => {
     writeLocalJobs(jobs);
@@ -268,6 +321,9 @@ export function ConvertPdfPage() {
       setContribOpen(false);
       setAudioParts(null);
       setAudioError(null);
+      setScoreSvg(null);
+      setCursorStyle((prev) => ({ ...prev, visible: false }));
+      setCurrentMeasureNum(null);
       if (audioSrc && audioSrc.startsWith("blob:")) {
         URL.revokeObjectURL(audioSrc);
       }
@@ -344,28 +400,135 @@ export function ConvertPdfPage() {
     void loadStatusAndJobs();
   }, [loadStatusAndJobs]);
 
-  // Cargar partes de audio automáticamente al entrar en la subpestaña "Ensayo (audio)"
+  // Cargar partes de audio y partitura SVG sincronizada al entrar en "Ensayo (audio)"
   useEffect(() => {
-    if (studioTab !== "audio" || !activeJob || activeJob.status !== "ready" || audioParts !== null) return;
+    if (studioTab !== "audio" || !activeJob || activeJob.status !== "ready") return;
     let cancelled = false;
-    (async () => {
-      try {
-        const vtQs = activeJob.view_token ? `?vt=${encodeURIComponent(activeJob.view_token)}` : "";
-        const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/audio/parts${vtQs}`, {
-          headers: authHeaders(token),
-        });
-        const json = await res.json().catch(() => null);
-        if (!cancelled && res.ok && json?.data?.parts) {
-          setAudioParts(json.data.parts);
+    const vtQs = activeJob.view_token ? `&vt=${encodeURIComponent(activeJob.view_token)}` : "";
+    if (audioParts === null) {
+      (async () => {
+        try {
+          const res = await fetch(
+            `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/audio/parts?_=1${vtQs}`,
+            { headers: authHeaders(token) },
+          );
+          const json = await res.json().catch(() => null);
+          if (!cancelled && res.ok && json?.data?.parts) {
+            setAudioParts(json.data.parts);
+          }
+        } catch {
+          /* ignore */
         }
-      } catch {
-        /* ignore */
-      }
-    })();
+      })();
+    }
+    if (showSyncScore) {
+      setScoreSvgLoading(true);
+      (async () => {
+        try {
+          const res = await fetch(
+            `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/score-svg?unrolled=${audioUnrolled ? "true" : "false"}${vtQs}`,
+            { headers: authHeaders(token) },
+          );
+          const json = await res.json().catch(() => null);
+          if (!cancelled && res.ok && json?.data?.pages) {
+            setScoreSvg(json.data as ScoreSvgData);
+          }
+        } catch {
+          /* ignore */
+        } finally {
+          if (!cancelled) setScoreSvgLoading(false);
+        }
+      })();
+    }
     return () => {
       cancelled = true;
     };
-  }, [studioTab, activeJob, audioParts, token]);
+  }, [studioTab, activeJob, audioParts, audioUnrolled, showSyncScore, token]);
+
+  // Cursor deslizante sincronizado a 60fps con el elemento <audio>
+  useEffect(() => {
+    if (!audioSrc || !scoreSvg || !showSyncScore) return;
+    let rafId = 0;
+    let lastScrolledTop = -1;
+
+    const updateCursor = () => {
+      const audioEl = audioRef.current;
+      const wrapEl = scoreWrapRef.current;
+      if (audioEl && wrapEl && scoreSvg.measures.length > 0) {
+        const t = audioEl.currentTime;
+        const ms = scoreSvg.measures;
+        let idx = ms.findIndex((m) => t >= m.start_s && t < m.end_s);
+        if (idx < 0 && t >= (ms[ms.length - 1]?.end_s ?? 0)) idx = ms.length - 1;
+        if (idx >= 0) {
+          const m = ms[idx];
+          if (m) {
+            const gMeasures = wrapEl.querySelectorAll("g.measure");
+            const gEl = gMeasures[idx] as SVGGElement | undefined;
+            if (gEl) {
+              const wrapRect = wrapEl.getBoundingClientRect();
+              const gRect = gEl.getBoundingClientRect();
+              const dur = Math.max(0.05, m.end_s - m.start_s);
+              const frac = Math.min(1, Math.max(0, (t - m.start_s) / dur));
+              const left = gRect.left - wrapRect.left + wrapEl.scrollLeft + gRect.width * frac;
+              const top = gRect.top - wrapRect.top + wrapEl.scrollTop;
+              const height = Math.max(24, gRect.height);
+              setCursorStyle({ left, top, height, visible: true });
+              setCurrentMeasureNum(m.number);
+              // Auto-scroll suave cuando el cursor cambia de sistema
+              if (Math.abs(top - lastScrolledTop) > height * 0.6) {
+                lastScrolledTop = top;
+                const targetScroll = Math.max(0, top - 60);
+                if (
+                  top < wrapEl.scrollTop + 20 ||
+                  top + height > wrapEl.scrollTop + wrapEl.clientHeight - 20
+                ) {
+                  wrapEl.scrollTo({ top: targetScroll, behavior: "smooth" });
+                }
+              }
+            }
+          }
+        }
+      }
+      if (audioRef.current && !audioRef.current.paused) {
+        rafId = window.requestAnimationFrame(updateCursor);
+      }
+    };
+
+    const el = audioRef.current;
+    const onPlay = () => {
+      rafId = window.requestAnimationFrame(updateCursor);
+    };
+    const onSeekOrPause = () => {
+      updateCursor();
+    };
+    if (el) {
+      el.addEventListener("play", onPlay);
+      el.addEventListener("timeupdate", onSeekOrPause);
+      el.addEventListener("seeked", onSeekOrPause);
+      if (!el.paused) onPlay();
+    }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (el) {
+        el.removeEventListener("play", onPlay);
+        el.removeEventListener("timeupdate", onSeekOrPause);
+        el.removeEventListener("seeked", onSeekOrPause);
+      }
+    };
+  }, [audioSrc, scoreSvg, showSyncScore]);
+
+  const handleScoreClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!scoreSvg || !audioRef.current || !scoreWrapRef.current) return;
+    const target = (e.target as Element | null)?.closest("g.measure");
+    if (!target) return;
+    const allMeasures = Array.from(scoreWrapRef.current.querySelectorAll("g.measure"));
+    const idx = allMeasures.indexOf(target);
+    const m = idx >= 0 ? scoreSvg.measures[idx] : undefined;
+    if (m) {
+      audioRef.current.currentTime = m.start_s;
+      setCurrentMeasureNum(m.number);
+    }
+  };
 
   // Polling de progreso mientras haya un job activo en curso
   useEffect(() => {
@@ -453,8 +616,11 @@ export function ConvertPdfPage() {
         }
         const created = json.data.job as OmrJob;
         setJobs((prev) => [created, ...prev.filter((j) => j.job_id !== created.job_id)]);
-        selectJobInStudio(created, "arrange");
-        setJobActionNotice("Partitura MusicXML cargada en el taller. Puedes adaptarla, escuchar voces o abrirla en MuseEncore.");
+        setFile(null);
+        selectJobInStudio(created, "files");
+        setJobActionNotice(
+          `Partitura "${created.filename}" cargada en el taller. Puedes editarla, adaptarla o escuchar pistas de ensayo.`,
+        );
       } catch {
         setError("Error de conexión al cargar el MusicXML.");
       } finally {
@@ -608,9 +774,15 @@ export function ConvertPdfPage() {
       const a = document.createElement("a");
       a.href = blobUrl;
       a.download = outName;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
+
+      const selectedPreset = presets.find((p) => p.id === arrangePreset);
+      const presetLabel = selectedPreset?.label ?? arrangePreset;
 
       // Añadir automáticamente la adaptación como nueva versión en la mesa de trabajo (no destructivo)
+      let adaptedJob: OmrJob | undefined;
       try {
         const importFd = new FormData();
         importFd.append("file", new File([blob], outName, { type: "application/xml" }));
@@ -621,21 +793,26 @@ export function ConvertPdfPage() {
         });
         const impJson = await impRes.json().catch(() => null);
         if (impRes.ok && impJson?.data?.job) {
-          const adaptedJob = impJson.data.job as OmrJob;
-          setJobs((prev) => [adaptedJob, ...prev.filter((j) => j.job_id !== adaptedJob.job_id)]);
+          adaptedJob = impJson.data.job as OmrJob;
+          setJobs((prev) => [adaptedJob!, ...prev.filter((j) => j.job_id !== adaptedJob!.job_id)]);
+          setJobNote(
+            adaptedJob.job_id,
+            `Adaptación: ${presetLabel}${arrangeTranspose !== 0 ? ` (${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose} st)` : ""}`,
+          );
         }
       } catch {
         /* si falla el guardado en mesa, la descarga ya se ha completado */
       }
 
-      const selectedPreset = presets.find((p) => p.id === arrangePreset);
       setArrangeResult({
         filename: outName,
-        presetLabel: selectedPreset?.label ?? arrangePreset,
+        presetLabel,
         mode: res.headers.get("X-Arrange-Mode") ?? "extracted",
         key: res.headers.get("X-Arrange-Key") ?? "—",
         parts: res.headers.get("X-Arrange-Parts") ?? "—",
         measures: res.headers.get("X-Arrange-Measures") ?? "—",
+        blobUrl,
+        adaptedJob,
       });
     } catch {
       setArrangeError("Error de conexión al adaptar la partitura.");
@@ -1209,6 +1386,15 @@ export function ConvertPdfPage() {
                       ) : null}
                     </p>
                   ) : null}
+                  <div className="mt-2">
+                    <input
+                      type="text"
+                      value={jobNotes[activeJob.job_id] ?? ""}
+                      onChange={(e) => setJobNote(activeJob.job_id, e.target.value)}
+                      placeholder="Añadir comentario sobre esta versión (ej. «Soprano corregida compás 25» o «SATB -1 tono»)…"
+                      className="w-full max-w-lg rounded-md border border-osap-border/80 bg-osap-bg/70 px-2.5 py-1 text-xs text-osap-ink placeholder:text-osap-muted/70 focus:border-osap-accent focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 {activeJob.status === "ready" ? (
@@ -1689,11 +1875,55 @@ export function ConvertPdfPage() {
                       ) : null}
 
                       {arrangeResult ? (
-                        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-900">
-                          <strong>Adaptación descargada:</strong> <code>{arrangeResult.filename}</code> ·{" "}
-                          {arrangeResult.presetLabel} · {MODE_LABELS[arrangeResult.mode] ?? arrangeResult.mode} ·
-                          Tonalidad: <strong>{arrangeResult.key}</strong> · {arrangeResult.parts} partes ·{" "}
-                          {arrangeResult.measures} compases.
+                        <div className="space-y-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-emerald-900">
+                          <p>
+                            <strong>Adaptación generada:</strong> <code>{arrangeResult.filename}</code> ·{" "}
+                            {arrangeResult.presetLabel} · {MODE_LABELS[arrangeResult.mode] ?? arrangeResult.mode} ·
+                            Tonalidad: <strong>{arrangeResult.key}</strong> · {arrangeResult.parts} partes ·{" "}
+                            {arrangeResult.measures} compases.
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {arrangeResult.adaptedJob ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadDirectOrBlob(
+                                      `/api/v1/omr/jobs/${encodeURIComponent(arrangeResult.adaptedJob!.job_id)}/musicxml?download=1`,
+                                      "application/xml; charset=utf-8",
+                                      arrangeResult.filename,
+                                      arrangeResult.adaptedJob!.view_token,
+                                    )
+                                  }
+                                  className="rounded-md bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+                                >
+                                  ⬇ Descargar .musicxml
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => selectJobInStudio(arrangeResult.adaptedJob!, "audio")}
+                                  className="rounded-md border border-emerald-700 bg-white px-3 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                                >
+                                  ♫ Escuchar esta adaptación
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => selectJobInStudio(arrangeResult.adaptedJob!, "files")}
+                                  className="rounded-md border border-emerald-700 bg-white px-3 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                                >
+                                  Abrir en el taller
+                                </button>
+                              </>
+                            ) : arrangeResult.blobUrl ? (
+                              <a
+                                href={arrangeResult.blobUrl}
+                                download={arrangeResult.filename}
+                                className="rounded-md bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+                              >
+                                ⬇ Descargar .musicxml
+                              </a>
+                            ) : null}
+                          </div>
                         </div>
                       ) : null}
 
@@ -1803,8 +2033,62 @@ export function ConvertPdfPage() {
                         </p>
                       ) : null}
                       {audioSrc ? (
-                        <audio key={audioSrc} controls autoPlay src={audioSrc} className="w-full" />
+                        <audio ref={audioRef} key={audioSrc} controls autoPlay src={audioSrc} className="w-full" />
                       ) : null}
+
+                      {/* Visor de partitura con cursor deslizante sincronizado */}
+                      <div className="space-y-2 border-t border-osap-border/60 pt-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex items-center gap-1.5 font-medium text-osap-ink">
+                            <input
+                              type="checkbox"
+                              checked={showSyncScore}
+                              onChange={(e) => setShowSyncScore(e.target.checked)}
+                            />
+                            Ver partitura con cursor deslizante sincronizado
+                          </label>
+                          {currentMeasureNum ? (
+                            <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-900">
+                              Compás {currentMeasureNum}
+                            </span>
+                          ) : scoreSvg ? (
+                            <span className="text-[11px] text-osap-muted">
+                              Pulsa cualquier compás para saltar a ese punto del audio
+                            </span>
+                          ) : null}
+                        </div>
+                        {showSyncScore ? (
+                          scoreSvgLoading ? (
+                            <p className="text-osap-muted">Renderizando partitura…</p>
+                          ) : scoreSvg ? (
+                            <div
+                              ref={scoreWrapRef}
+                              onClick={handleScoreClick}
+                              className="relative max-h-[480px] cursor-pointer overflow-auto rounded-lg border border-osap-border bg-white p-3"
+                            >
+                              {cursorStyle.visible ? (
+                                <div
+                                  style={{
+                                    left: `${cursorStyle.left}px`,
+                                    top: `${cursorStyle.top}px`,
+                                    height: `${cursorStyle.height}px`,
+                                  }}
+                                  className="pointer-events-none absolute z-10 w-1 -translate-x-1/2 rounded-full bg-purple-600/80 shadow-[0_0_8px_rgba(147,51,234,0.75)]"
+                                />
+                              ) : null}
+                              <div className="space-y-4">
+                                {scoreSvg.pages.map((svgMarkup, pIdx) => (
+                                  <div
+                                    key={pIdx}
+                                    className="[&>svg]:h-auto [&>svg]:w-full"
+                                    dangerouslySetInnerHTML={{ __html: svgMarkup }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ) : null
+                        ) : null}
+                      </div>
                     </div>
                   ) : null}
                 </>
@@ -1849,6 +2133,11 @@ export function ConvertPdfPage() {
                       {j.source_kind === "musicxml_import" ? "MusicXML" : `PDF (${j.pages_spec || "todas"})`} ·{" "}
                       {j.status === "ready" ? "Lista" : j.status}
                     </p>
+                    {jobNotes[j.job_id] ? (
+                      <p className="mt-1 line-clamp-2 rounded bg-osap-surface px-1.5 py-0.5 text-[11px] italic text-osap-ink/85">
+                        “{jobNotes[j.job_id]}”
+                      </p>
+                    ) : null}
                   </button>
                   {j.status === "ready" ? (
                     <div className="flex flex-wrap gap-1.5">

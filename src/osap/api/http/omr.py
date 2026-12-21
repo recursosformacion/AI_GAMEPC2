@@ -945,6 +945,38 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded}"
         return Response(content=r.content, media_type=ct, headers=headers)
 
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/score-svg",
+        tags=["OMR"],
+        summary="Devuelve la partitura en SVG (Verovio) con tiempos por compás para cursor sincronizado al audio",
+        response_model=None,
+    )
+    def omr_get_score_svg(
+        job_id: str,
+        response: Response,
+        unrolled: bool = Query(default=False),
+        bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        params: dict[str, Any] = {"unrolled": "true" if unrolled else "false"}
+        if bpm is not None:
+            params["bpm"] = bpm
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/score-svg", params=params, timeout=45)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo renderizar la partitura.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "La partitura SVG aún no está disponible.")
+        return ctx.ok(r.json())
+
     @router.post(
         "/api/v1/omr/jobs/{job_id}/save-private",
         tags=["OMR"],
