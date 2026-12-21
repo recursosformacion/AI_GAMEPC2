@@ -109,6 +109,26 @@ interface ScoreSvgData {
   measures: Array<{ index: number; number: number; start_s: number; end_s: number }>;
 }
 
+interface ScoreReviewFinding {
+  severity: "error" | "warning" | "suggestion";
+  category: "rhythm" | "structure" | "range" | "harmony" | "lyrics";
+  measure: number;
+  part: string;
+  title: string;
+  detail: string;
+}
+
+interface ScoreReviewData {
+  key: string;
+  meter: string;
+  bpm: number;
+  duration_s: number;
+  health_score: number;
+  counts: { errors: number; warnings: number; suggestions: number; total: number };
+  parts: Array<{ part_index: number; part_name: string; role: string; measures: number; min_note: string; max_note: string }>;
+  findings: ScoreReviewFinding[];
+}
+
 const LS_RECENT_KEY = "osap_omr_recent_jobs_v1";
 const LS_ACTIVE_KEY = "osap_omr_active_job_v1";
 const LS_NOTES_KEY = "osap_omr_job_notes_v1";
@@ -210,7 +230,7 @@ export function ConvertPdfPage() {
 
   // Modo de origen superior y subpestaña del taller derecho
   const [sourceMode, setSourceMode] = useState<"pdf" | "musicxml">("pdf");
-  const [studioTab, setStudioTab] = useState<"files" | "arrange" | "audio">("files");
+  const [studioTab, setStudioTab] = useState<"files" | "review" | "arrange" | "audio">("files");
   const [dragOver, setDragOver] = useState(false);
 
   const [status, setStatus] = useState<OmrStatus | null>(null);
@@ -300,6 +320,13 @@ export function ConvertPdfPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const scoreWrapRef = useRef<HTMLDivElement | null>(null);
 
+  // Revisión musical inteligente
+  const [reviewData, setReviewData] = useState<ScoreReviewData | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewClassical, setReviewClassical] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<"all" | "error" | "warning" | "suggestion">("all");
+
   // Persistir historial y selección en localStorage para que refrescar no deje la pantalla en blanco
   useEffect(() => {
     writeLocalJobs(jobs);
@@ -313,7 +340,7 @@ export function ConvertPdfPage() {
   }, [activeJob]);
 
   const selectJobInStudio = useCallback(
-    (job: OmrJob, targetTab: "files" | "arrange" | "audio" = "files") => {
+    (job: OmrJob, targetTab: "files" | "review" | "arrange" | "audio" = "files") => {
       setActiveJob(job);
       setStudioTab(targetTab);
       setJobActionNotice(null);
@@ -321,6 +348,8 @@ export function ConvertPdfPage() {
       setAudioParts(null);
       setAudioError(null);
       setScoreSvg(null);
+      setReviewData(null);
+      setReviewError(null);
       setCursorStyle((prev) => ({ ...prev, visible: false }));
       setCurrentMeasureNum(null);
       if (audioSrc && audioSrc.startsWith("blob:")) {
@@ -398,6 +427,38 @@ export function ConvertPdfPage() {
   useEffect(() => {
     void loadStatusAndJobs();
   }, [loadStatusAndJobs]);
+
+  // Cargar revisión musical al abrir la pestaña "✓ Revisar partitura"
+  useEffect(() => {
+    if (studioTab !== "review" || !activeJob || activeJob.status !== "ready") return;
+    let cancelled = false;
+    setReviewLoading(true);
+    setReviewError(null);
+    const vtQs = activeJob.view_token ? `&vt=${encodeURIComponent(activeJob.view_token)}` : "";
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/review?classical_counterpoint=${reviewClassical ? "true" : "false"}${vtQs}`,
+          { headers: authHeaders(token) },
+        );
+        const json = await res.json().catch(() => null);
+        if (!cancelled) {
+          if (res.ok && json?.data) {
+            setReviewData(json.data as ScoreReviewData);
+          } else {
+            setReviewError(json?.error?.message ?? `No se pudo revisar la partitura (HTTP ${res.status}).`);
+          }
+        }
+      } catch {
+        if (!cancelled) setReviewError("Error de conexión al ejecutar la revisión musical.");
+      } finally {
+        if (!cancelled) setReviewLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [studioTab, activeJob, reviewClassical, token]);
 
   // Cargar partes de audio y partitura SVG sincronizada al entrar en "Ensayo (audio)"
   useEffect(() => {
@@ -1410,6 +1471,7 @@ export function ConvertPdfPage() {
                     {(
                       [
                         { id: "files", label: "Archivos y revisión" },
+                        { id: "review", label: "✓ Revisar partitura" },
                         { id: "arrange", label: "Adaptar y transponer" },
                         { id: "audio", label: "♫ Ensayo (audio)" },
                       ] as const
@@ -1739,7 +1801,153 @@ export function ConvertPdfPage() {
                     </div>
                   ) : null}
 
-                  {/* SUBPESTAÑA 2: Adaptar y transponer */}
+                  {/* SUBPESTAÑA 2: Revisar partitura (auditoría musical inteligente) */}
+                  {studioTab === "review" ? (
+                    <div className="space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-osap-muted">
+                          Revisión musical de <strong>{activeJob.filename}</strong> (ritmo, tesituras por cuerda,
+                          armonía sobre voces activas y coherencia de letra, respetando silencios).
+                        </p>
+                        <label className="flex items-center gap-1.5 text-osap-ink">
+                          <input
+                            type="checkbox"
+                            checked={reviewClassical}
+                            onChange={(e) => setReviewClassical(e.target.checked)}
+                          />
+                          Contrapunto clásico (5ªs / 8ªs paralelas)
+                        </label>
+                      </div>
+
+                      {reviewLoading ? (
+                        <p className="text-osap-muted">Analizando ritmo, tesituras y conducción de voces…</p>
+                      ) : reviewError ? (
+                        <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-red-700">
+                          {reviewError}
+                        </p>
+                      ) : reviewData ? (
+                        <>
+                          {/* Perfil musical y tesituras */}
+                          <div className="grid gap-2.5 rounded-lg border border-osap-border bg-osap-bg/60 p-3 sm:grid-cols-2">
+                            <div className="space-y-1">
+                              <p className="font-semibold text-osap-ink">
+                                Salud musical:{" "}
+                                <span
+                                  className={
+                                    reviewData.health_score >= 85
+                                      ? "text-emerald-700"
+                                      : reviewData.health_score >= 60
+                                        ? "text-amber-700"
+                                        : "text-red-700"
+                                  }
+                                >
+                                  {reviewData.health_score}%
+                                </span>
+                              </p>
+                              <p className="text-osap-muted">
+                                Tonalidad: <strong>{reviewData.key}</strong> · Compás:{" "}
+                                <strong>{reviewData.meter}</strong> · Tempo: <strong>{reviewData.bpm} bpm</strong> ·
+                                Duración aprox.: <strong>{Math.floor(reviewData.duration_s / 60)}:{String(Math.round(reviewData.duration_s % 60)).padStart(2, "0")}</strong>
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <p className="font-semibold text-osap-ink">Tesitura real por voz</p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {reviewData.parts.map((p) => (
+                                  <span
+                                    key={p.part_index}
+                                    className="rounded border border-osap-border bg-osap-surface px-2 py-0.5 text-[11px]"
+                                  >
+                                    <strong>{p.part_name}:</strong> {p.min_note}–{p.max_note}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Filtros de hallazgos */}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(
+                              [
+                                { id: "all", label: `Todos (${reviewData.counts.total})` },
+                                { id: "error", label: `Errores (${reviewData.counts.errors})` },
+                                { id: "warning", label: `Avisos (${reviewData.counts.warnings})` },
+                                { id: "suggestion", label: `Sugerencias (${reviewData.counts.suggestions})` },
+                              ] as const
+                            ).map((f) => (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => setReviewFilter(f.id)}
+                                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  reviewFilter === f.id
+                                    ? "bg-osap-accent text-white"
+                                    : "border border-osap-border bg-osap-bg text-osap-muted hover:text-osap-ink"
+                                }`}
+                              >
+                                {f.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Lista de hallazgos */}
+                          {(() => {
+                            const visible =
+                              reviewFilter === "all"
+                                ? reviewData.findings
+                                : reviewData.findings.filter((x) => x.severity === reviewFilter);
+                            if (visible.length === 0) {
+                              return (
+                                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900">
+                                  ✓ No se han detectado incidencias en esta categoría.
+                                </p>
+                              );
+                            }
+                            return (
+                              <div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
+                                {visible.map((f, idx) => (
+                                  <div
+                                    key={idx}
+                                    className={`rounded-lg border px-3 py-2 ${
+                                      f.severity === "error"
+                                        ? "border-red-200 bg-red-50/70"
+                                        : f.severity === "warning"
+                                          ? "border-amber-200 bg-amber-50/70"
+                                          : "border-osap-border bg-osap-bg/50"
+                                    }`}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="font-semibold text-osap-ink">
+                                        {f.severity === "error" ? "⛔" : f.severity === "warning" ? "⚠" : "💡"}{" "}
+                                        Compás {f.measure} · {f.part} — {f.title}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openInMuseEncore(
+                                            activeJob.job_id,
+                                            activeJob.filename,
+                                            activeJob.view_token,
+                                            false,
+                                          )
+                                        }
+                                        className="text-[11px] font-semibold text-osap-accent hover:underline"
+                                      >
+                                        Corregir en MuseEncore ↗
+                                      </button>
+                                    </div>
+                                    <p className="mt-0.5 text-[11px] text-osap-muted">{f.detail}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {/* SUBPESTAÑA 3: Adaptar y transponer */}
                   {studioTab === "arrange" ? (
                     <form onSubmit={(e) => void handleArrange(e)} className="space-y-3.5 text-xs">
                       <p className="text-osap-muted">
