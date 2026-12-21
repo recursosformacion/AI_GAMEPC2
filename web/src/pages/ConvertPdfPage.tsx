@@ -405,8 +405,10 @@ export function ConvertPdfPage() {
   const [uploadEditedBusy, setUploadEditedBusy] = useState(false);
   const [jobActionNotice, setJobActionNotice] = useState<string | null>(null);
   const [audioParts, setAudioParts] = useState<Array<{ part_index: number; part_name: string; is_vocal: boolean; has_lyrics: boolean }> | null>(null);
+  const [audioDiffsingerOk, setAudioDiffsingerOk] = useState<boolean>(false);
+  const [audioEngine, setAudioEngine] = useState<"auto" | "diffsinger" | "formant">("auto");
   const [audioPanelOpen, setAudioPanelOpen] = useState(false);
-  const [audioMode, setAudioMode] = useState<"tutti" | "focus" | "solo">("tutti");
+  const [audioMode, setAudioMode] = useState<"tutti" | "focus" | "solo">("solo");
   const [audioPartIdx, setAudioPartIdx] = useState<number>(1);
   const [audioUnrolled, setAudioUnrolled] = useState(false);
   const [audioSrc, setAudioSrc] = useState<string | null>(null);
@@ -423,6 +425,7 @@ export function ConvertPdfPage() {
       const json = await res.json().catch(() => null);
       if (res.ok && json?.data?.parts) {
         setAudioParts(json.data.parts);
+        setAudioDiffsingerOk(Boolean(json.data.diffsinger_available));
       }
     } catch {
       /* ignore */
@@ -435,6 +438,7 @@ export function ConvertPdfPage() {
     if (audioMode !== "tutti") params.set("part_index", String(audioPartIdx));
     params.set("unrolled", audioUnrolled ? "true" : "false");
     params.set("format", "mp3");
+    params.set("engine", audioEngine);
     if (download) params.set("download", "1");
     if (job.view_token) params.set("vt", job.view_token);
     return `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio?${params.toString()}`;
@@ -1119,6 +1123,17 @@ export function ConvertPdfPage() {
                           ))}
                         </select>
                       ) : null}
+                      {audioDiffsingerOk ? (
+                        <select
+                          value={audioEngine}
+                          onChange={(e) => setAudioEngine(e.target.value as "auto" | "diffsinger" | "formant")}
+                          className="rounded border border-purple-300 bg-white px-2 py-1 text-xs"
+                          title="Motor de síntesis vocal"
+                        >
+                          <option value="auto">Voz neuronal con letra (CHiAKi)</option>
+                          <option value="formant">Formantes rápido (CPU)</option>
+                        </select>
+                      ) : null}
                       <label className="flex items-center gap-1 text-purple-950">
                         <input
                           type="checkbox"
@@ -1148,7 +1163,18 @@ export function ConvertPdfPage() {
                         Descargar MP3
                       </button>
                     </div>
-                    {audioLoading ? <p className="text-purple-800">Sintetizando voces con letra…</p> : null}
+                    {audioDiffsingerOk && audioEngine !== "formant" ? (
+                      <p className="text-[11px] text-purple-900/80">
+                        Vocal: CHiAKi (DiffSinger) · La primera generación de cada voz tarda ~1–2 min en CPU y luego queda en caché instantánea.
+                      </p>
+                    ) : null}
+                    {audioLoading ? (
+                      <p className="text-purple-800">
+                        {audioDiffsingerOk && audioEngine !== "formant"
+                          ? "Sintetizando voz neuronal con letra (CHiAKi)… puede tardar 1–2 min la primera vez."
+                          : "Sintetizando voces con letra…"}
+                      </p>
+                    ) : null}
                     {audioSrc ? (
                       <audio
                         key={audioSrc}

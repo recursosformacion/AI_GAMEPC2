@@ -851,6 +851,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         unrolled: bool = Query(default=False),
         audio_format: str = Query(default="mp3", alias="format"),
         bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        engine: str = Query(default="auto"),
         download: bool = Query(default=False),
         vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
@@ -866,13 +867,14 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             "mode": mode,
             "unrolled": "true" if unrolled else "false",
             "format": audio_format,
+            "engine": engine,
         }
         if part_index is not None:
             params["part_index"] = part_index
         if bpm is not None:
             params["bpm"] = bpm
         try:
-            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/audio", params=params, timeout=120)
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/audio", params=params, timeout=420)
         except requests.RequestException:
             return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo sintetizar el audio.")
         if r.status_code != 200:
@@ -882,6 +884,9 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         stem = Path(str(job["filename"])).stem or "partitura"
         suffix = f"_{mode}" + (f"_p{part_index}" if part_index else "") + ("_entera" if unrolled else "")
         headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
+        for hdr in ("X-Vocal-Engine", "X-Vocal-Credit"):
+            if hdr in r.headers:
+                headers[hdr] = r.headers[hdr]
         if download:
             encoded = urllib.parse.quote(f"{stem}{suffix}.{ext}")
             headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded}"
