@@ -341,6 +341,25 @@ export function ConvertPdfPage() {
     }
   }, [activeJob]);
 
+  const removeJobFromRecents = useCallback(
+    (jobId: string) => {
+      setJobs((prev) => {
+        const next = prev.filter((j) => j.job_id !== jobId);
+        writeLocalJobs(next);
+        setActiveJob((cur) => (cur?.job_id === jobId ? (next[0] ?? null) : cur));
+        return next;
+      });
+      setJobNotes((prev) => {
+        if (!(jobId in prev)) return prev;
+        const next = { ...prev };
+        delete next[jobId];
+        writeLocalNotes(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const selectJobInStudio = useCallback(
     (job: OmrJob, targetTab: "files" | "review" | "arrange" | "audio" = "files") => {
       setActiveJob(job);
@@ -2364,7 +2383,7 @@ export function ConvertPdfPage() {
               return (
                 <div
                   key={j.job_id}
-                  className={`flex min-w-[230px] max-w-[280px] shrink-0 flex-col justify-between gap-2 rounded-lg border p-2.5 text-xs transition ${
+                  className={`relative flex min-w-[230px] max-w-[280px] shrink-0 flex-col justify-between gap-2 rounded-lg border p-2.5 text-xs transition ${
                     isSelected
                       ? "border-osap-accent bg-osap-accent-soft/30"
                       : "border-osap-border bg-osap-bg/50 hover:border-osap-accent/60"
@@ -2372,8 +2391,17 @@ export function ConvertPdfPage() {
                 >
                   <button
                     type="button"
+                    onClick={() => removeJobFromRecents(j.job_id)}
+                    title="Quitar de recientes"
+                    aria-label={`Quitar ${j.filename} de recientes`}
+                    className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-xs font-bold text-osap-muted hover:bg-red-100 hover:text-red-700"
+                  >
+                    ×
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => selectJobInStudio(j, "files")}
-                    className="text-left"
+                    className="pr-5 text-left"
                   >
                     <p className="truncate font-semibold text-osap-ink" title={j.filename}>
                       {j.filename}
