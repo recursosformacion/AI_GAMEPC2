@@ -79,4 +79,22 @@ Si un cambio añade una dependencia de Python, hay que instalarla en el venv de 
 `ssh RemoteIA ".../.venv/bin/pip show <paquete>"` **antes** de desplegar, para no tumbar el
 servicio por un `ImportError` en el arranque.
 
+## Accesos externos y APIs (Google, Cloudflare, IndexNow, IA)
+> **Regla de seguridad:** nunca pegar ni commitear tokens, claves ni contraseñas en el repo.
+> Documentar aquí únicamente **dónde** residen y qué herramienta/script los usa.
+
+- **Google Search Console (`openmusicrepository.com`, `app.`, `chorus.`)**:
+  - Sesión activa en el navegador Chrome local → usar el subagente `browser` sobre
+    `https://search.google.com/search-console` para enviar sitemaps, inspeccionar URLs y
+    solicitar indexación.
+  - Si se configura un JSON de Service Account en el futuro, guardarlo fuera de Git (p. ej.
+    `%LOCALAPPDATA%\osap-dev\gsc-service-account.json` en local o `/etc/osap/` en `RemoteIA`).
+- **IndexNow (Bing / Yandex / buscadores IA)**:
+  - `script/indexnow.py` (verificación en `web/public/osap-indexnow-2026.txt`).
+- **APIs de IA (Gemini / Groq)** para enriquecimiento:
+  - Variables de entorno en los servicios systemd de `RemoteIA` (`/etc/systemd/system/osap-ai-enrich.service` y `osap-enrich-*.service`).
+- **Cloudflare**:
+  - Si se guarda un API Token local/remoto, ubicarlo en `%LOCALAPPDATA%\osap-dev\cloudflare-token.txt` (local) o `/etc/osap/` (producción), nunca en `osap.toml` versionado.
+
+
 
