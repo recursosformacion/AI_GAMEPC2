@@ -912,123 +912,146 @@ export function ConvertPdfPage() {
                   {jobActionNotice}
                 </p>
               ) : null}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
-                  className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
-                >
-                  Abrir en editor (MuseEncore) ↗
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, true)}
-                  title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
-                  className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
-                >
-                  Ver partitura entera (sin saltos) ↗
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadDirectOrBlob(
-                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-musicxml?download=1`,
-                      "application/xml; charset=utf-8",
-                      `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.musicxml`,
-                      activeJob.view_token,
-                    )
-                  }
-                  className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
-                >
-                  Descargar entera (.musicxml)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadDirectOrBlob(
-                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-pdf?download=1`,
-                      "application/pdf",
-                      `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.pdf`,
-                      activeJob.view_token,
-                    )
-                  }
-                  className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
-                >
-                  Descargar entera (.pdf)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadDirectOrBlob(
-                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
-                      "application/xml; charset=utf-8",
-                      `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.musicxml`,
-                      activeJob.view_token,
-                    )
-                  }
-                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                >
-                  {activeJob.summary?.edited
-                    ? "Descargar MusicXML (modificado)"
-                    : "Descargar MusicXML (.musicxml)"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadDirectOrBlob(
-                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/rendered-pdf?download=1`,
-                      "application/pdf",
-                      `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.pdf`,
-                      activeJob.view_token,
-                    )
-                  }
-                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                >
-                  {activeJob.summary?.edited ? "Descargar en PDF (modificado)" : "Descargar en PDF (.pdf)"}
-                </button>
-                <label className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent">
-                  {uploadEditedBusy ? "Guardando edición…" : "Subir edición de MuseEncore"}
-                  <input
-                    type="file"
-                    accept=".musicxml,.xml"
-                    className="hidden"
-                    disabled={uploadEditedBusy}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void handleUploadEditedMusicXml(activeJob.job_id, f);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeJob.view_token) {
-                      window.open(
-                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
-                        "_blank",
-                        "noopener",
-                      );
-                    } else {
-                      void openProtectedBlob(
-                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
-                        "text/html; charset=utf-8",
-                      );
+              <div className="space-y-2.5 pt-1">
+                {/* Fila 1: Partitura original */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
+                    Partitura original
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
+                    className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
+                  >
+                    Abrir en editor (MuseEncore) ↗
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadDirectOrBlob(
+                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
+                        "application/xml; charset=utf-8",
+                        `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.musicxml`,
+                        activeJob.view_token,
+                      )
                     }
-                  }}
-                  className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
-                >
-                  Abrir Comparador Visual y corrector (compás a compás) ↗
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectJobForArrange(activeJob.job_id)}
-                  className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                >
-                  Adaptar a SATB / cámara / orquesta…
-                </button>
+                    className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                  >
+                    {activeJob.summary?.edited ? "Descargar .musicxml (editado)" : "Descargar .musicxml"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadDirectOrBlob(
+                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/rendered-pdf?download=1`,
+                        "application/pdf",
+                        `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.pdf`,
+                        activeJob.view_token,
+                      )
+                    }
+                    className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                  >
+                    {activeJob.summary?.edited ? "Descargar .pdf (editado)" : "Descargar .pdf"}
+                  </button>
+                </div>
+
+                {/* Fila 2: Partitura entera (repeticiones desplegadas, sin saltos) */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2">
+                  <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-indigo-800">
+                    Entera (sin saltos)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, true)}
+                    title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
+                    className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                  >
+                    Abrir entera en editor ↗
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadDirectOrBlob(
+                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-musicxml?download=1`,
+                        "application/xml; charset=utf-8",
+                        `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.musicxml`,
+                        activeJob.view_token,
+                      )
+                    }
+                    className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
+                  >
+                    Descargar entera .musicxml
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadDirectOrBlob(
+                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-pdf?download=1`,
+                        "application/pdf",
+                        `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.pdf`,
+                        activeJob.view_token,
+                      )
+                    }
+                    className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
+                  >
+                    Descargar entera .pdf
+                  </button>
+                </div>
+
+                {/* Fila 3: Revisar, corregir y adaptar */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2">
+                  <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
+                    Revisar y adaptar
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeJob.view_token) {
+                        window.open(
+                          `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
+                          "_blank",
+                          "noopener",
+                        );
+                      } else {
+                        void openProtectedBlob(
+                          `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
+                          "text/html; charset=utf-8",
+                        );
+                      }
+                    }}
+                    className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
+                  >
+                    Comparador visual y corrector ↗
+                  </button>
+                  <label className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent">
+                    {uploadEditedBusy ? "Guardando edición…" : "Subir edición de MuseEncore"}
+                    <input
+                      type="file"
+                      accept=".musicxml,.xml"
+                      className="hidden"
+                      disabled={uploadEditedBusy}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadEditedMusicXml(activeJob.job_id, f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => selectJobForArrange(activeJob.job_id)}
+                    className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                  >
+                    Adaptar a SATB / cámara / orquesta…
+                  </button>
+                </div>
+
+                {/* Fila 4: Guardar / Compartir (solo usuarios logueados) */}
                 {user ? (
-                  <>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2">
+                    <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
+                      Guardar / compartir
+                    </span>
                     <button
                       type="button"
                       disabled={savePrivateBusy}
@@ -1048,7 +1071,7 @@ export function ConvertPdfPage() {
                     >
                       Aportar a OpenMusicRepository
                     </button>
-                  </>
+                  </div>
                 ) : null}
               </div>
               {user && contribOpen ? (
