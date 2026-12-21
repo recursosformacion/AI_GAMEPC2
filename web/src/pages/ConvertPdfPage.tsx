@@ -195,7 +195,7 @@ export function ConvertPdfPage() {
 
   const [file, setFile] = useState<File | null>(null);
   const [estimate, setEstimate] = useState<EstimateInfo | null>(null);
-  const [pagesSpec, setPagesSpec] = useState("1-3");
+  const [pagesSpec, setPagesSpec] = useState("all");
   const [extractLyrics, setExtractLyrics] = useState(true);
   const [visualVerify, setVisualVerify] = useState(true);
   const [publishPdfAllowed, setPublishPdfAllowed] = useState(false);
@@ -420,7 +420,7 @@ export function ConvertPdfPage() {
       const est = json?.data as EstimateInfo;
       if (est) {
         setEstimate(est);
-        setPagesSpec(est.pages <= 3 ? "all" : "1-3");
+        setPagesSpec("all");
       }
     } catch {
       setError("No se pudo conectar con el servidor para analizar el PDF.");
@@ -610,6 +610,24 @@ export function ConvertPdfPage() {
       a.download = outName;
       a.click();
 
+      // Añadir automáticamente la adaptación como nueva versión en la mesa de trabajo (no destructivo)
+      try {
+        const importFd = new FormData();
+        importFd.append("file", new File([blob], outName, { type: "application/xml" }));
+        const impRes = await fetch("/api/v1/omr/jobs/import-musicxml", {
+          method: "POST",
+          headers: authHeaders(token),
+          body: importFd,
+        });
+        const impJson = await impRes.json().catch(() => null);
+        if (impRes.ok && impJson?.data?.job) {
+          const adaptedJob = impJson.data.job as OmrJob;
+          setJobs((prev) => [adaptedJob, ...prev.filter((j) => j.job_id !== adaptedJob.job_id)]);
+        }
+      } catch {
+        /* si falla el guardado en mesa, la descarga ya se ha completado */
+      }
+
       const selectedPreset = presets.find((p) => p.id === arrangePreset);
       setArrangeResult({
         filename: outName,
@@ -697,28 +715,30 @@ export function ConvertPdfPage() {
     }
   };
 
-  const handleUploadEditedMusicXml = async (jobId: string, editedFile: File) => {
+  const handleUploadEditedMusicXml = async (_jobId: string, editedFile: File) => {
     setError(null);
     setJobActionNotice(null);
     setUploadEditedBusy(true);
     try {
+      // Guardar como nueva versión no destructiva en la mesa de trabajo (conserva intacto el original)
       const fd = new FormData();
       fd.append("file", editedFile);
-      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(jobId)}/musicxml`, {
-        method: "PUT",
+      const res = await fetch("/api/v1/omr/jobs/import-musicxml", {
+        method: "POST",
         headers: authHeaders(token),
         body: fd,
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? `Error ${res.status} al guardar tu edición.`);
+        setError(json?.error?.message ?? `Error ${res.status} al cargar tu versión editada.`);
         return;
       }
-      const updated = json.data as OmrJob;
-      setActiveJob(updated);
-      setJobs((prev) => prev.map((j) => (j.job_id === jobId ? updated : j)));
-      setAudioParts(null);
-      setJobActionNotice("Versión editada cargada. Las descargas, la versión entera y el audio usarán esta edición.");
+      const created = json.data.job as OmrJob;
+      setJobs((prev) => [created, ...prev.filter((j) => j.job_id !== created.job_id)]);
+      selectJobInStudio(created, "files");
+      setJobActionNotice(
+        `Nueva versión "${created.filename}" añadida a tu mesa de trabajo (el original sigue disponible abajo).`,
+      );
     } catch {
       setError("No se pudo subir el MusicXML editado.");
     } finally {
@@ -1041,9 +1061,9 @@ export function ConvertPdfPage() {
             </div>
           ) : null}
 
-          {/* Opciones OMR plegables para mantener limpia la vista inicial */}
+          {/* Opciones OMR visibles por defecto para poder acotar páginas fácilmente */}
           {sourceMode === "pdf" ? (
-            <details className="rounded-lg border border-osap-border bg-osap-bg/50 px-3 py-2 text-xs">
+            <details open className="rounded-lg border border-osap-border bg-osap-bg/50 px-3 py-2 text-xs">
               <summary className="cursor-pointer font-semibold text-osap-ink">
                 Ajustes avanzados OMR
               </summary>
@@ -1393,10 +1413,10 @@ export function ConvertPdfPage() {
                           </button>
                         ) : null}
                         <label
-                          title="Si has corregido la partitura en MuseEncore y la has descargado a tu equipo, cárgala aquí para reemplazar la versión actual."
+                          title="Añade un .musicxml editado (p. ej. desde MuseEncore) como una nueva versión en tu mesa de trabajo sin sobrescribir el original."
                           className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                         >
-                          {uploadEditedBusy ? "Guardando edición…" : "Cargar .musicxml editado"}
+                          {uploadEditedBusy ? "Añadiendo versión…" : "+ Añadir .musicxml editado"}
                           <input
                             type="file"
                             accept=".musicxml,.xml"
