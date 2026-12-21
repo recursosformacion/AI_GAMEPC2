@@ -265,7 +265,6 @@ export function ConvertPdfPage() {
   // Acciones del taller y reproductor coral
   const [deepStudyBusy, setDeepStudyBusy] = useState(false);
   const [savePrivateBusy, setSavePrivateBusy] = useState(false);
-  const [uploadEditedBusy, setUploadEditedBusy] = useState(false);
   const [jobActionNotice, setJobActionNotice] = useState<string | null>(null);
   const [audioParts, setAudioParts] = useState<Array<{ part_index: number; part_name: string; is_vocal: boolean; has_lyrics: boolean }> | null>(null);
   const [audioMode, setAudioMode] = useState<"tutti" | "focus" | "solo">("tutti");
@@ -771,37 +770,32 @@ export function ConvertPdfPage() {
       const outName = `${baseName}_${arrangePreset}${transSuffix}.musicxml`;
       const blob = new Blob([await res.arrayBuffer()], { type: "application/vnd.recordare.musicxml+xml" });
       const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = outName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
 
       const selectedPreset = presets.find((p) => p.id === arrangePreset);
       const presetLabel = selectedPreset?.label ?? arrangePreset;
 
-      // Añadir automáticamente la adaptación como nueva versión en la mesa de trabajo (no destructivo)
+      // Añadir la adaptación a «Partituras recientes» (sin forzar descarga automática)
       let adaptedJob: OmrJob | undefined;
-      try {
-        const importFd = new FormData();
-        importFd.append("file", new File([blob], outName, { type: "application/xml" }));
-        const impRes = await fetch("/api/v1/omr/jobs/import-musicxml", {
-          method: "POST",
-          headers: authHeaders(token),
-          body: importFd,
-        });
-        const impJson = await impRes.json().catch(() => null);
-        if (impRes.ok && impJson?.data?.job) {
-          adaptedJob = impJson.data.job as OmrJob;
-          setJobs((prev) => [adaptedJob!, ...prev.filter((j) => j.job_id !== adaptedJob!.job_id)]);
-          setJobNote(
-            adaptedJob.job_id,
-            `Adaptación: ${presetLabel}${arrangeTranspose !== 0 ? ` (${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose} st)` : ""}`,
-          );
-        }
-      } catch {
-        /* si falla el guardado en mesa, la descarga ya se ha completado */
+      const importFd = new FormData();
+      importFd.append("file", new File([blob], outName, { type: "application/xml" }));
+      const impRes = await fetch("/api/v1/omr/jobs/import-musicxml", {
+        method: "POST",
+        headers: authHeaders(token),
+        body: importFd,
+      });
+      const impJson = await impRes.json().catch(() => null);
+      if (impRes.ok && impJson?.data?.job) {
+        adaptedJob = impJson.data.job as OmrJob;
+        setJobs((prev) => [adaptedJob!, ...prev.filter((j) => j.job_id !== adaptedJob!.job_id)]);
+        setJobNote(
+          adaptedJob.job_id,
+          `Adaptación: ${presetLabel}${arrangeTranspose !== 0 ? ` (${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose} st)` : ""}`,
+        );
+      } else {
+        setArrangeError(
+          impJson?.error?.message ??
+            `La adaptación se generó, pero no se pudo añadir a recientes (HTTP ${impRes.status}). Puedes descargarla abajo.`,
+        );
       }
 
       setArrangeResult({
@@ -889,37 +883,6 @@ export function ConvertPdfPage() {
       setError("No se pudo conectar para iniciar el estudio profundo.");
     } finally {
       setDeepStudyBusy(false);
-    }
-  };
-
-  const handleUploadEditedMusicXml = async (_jobId: string, editedFile: File) => {
-    setError(null);
-    setJobActionNotice(null);
-    setUploadEditedBusy(true);
-    try {
-      // Guardar como nueva versión no destructiva en la mesa de trabajo (conserva intacto el original)
-      const fd = new FormData();
-      fd.append("file", editedFile);
-      const res = await fetch("/api/v1/omr/jobs/import-musicxml", {
-        method: "POST",
-        headers: authHeaders(token),
-        body: fd,
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(json?.error?.message ?? `Error ${res.status} al cargar tu versión editada.`);
-        return;
-      }
-      const created = json.data.job as OmrJob;
-      setJobs((prev) => [created, ...prev.filter((j) => j.job_id !== created.job_id)]);
-      selectJobInStudio(created, "files");
-      setJobActionNotice(
-        `Nueva versión "${created.filename}" añadida a tu mesa de trabajo (el original sigue disponible abajo).`,
-      );
-    } catch {
-      setError("No se pudo subir el MusicXML editado.");
-    } finally {
-      setUploadEditedBusy(false);
     }
   };
 
@@ -1572,73 +1535,58 @@ export function ConvertPdfPage() {
                       </div>
 
                       {/* Fila 3: Revisión y guardado */}
-                      <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2.5">
-                        <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                          Revisión y archivo
-                        </span>
-                        {!isDirectXmlImport ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (activeJob.view_token) {
-                                window.open(
-                                  `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
-                                  "_blank",
-                                  "noopener",
-                                );
-                              } else {
-                                void openProtectedBlob(
-                                  `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
-                                  "text/html; charset=utf-8",
-                                );
-                              }
-                            }}
-                            className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
-                          >
-                            Comparador visual y corrector ↗
-                          </button>
-                        ) : null}
-                        <label
-                          title="Añade un .musicxml editado (p. ej. desde MuseEncore) como una nueva versión en tu mesa de trabajo sin sobrescribir el original."
-                          className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                        >
-                          {uploadEditedBusy ? "Añadiendo versión…" : "+ Añadir .musicxml editado"}
-                          <input
-                            type="file"
-                            accept=".musicxml,.xml"
-                            className="hidden"
-                            disabled={uploadEditedBusy}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) void handleUploadEditedMusicXml(activeJob.job_id, f);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                        {user ? (
-                          <>
+                      {!isDirectXmlImport || user ? (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2.5">
+                          <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
+                            Revisión y archivo
+                          </span>
+                          {!isDirectXmlImport ? (
                             <button
                               type="button"
-                              disabled={savePrivateBusy}
-                              onClick={() => void handleSavePrivate(activeJob.job_id)}
-                              className="rounded-lg border border-sky-600 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                              onClick={() => {
+                                if (activeJob.view_token) {
+                                  window.open(
+                                    `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
+                                    "_blank",
+                                    "noopener",
+                                  );
+                                } else {
+                                  void openProtectedBlob(
+                                    `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
+                                    "text/html; charset=utf-8",
+                                  );
+                                }
+                              }}
+                              className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
                             >
-                              {activeJob.summary?.saved_private
-                                ? "✓ Guardado en mi área"
-                                : savePrivateBusy
-                                  ? "Guardando…"
-                                  : "Guardar en mi área"}
+                              Comparador visual y corrector ↗
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => openContributePanel(activeJob)}
-                              className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                            >
-                              Aportar a OSAP
-                            </button>
-                          </>
-                        ) : null}
-                      </div>
+                          ) : null}
+                          {user ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={savePrivateBusy}
+                                onClick={() => void handleSavePrivate(activeJob.job_id)}
+                                className="rounded-lg border border-sky-600 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                              >
+                                {activeJob.summary?.saved_private
+                                  ? "✓ Guardado en mi área"
+                                  : savePrivateBusy
+                                    ? "Guardando…"
+                                    : "Guardar en mi área"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openContributePanel(activeJob)}
+                                className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                Aportar a OSAP
+                              </button>
+                            </>
+                          ) : null}
+                        </div>
+                      ) : null}
 
                       {user && contribOpen ? (
                         <form
@@ -1933,7 +1881,7 @@ export function ConvertPdfPage() {
                           disabled={arranging}
                           className="rounded-lg bg-osap-accent px-4 py-1.5 font-semibold text-white hover:opacity-95 disabled:opacity-50"
                         >
-                          {arranging ? "Generando adaptación…" : "Generar y descargar adaptación (.musicxml)"}
+                          {arranging ? "Generando adaptación…" : "Generar adaptación y añadir a recientes"}
                         </button>
                       </div>
                     </form>
