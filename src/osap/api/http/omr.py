@@ -1106,7 +1106,10 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         signed_vt = _sign_omr_view_token(job_id)
         raw_stem = Path(str(job["filename"])).stem or "partitura"
         stem = re.sub(r"[^a-zA-Z0-9._-]+", "_", raw_stem).strip("_") or "partitura"
-        origin = str(request.base_url).rstrip("/")
+        # Respetar X-Forwarded-Proto / X-Forwarded-Host (Apache proxy) para no emitir 127.0.0.1:8001
+        fwd_proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http").split(",")[0].strip()
+        fwd_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+        origin = f"{fwd_proto}://{fwd_host}" if fwd_host else str(request.base_url).rstrip("/")
         q_job = urllib.parse.quote(job_id)
         q_stem = urllib.parse.quote(stem)
         q_vt = urllib.parse.quote(signed_vt)
