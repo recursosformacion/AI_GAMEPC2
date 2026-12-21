@@ -379,16 +379,21 @@ export function ConvertPdfPage() {
     }
   };
 
-  const openInMuseEncore = (jobId: string, filename?: string, viewToken?: string) => {
+  const openInMuseEncore = (
+    jobId: string,
+    filename?: string,
+    viewToken?: string,
+    unrolled = false,
+  ) => {
     const stem = (filename || "partitura")
       .replace(/\.pdf$/i, "")
       .replace(/[^a-zA-Z0-9._-]+/g, "_")
       .replace(/^_+|_+$/g, "") || "partitura";
     const qs = viewToken ? `?vt=${encodeURIComponent(viewToken)}` : "";
-    const source = new URL(
-      `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml${qs}`,
-      window.location.origin,
-    ).toString();
+    const pathSegment = unrolled
+      ? `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/unrolled/${encodeURIComponent(stem)}_entera.musicxml${qs}`
+      : `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml${qs}`;
+    const source = new URL(pathSegment, window.location.origin).toString();
     // Abrir MuseEncore en el mismo dominio (app.openmusicrepository.com/muse/) sin redirigir a Chorus
     const viewerBase =
       import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${window.location.origin}/muse/`;
@@ -910,10 +915,46 @@ export function ConvertPdfPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token)}
+                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
                   className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                 >
                   Abrir en editor (MuseEncore) ↗
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, true)}
+                  title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
+                  className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                >
+                  Ver partitura entera (sin saltos) ↗
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadDirectOrBlob(
+                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-musicxml?download=1`,
+                      "application/xml; charset=utf-8",
+                      `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.musicxml`,
+                      activeJob.view_token,
+                    )
+                  }
+                  className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
+                >
+                  Descargar entera (.musicxml)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadDirectOrBlob(
+                      `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-pdf?download=1`,
+                      "application/pdf",
+                      `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.pdf`,
+                      activeJob.view_token,
+                    )
+                  }
+                  className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
+                >
+                  Descargar entera (.pdf)
                 </button>
                 <button
                   type="button"
