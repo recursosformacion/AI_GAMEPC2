@@ -1,6 +1,7 @@
-// Página "Convertir PDF a MusicXML" (/convertir-pdf):
-// permite subir un PDF propio o convertir un PDF del catálogo OSAP mediante el servicio osap-omr,
-// con estimación previa de duración, seguimiento en vivo, Comparador Visual y descarga del MusicXML.
+// Página "Estudio de partituras" (/convertir-pdf):
+// espacio unificado en 2 columnas para convertir PDF → MusicXML (OMR) o cargar un .musicxml/.mxl,
+// revisar con Comparador Visual, desplegar repeticiones (Entera), adaptar/transponer (SATB/cámara/orquesta)
+// y generar pistas de ensayo coral (FluidSynth), con persistencia local e historial interactivo.
 
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -47,9 +48,14 @@ interface OmrJob {
   pages_done: number;
   estimated_seconds: number;
   summary: {
+    source_kind?: string;
+    parts?: number;
     parts_count?: number;
+    measures?: number;
     measures_per_part?: number;
+    rhythm_ok_pct?: number;
     rhythm_accuracy_pct?: number;
+    lyrics_count?: number;
     lyrics_attached?: number;
     edited?: boolean;
     saved_private?: boolean;
@@ -94,6 +100,9 @@ interface ArrangeResultInfo {
   measures: string;
 }
 
+const LS_RECENT_KEY = "osap_omr_recent_jobs_v1";
+const LS_ACTIVE_KEY = "osap_omr_active_job_v1";
+
 const CATEGORY_LABELS: Record<string, string> = {
   coro: "Coro",
   camara: "Música de cámara",
@@ -111,6 +120,56 @@ function authHeaders(token: string | null): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isMusicXmlFilename(name: string): boolean {
+  return /\.(musicxml|xml|mxl)$/i.test(name);
+}
+
+function stripScoreExt(name: string): string {
+  return name.replace(/\.(pdf|musicxml|xml|mxl)$/i, "") || "partitura";
+}
+
+function readLocalJobs(): OmrJob[] {
+  try {
+    const raw = localStorage.getItem(LS_RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OmrJob[]).slice(0, 15) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalJobs(list: OmrJob[]) {
+  try {
+    localStorage.setItem(LS_RECENT_KEY, JSON.stringify(list.slice(0, 15)));
+  } catch {
+    /* ignore */
+  }
+}
+
+function readLocalActiveId(): string | null {
+  try {
+    return localStorage.getItem(LS_ACTIVE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalActiveId(jobId: string | null) {
+  try {
+    if (jobId) localStorage.setItem(LS_ACTIVE_KEY, jobId);
+    else localStorage.removeItem(LS_ACTIVE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function ConvertPdfPage() {
   const [params] = useSearchParams();
   const catalogPdfUrl = params.get("pdf") ?? "";
@@ -120,9 +179,19 @@ export function ConvertPdfPage() {
   const user = useAuth((s) => s.user);
   const token = useAuth((s) => s.accessToken);
 
+  // Modo de origen superior y subpestaña del taller derecho
+  const [sourceMode, setSourceMode] = useState<"pdf" | "musicxml">("pdf");
+  const [studioTab, setStudioTab] = useState<"files" | "arrange" | "audio">("files");
+  const [dragOver, setDragOver] = useState(false);
+
   const [status, setStatus] = useState<OmrStatus | null>(null);
-  const [jobs, setJobs] = useState<OmrJob[]>([]);
-  const [activeJob, setActiveJob] = useState<OmrJob | null>(null);
+  const [jobs, setJobs] = useState<OmrJob[]>(() => readLocalJobs());
+  const [activeJob, setActiveJob] = useState<OmrJob | null>(() => {
+    const cached = readLocalJobs();
+    if (cached.length === 0) return null;
+    const savedId = readLocalActiveId();
+    return cached.find((j) => j.job_id === savedId) ?? cached[0] ?? null;
+  });
 
   const [file, setFile] = useState<File | null>(null);
   const [estimate, setEstimate] = useState<EstimateInfo | null>(null);
@@ -139,13 +208,13 @@ export function ConvertPdfPage() {
   const [presets, setPresets] = useState<ArrangePreset[]>([]);
   const [arrangePreset, setArrangePreset] = useState<string>("satb");
   const [arrangeTranspose, setArrangeTranspose] = useState<number>(0);
-  const [arrangeJobId, setArrangeJobId] = useState<string>("");
+  const [arrangeJobId, setArrangeJobId] = useState<string>(() => readLocalActiveId() ?? "");
   const [arrangeFile, setArrangeFile] = useState<File | null>(null);
   const [arranging, setArranging] = useState(false);
   const [arrangeError, setArrangeError] = useState<string | null>(null);
   const [arrangeResult, setArrangeResult] = useState<ArrangeResultInfo | null>(null);
 
-  // Flujo voluntario "Aportar a OpenMusicRepository" tras finalizar conversión
+  // Flujo voluntario "Aportar a OpenMusicRepository"
   const [contribOpen, setContribOpen] = useState(false);
   const [contribMode, setContribMode] = useState<"existing" | "new">(
     catalogWorkId ? "existing" : "new",
@@ -164,6 +233,53 @@ export function ConvertPdfPage() {
   const [contribSuccessId, setContribSuccessId] = useState<number | null>(null);
   const [contribFilesCount, setContribFilesCount] = useState<number>(0);
 
+  // Acciones del taller y reproductor coral
+  const [deepStudyBusy, setDeepStudyBusy] = useState(false);
+  const [savePrivateBusy, setSavePrivateBusy] = useState(false);
+  const [uploadEditedBusy, setUploadEditedBusy] = useState(false);
+  const [jobActionNotice, setJobActionNotice] = useState<string | null>(null);
+  const [audioParts, setAudioParts] = useState<Array<{ part_index: number; part_name: string; is_vocal: boolean; has_lyrics: boolean }> | null>(null);
+  const [audioMode, setAudioMode] = useState<"tutti" | "focus" | "solo">("tutti");
+  const [audioPartIdx, setAudioPartIdx] = useState<number>(1);
+  const [audioUnrolled, setAudioUnrolled] = useState(false);
+  const [audioSrc, setAudioSrc] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioElapsed, setAudioElapsed] = useState(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioAbort, setAudioAbort] = useState<AbortController | null>(null);
+
+  // Persistir historial y selección en localStorage para que refrescar no deje la pantalla en blanco
+  useEffect(() => {
+    writeLocalJobs(jobs);
+  }, [jobs]);
+
+  useEffect(() => {
+    writeLocalActiveId(activeJob?.job_id ?? null);
+    if (activeJob && activeJob.status === "ready") {
+      setArrangeJobId(activeJob.job_id);
+    }
+  }, [activeJob]);
+
+  const selectJobInStudio = useCallback(
+    (job: OmrJob, targetTab: "files" | "arrange" | "audio" = "files") => {
+      setActiveJob(job);
+      setStudioTab(targetTab);
+      setJobActionNotice(null);
+      setContribOpen(false);
+      setAudioParts(null);
+      setAudioError(null);
+      if (audioSrc && audioSrc.startsWith("blob:")) {
+        URL.revokeObjectURL(audioSrc);
+      }
+      setAudioSrc(null);
+      setArrangeFile(null);
+      setArrangeJobId(job.job_id);
+      setArrangeError(null);
+      setArrangeResult(null);
+    },
+    [audioSrc],
+  );
+
   const loadStatusAndJobs = useCallback(async () => {
     try {
       const [stRes, jobsRes, presetsRes] = await Promise.all([
@@ -175,26 +291,81 @@ export function ConvertPdfPage() {
         const stJson = await stRes.json();
         if (stJson?.data) setStatus(stJson.data as OmrStatus);
       }
-      if (jobsRes && jobsRes.ok) {
-        const jJson = await jobsRes.json();
-        if (Array.isArray(jJson?.data?.items)) {
-          setJobs(jJson.data.items as OmrJob[]);
-        }
-      }
       if (presetsRes.ok) {
         const pJson = await presetsRes.json();
         if (Array.isArray(pJson?.data?.presets)) {
           setPresets(pJson.data.presets as ArrangePreset[]);
         }
       }
+
+      if (jobsRes && jobsRes.ok) {
+        const jJson = await jobsRes.json();
+        if (Array.isArray(jJson?.data?.items)) {
+          const remoteList = jJson.data.items as OmrJob[];
+          setJobs(remoteList);
+          setActiveJob((prev) => {
+            if (prev) {
+              const found = remoteList.find((x) => x.job_id === prev.job_id);
+              if (found) return found;
+            }
+            const savedId = readLocalActiveId();
+            return remoteList.find((x) => x.job_id === savedId) ?? remoteList[0] ?? null;
+          });
+        }
+      } else {
+        // Usuario anónimo: refrescar el estado real del último trabajo guardado en localStorage
+        const cached = readLocalJobs();
+        if (cached.length > 0) {
+          const savedId = readLocalActiveId();
+          const target = cached.find((j) => j.job_id === savedId) ?? cached[0];
+          if (target) {
+            try {
+              const r = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(target.job_id)}`);
+              if (r.ok) {
+                const j = await r.json();
+                if (j?.data) {
+                  const fresh = j.data as OmrJob;
+                  setActiveJob(fresh);
+                  setJobs((prev) => [fresh, ...prev.filter((x) => x.job_id !== fresh.job_id)]);
+                }
+              }
+            } catch {
+              /* mantener copia local */
+            }
+          }
+        }
+      }
     } catch {
-      // Silencioso en carga inicial
+      /* silencioso en carga inicial */
     }
   }, [token]);
 
   useEffect(() => {
     void loadStatusAndJobs();
   }, [loadStatusAndJobs]);
+
+  // Cargar partes de audio automáticamente al entrar en la subpestaña "Ensayo (audio)"
+  useEffect(() => {
+    if (studioTab !== "audio" || !activeJob || activeJob.status !== "ready" || audioParts !== null) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const vtQs = activeJob.view_token ? `?vt=${encodeURIComponent(activeJob.view_token)}` : "";
+        const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/audio/parts${vtQs}`, {
+          headers: authHeaders(token),
+        });
+        const json = await res.json().catch(() => null);
+        if (!cancelled && res.ok && json?.data?.parts) {
+          setAudioParts(json.data.parts);
+        }
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [studioTab, activeJob, audioParts, token]);
 
   // Polling de progreso mientras haya un job activo en curso
   useEffect(() => {
@@ -215,17 +386,24 @@ export function ConvertPdfPage() {
           }
         }
       } catch {
-        // Reintentará en el siguiente ciclo
+        /* reintentará */
       }
-    }, 4000);
+    }, 3500);
     return () => clearInterval(timer);
   }, [activeJob, token, loadStatusAndJobs]);
 
-  const onFileChange = async (selected: File | null) => {
+  const onFileSelected = async (selected: File | null) => {
     setFile(selected);
     setEstimate(null);
     setError(null);
     if (!selected) return;
+
+    if (isMusicXmlFilename(selected.name)) {
+      setSourceMode("musicxml");
+      return;
+    }
+
+    setSourceMode("pdf");
     const fd = new FormData();
     fd.append("file", selected);
     try {
@@ -252,8 +430,41 @@ export function ConvertPdfPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setJobActionNotice(null);
+
+    if (sourceMode === "musicxml" || (file && isMusicXmlFilename(file.name))) {
+      if (!file) {
+        setError("Selecciona un fichero .musicxml, .xml o .mxl desde tu equipo.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/v1/omr/jobs/import-musicxml", {
+          method: "POST",
+          headers: authHeaders(token),
+          body: fd,
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          setError(json?.error?.message ?? `Error ${res.status} al cargar el MusicXML.`);
+          return;
+        }
+        const created = json.data.job as OmrJob;
+        setJobs((prev) => [created, ...prev.filter((j) => j.job_id !== created.job_id)]);
+        selectJobInStudio(created, "arrange");
+        setJobActionNotice("Partitura MusicXML cargada en el taller. Puedes adaptarla, escuchar voces o abrirla en MuseEncore.");
+      } catch {
+        setError("Error de conexión al cargar el MusicXML.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!file && !catalogPdfUrl) {
-      setError("Selecciona un fichero PDF desde tu equipo.");
+      setError("Selecciona un fichero PDF o MusicXML desde tu equipo.");
       return;
     }
     setSubmitting(true);
@@ -287,8 +498,8 @@ export function ConvertPdfPage() {
         return;
       }
       const created = json.data.job as OmrJob;
-      setActiveJob(created);
       setJobs((prev) => [created, ...prev.filter((j) => j.job_id !== created.job_id)]);
+      selectJobInStudio(created, "files");
       if (json.data.quota && status) {
         setStatus({ ...status, quota: json.data.quota as QuotaInfo });
       }
@@ -323,12 +534,47 @@ export function ConvertPdfPage() {
     }
   };
 
+  const downloadDirectOrBlob = (url: string, contentType: string, downloadName: string, viewToken?: string) => {
+    if (viewToken) {
+      const sep = url.includes("?") ? "&" : "?";
+      const a = document.createElement("a");
+      a.href = `${url}${sep}vt=${encodeURIComponent(viewToken)}`;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    void openProtectedBlob(url, contentType, downloadName);
+  };
+
+  const openInMuseEncore = (
+    jobId: string,
+    filename?: string,
+    viewToken?: string,
+    unrolled = false,
+  ) => {
+    const stem =
+      stripScoreExt(filename || "partitura")
+        .replace(/[^a-zA-Z0-9._-]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "partitura";
+    const qs = viewToken ? `?vt=${encodeURIComponent(viewToken)}` : "";
+    const pathSegment = unrolled
+      ? `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/unrolled/${encodeURIComponent(stem)}_entera.musicxml${qs}`
+      : `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml${qs}`;
+    const source = new URL(pathSegment, window.location.origin).toString();
+    const viewerBase =
+      import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${window.location.origin}/muse/`;
+    window.open(`${viewerBase}?url=${encodeURIComponent(source)}`, "_blank", "noopener");
+  };
+
   const handleArrange = async (e: React.FormEvent) => {
     e.preventDefault();
     setArrangeError(null);
     setArrangeResult(null);
-    if (!arrangeFile && !arrangeJobId) {
-      setArrangeError("Sube un fichero .musicxml/.mxl o elige una conversión OMR completada.");
+    const targetJobId = arrangeFile ? "" : arrangeJobId || activeJob?.job_id || "";
+    if (!arrangeFile && !targetJobId) {
+      setArrangeError("Carga una partitura en el taller o selecciona un archivo .musicxml/.mxl.");
       return;
     }
     setArranging(true);
@@ -339,7 +585,7 @@ export function ConvertPdfPage() {
       if (arrangeFile) {
         fd.append("file", arrangeFile);
       } else {
-        fd.append("job_id", arrangeJobId);
+        fd.append("job_id", targetJobId);
       }
       const res = await fetch("/api/v1/omr/arrange", {
         method: "POST",
@@ -352,9 +598,10 @@ export function ConvertPdfPage() {
         return;
       }
       const baseName = arrangeFile
-        ? arrangeFile.name.replace(/\.(musicxml|xml|mxl)$/i, "")
-        : (jobs.find((j) => j.job_id === arrangeJobId)?.filename.replace(/\.pdf$/i, "") ?? "partitura");
-      const transSuffix = arrangeTranspose !== 0 ? `_${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose}st` : "";
+        ? stripScoreExt(arrangeFile.name)
+        : stripScoreExt(jobs.find((j) => j.job_id === targetJobId)?.filename ?? activeJob?.filename ?? "partitura");
+      const transSuffix =
+        arrangeTranspose !== 0 ? `_${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose}st` : "";
       const outName = `${baseName}_${arrangePreset}${transSuffix}.musicxml`;
       const blob = new Blob([await res.arrayBuffer()], { type: "application/vnd.recordare.musicxml+xml" });
       const blobUrl = URL.createObjectURL(blob);
@@ -379,68 +626,15 @@ export function ConvertPdfPage() {
     }
   };
 
-  const openInMuseEncore = (
-    jobId: string,
-    filename?: string,
-    viewToken?: string,
-    unrolled = false,
-  ) => {
-    const stem = (filename || "partitura")
-      .replace(/\.pdf$/i, "")
-      .replace(/[^a-zA-Z0-9._-]+/g, "_")
-      .replace(/^_+|_+$/g, "") || "partitura";
-    const qs = viewToken ? `?vt=${encodeURIComponent(viewToken)}` : "";
-    const pathSegment = unrolled
-      ? `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/unrolled/${encodeURIComponent(stem)}_entera.musicxml${qs}`
-      : `/api/v1/omr/jobs/${encodeURIComponent(jobId)}/file/${encodeURIComponent(stem)}.musicxml${qs}`;
-    const source = new URL(pathSegment, window.location.origin).toString();
-    // Abrir MuseEncore en el mismo dominio (app.openmusicrepository.com/muse/) sin redirigir a Chorus
-    const viewerBase =
-      import.meta.env.VITE_MUSEENCORE_VIEWER_URL || `${window.location.origin}/muse/`;
-    window.open(`${viewerBase}?url=${encodeURIComponent(source)}`, "_blank", "noopener");
-  };
-
-  const [deepStudyBusy, setDeepStudyBusy] = useState(false);
-  const [savePrivateBusy, setSavePrivateBusy] = useState(false);
-  const [uploadEditedBusy, setUploadEditedBusy] = useState(false);
-  const [jobActionNotice, setJobActionNotice] = useState<string | null>(null);
-  const [audioParts, setAudioParts] = useState<Array<{ part_index: number; part_name: string; is_vocal: boolean; has_lyrics: boolean }> | null>(null);
-  const [audioPanelOpen, setAudioPanelOpen] = useState(false);
-  const [audioMode, setAudioMode] = useState<"tutti" | "focus" | "solo">("tutti");
-  const [audioPartIdx, setAudioPartIdx] = useState<number>(1);
-  const [audioUnrolled, setAudioUnrolled] = useState(false);
-  const [audioSrc, setAudioSrc] = useState<string | null>(null);
-  const [audioLoading, setAudioLoading] = useState(false);
-  const [audioElapsed, setAudioElapsed] = useState(0);
-  const [audioError, setAudioError] = useState<string | null>(null);
-  const [audioAbort, setAudioAbort] = useState<AbortController | null>(null);
-
-  const openAudioPanel = async (job: OmrJob) => {
-    setAudioPanelOpen((prev) => !prev);
-    if (audioParts !== null) return;
-    try {
-      const vtQs = job.view_token ? `?vt=${encodeURIComponent(job.view_token)}` : "";
-      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio/parts${vtQs}`, {
-        headers: authHeaders(token),
-      });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.data?.parts) {
-        setAudioParts(json.data.parts);
-      }
-    } catch {
-      /* ignore */
-    }
-  };
-
   const buildAudioUrl = (job: OmrJob, download = false) => {
-    const params = new URLSearchParams();
-    params.set("mode", audioMode);
-    if (audioMode !== "tutti") params.set("part_index", String(audioPartIdx));
-    params.set("unrolled", audioUnrolled ? "true" : "false");
-    params.set("format", "mp3");
-    if (download) params.set("download", "1");
-    if (job.view_token) params.set("vt", job.view_token);
-    return `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio?${params.toString()}`;
+    const p = new URLSearchParams();
+    p.set("mode", audioMode);
+    if (audioMode !== "tutti") p.set("part_index", String(audioPartIdx));
+    p.set("unrolled", audioUnrolled ? "true" : "false");
+    p.set("format", "mp3");
+    if (download) p.set("download", "1");
+    if (job.view_token) p.set("vt", job.view_token);
+    return `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio?${p.toString()}`;
   };
 
   const handlePlayAudio = async (job: OmrJob) => {
@@ -517,15 +711,16 @@ export function ConvertPdfPage() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        setError(json?.error?.message ?? `Error ${res.status} al guardar la edición.`);
+        setError(json?.error?.message ?? `Error ${res.status} al guardar tu edición.`);
         return;
       }
       const updated = json.data as OmrJob;
       setActiveJob(updated);
       setJobs((prev) => prev.map((j) => (j.job_id === jobId ? updated : j)));
-      setJobActionNotice("Versión modificada guardada. Las descargas (MusicXML y PDF) usarán tu edición.");
+      setAudioParts(null);
+      setJobActionNotice("Versión editada cargada. Las descargas, la versión entera y el audio usarán esta edición.");
     } catch {
-      setError("No se pudo guardar el MusicXML modificado.");
+      setError("No se pudo subir el MusicXML editado.");
     } finally {
       setUploadEditedBusy(false);
     }
@@ -556,29 +751,6 @@ export function ConvertPdfPage() {
     }
   };
 
-  const downloadDirectOrBlob = (url: string, contentType: string, downloadName: string, viewToken?: string) => {
-    // Usar enlace directo firmado con ?vt=... evita avisos extra de blob URLs en navegadores
-    if (viewToken) {
-      const sep = url.includes("?") ? "&" : "?";
-      const a = document.createElement("a");
-      a.href = `${url}${sep}vt=${encodeURIComponent(viewToken)}`;
-      a.download = downloadName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      return;
-    }
-    void openProtectedBlob(url, contentType, downloadName);
-  };
-
-  const selectJobForArrange = (jobId: string) => {
-    setArrangeFile(null);
-    setArrangeJobId(jobId);
-    setArrangeError(null);
-    setArrangeResult(null);
-    document.getElementById("omr-arranger-section")?.scrollIntoView({ behavior: "smooth" });
-  };
-
   const openContributePanel = (job: OmrJob) => {
     setContribOpen((prev) => !prev);
     setContribError(null);
@@ -587,7 +759,7 @@ export function ConvertPdfPage() {
       setContribMode("existing");
       setContribWorkId(job.work_id);
     } else if (!contribTitle) {
-      setContribTitle(job.filename.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim());
+      setContribTitle(stripScoreExt(job.filename).replace(/[_-]+/g, " ").trim());
     }
   };
 
@@ -673,24 +845,31 @@ export function ConvertPdfPage() {
   const isConverting = Boolean(
     activeJob && (activeJob.status === "queued" || activeJob.status === "running"),
   );
-  const readyJobs = jobs.filter((j) => j.status === "ready");
   const currentPreset = presets.find((p) => p.id === arrangePreset) ?? null;
 
+  const activeParts = activeJob?.summary?.parts_count ?? activeJob?.summary?.parts;
+  const activeMeasures = activeJob?.summary?.measures_per_part ?? activeJob?.summary?.measures;
+  const activeRhythm = activeJob?.summary?.rhythm_accuracy_pct ?? activeJob?.summary?.rhythm_ok_pct;
+  const activeLyrics = activeJob?.summary?.lyrics_attached ?? activeJob?.summary?.lyrics_count;
+  const isDirectXmlImport =
+    activeJob?.source_kind === "musicxml_import" || activeJob?.summary?.source_kind === "musicxml_import";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* A. Cabecera compacta + estado */}
       <PageHero
-        eyebrow="OSAP OMR"
-        title="Convertir partitura PDF a MusicXML"
-        subtitle="Sube un PDF musical o parte de una obra del catálogo para obtener un MusicXML editable, revisar las diferencias compás a compás y guardarlo o proponer su publicación."
+        eyebrow="Estudio OSAP"
+        title="Convertir, adaptar y ensayar partituras"
+        subtitle="Sube un PDF para pasarlo a MusicXML o carga directamente un .musicxml/.mxl para editarlo en MuseEncore, desplegar repeticiones, transponer/adaptar a SATB o escuchar pistas de ensayo."
       >
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
           <a
             href="/manual-omr.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-lg border border-osap-accent px-3 py-1.5 font-semibold text-osap-accent hover:bg-osap-accent-soft"
+            className="rounded-lg border border-osap-accent px-2.5 py-1 font-semibold text-osap-accent hover:bg-osap-accent-soft"
           >
-            Leer manual de usuario (HTML) ↗
+            Manual (HTML) ↗
           </a>
           {status ? (
             <span
@@ -701,993 +880,1001 @@ export function ConvertPdfPage() {
               }`}
             >
               {status.service_online
-                ? `Motor OMR activo (en cola: ${status.queue_pending})`
+                ? `Motor OMR activo (cola: ${status.queue_pending})`
                 : typeof window !== "undefined" &&
                     ["localhost", "127.0.0.1", "osap-app"].includes(window.location.hostname)
-                  ? "Motor OMR en espera (arranca `osap-omr serve` o `restart-dev.ps1`)"
-                  : "Servicio de conversión temporalmente en mantenimiento"}
+                  ? "Motor OMR en espera (arranca restart-dev.ps1)"
+                  : "Servicio en mantenimiento"}
             </span>
           ) : null}
           {quota ? (
             <span className="rounded-full border border-osap-border bg-osap-surface px-2.5 py-1 text-osap-ink">
               {quota.is_admin
-                ? "Cuota: Admin (sin limitaciones)"
+                ? "Cuota: Admin"
                 : quota.promo_free_until
-                  ? `Acceso libre de lanzamiento hasta el ${quota.promo_free_until.split("-").reverse().join("/")}`
+                  ? `Acceso libre hasta el ${quota.promo_free_until.split("-").reverse().join("/")}`
                   : !user
-                    ? `Visitante: ${quota.used_today}/${quota.daily_limit} conversión/descarga hoy (inicia sesión para 3/día y guardar)`
-                    : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Créditos extra: ${quota.bonus_credits}`}
+                    ? `Visitante: ${quota.used_today}/${quota.daily_limit} hoy`
+                    : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Extra: ${quota.bonus_credits}`}
             </span>
           ) : null}
         </div>
       </PageHero>
 
-      <form
-        onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-osap-border bg-osap-surface p-5 shadow-sm"
-      >
-        {catalogPdfUrl && !file ? (
-          <div className="rounded-lg border border-osap-accent/30 bg-osap-accent-soft/40 p-3 text-sm">
-            <strong>PDF seleccionado desde el catálogo:</strong> {catalogTitle || catalogPdfUrl}
-          </div>
-        ) : null}
+      {/* Selector de punto de partida */}
+      <div className="inline-flex rounded-xl border border-osap-border bg-osap-surface p-1 text-xs font-semibold shadow-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setSourceMode("pdf");
+            setError(null);
+          }}
+          className={`rounded-lg px-3.5 py-1.5 transition ${
+            sourceMode === "pdf"
+              ? "bg-osap-accent text-white shadow-sm"
+              : "text-osap-muted hover:text-osap-ink"
+          }`}
+        >
+          PDF → MusicXML (OMR)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSourceMode("musicxml");
+            setError(null);
+            if (activeJob?.status === "ready") setStudioTab("arrange");
+          }}
+          className={`rounded-lg px-3.5 py-1.5 transition ${
+            sourceMode === "musicxml"
+              ? "bg-osap-accent text-white shadow-sm"
+              : "text-osap-muted hover:text-osap-ink"
+          }`}
+        >
+          Editar / Adaptar MusicXML (.mxl)
+        </button>
+      </div>
 
-        <div>
-          <span className="block text-sm font-medium text-osap-ink">
-            Subir fichero PDF musical (máx. 40 MB)
-          </span>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-osap-border bg-osap-bg px-4 py-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <label
-                htmlFor="omr-pdf-input"
-                className="cursor-pointer rounded-lg border border-osap-accent bg-osap-surface px-3.5 py-2 text-xs font-semibold text-osap-accent shadow-sm hover:bg-osap-accent-soft"
-              >
-                {file ? "Cambiar archivo PDF…" : "Elegir archivo PDF…"}
-              </label>
-              <input
-                id="omr-pdf-input"
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(e) => void onFileChange(e.target.files?.[0] ?? null)}
-                className="sr-only"
-              />
-              {file ? (
-                <div className="min-w-0 text-sm">
-                  <p className="truncate font-medium text-osap-ink">{file.name}</p>
-                  <p className="text-xs text-osap-muted">
-                    {(file.size / (1024 * 1024)).toFixed(2)} MB
-                  </p>
-                </div>
-              ) : (
-                <span className="text-xs text-osap-muted">
-                  Ningún archivo seleccionado todavía
-                </span>
-              )}
+      {/* B. Espacio de trabajo unificado en 2 columnas */}
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        {/* Columna izquierda (~35%): Origen y carga */}
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="space-y-3.5 rounded-xl border border-osap-border bg-osap-surface p-4 shadow-sm lg:col-span-4"
+        >
+          <div>
+            <h2 className="font-display text-sm font-semibold text-osap-ink">
+              {sourceMode === "pdf" ? "1. Subir partitura PDF" : "1. Cargar MusicXML (.mxl / .musicxml)"}
+            </h2>
+            <p className="mt-0.5 text-xs text-osap-muted">
+              {sourceMode === "pdf"
+                ? "Arrastra un PDF (o un .mxl para pasar directo al taller)."
+                : "Acceso directo al editor, versión entera, arreglista y pistas de ensayo sin consumir cuota OMR."}
+            </p>
+          </div>
+
+          {catalogPdfUrl && !file && sourceMode === "pdf" ? (
+            <div className="rounded-lg border border-osap-accent/40 bg-osap-accent-soft/40 p-2.5 text-xs">
+              <p className="font-medium text-osap-ink">
+                PDF del catálogo: <strong>{catalogTitle || catalogPdfUrl}</strong>
+              </p>
             </div>
+          ) : null}
+
+          {/* Zona de arrastre única */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const dropped = e.dataTransfer.files?.[0] ?? null;
+              if (dropped) void onFileSelected(dropped);
+            }}
+            className={`rounded-xl border-2 border-dashed p-4 text-center transition ${
+              dragOver
+                ? "border-osap-accent bg-osap-accent-soft/40"
+                : "border-osap-border bg-osap-bg/60 hover:border-osap-accent/60"
+            }`}
+          >
+            <input
+              id="omr-unified-file"
+              type="file"
+              accept=".pdf,.musicxml,.xml,.mxl,application/pdf,application/vnd.recordare.musicxml+xml"
+              onChange={(e) => void onFileSelected(e.target.files?.[0] ?? null)}
+              className="sr-only"
+            />
+            <label
+              htmlFor="omr-unified-file"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-osap-accent bg-osap-surface px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
+            >
+              {file ? "Cambiar archivo…" : "Elegir PDF o MusicXML…"}
+            </label>
             {file ? (
+              <div className="mt-2.5 space-y-1 text-xs">
+                <p className="truncate font-semibold text-osap-ink" title={file.name}>
+                  {file.name}
+                </p>
+                <p className="text-osap-muted">
+                  {formatFileSize(file.size)} ·{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFile(null);
+                      setEstimate(null);
+                      setError(null);
+                    }}
+                    className="underline hover:text-osap-ink"
+                  >
+                    Quitar
+                  </button>
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 text-[11px] text-osap-muted">
+                Acepta <code>.pdf</code>, <code>.musicxml</code>, <code>.xml</code> y <code>.mxl</code>
+              </p>
+            )}
+          </div>
+
+          {estimate && sourceMode === "pdf" ? (
+            <div
+              className={`rounded-lg border p-2.5 text-xs ${
+                estimate.warn_long
+                  ? "border-amber-300 bg-amber-50 text-amber-900"
+                  : "border-osap-border bg-osap-bg text-osap-ink"
+              }`}
+            >
+              <p className="font-medium">
+                <strong>{estimate.pages} págs.</strong> · aprox.{" "}
+                <strong>
+                  {estimate.estimated_minutes_min}–{estimate.estimated_minutes_max} min
+                </strong>
+              </p>
+              {estimate.warn_long ? (
+                <p className="mt-1 text-[11px]">
+                  Partitura larga: puedes probar primero con <code>1-3</code> páginas en Ajustes avanzados.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Opciones OMR plegables para mantener limpia la vista inicial */}
+          {sourceMode === "pdf" ? (
+            <details className="rounded-lg border border-osap-border bg-osap-bg/50 px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-semibold text-osap-ink">
+                Ajustes avanzados OMR
+              </summary>
+              <div className="mt-2.5 space-y-2.5 border-t border-osap-border/60 pt-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-osap-muted" htmlFor="omr-pages">
+                    Páginas (ej. <code>1-3</code> o <code>all</code>)
+                  </label>
+                  <input
+                    id="omr-pages"
+                    type="text"
+                    value={pagesSpec}
+                    onChange={(e) => setPagesSpec(e.target.value)}
+                    placeholder="all"
+                    className="mt-1 w-full rounded-lg border border-osap-border bg-osap-surface px-2.5 py-1 text-xs text-osap-ink"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-osap-ink">
+                  <input
+                    type="checkbox"
+                    checked={extractLyrics}
+                    onChange={(e) => setExtractLyrics(e.target.checked)}
+                  />
+                  Extraer letra coral (OCR)
+                </label>
+                <label className="flex items-center gap-2 text-osap-ink">
+                  <input
+                    type="checkbox"
+                    checked={visualVerify}
+                    onChange={(e) => setVisualVerify(e.target.checked)}
+                  />
+                  Generar Comparador Visual
+                </label>
+                {file && user ? (
+                  <label className="flex items-start gap-2 text-osap-ink">
+                    <input
+                      type="checkbox"
+                      checked={publishPdfAllowed}
+                      onChange={(e) => setPublishPdfAllowed(e.target.checked)}
+                      className="mt-0.5"
+                    />
+                    <span>Autorizo publicar PDF + MusicXML en OSAP (+1 crédito al aprobarse)</span>
+                  </label>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
+
+          {error ? (
+            <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              disabled={submitting || isConverting || (!file && !(sourceMode === "pdf" && catalogPdfUrl))}
+              className="w-full rounded-lg bg-osap-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting
+                ? sourceMode === "pdf"
+                  ? "Enviando a OMR…"
+                  : "Cargando en el taller…"
+                : isConverting
+                  ? "Conversión en curso…"
+                  : sourceMode === "pdf"
+                    ? "Convertir PDF → MusicXML"
+                    : "Cargar partitura en el taller"}
+            </button>
+            {isConverting && activeJob ? (
               <button
                 type="button"
-                onClick={() => {
-                  setFile(null);
-                  setEstimate(null);
-                  setError(null);
-                }}
-                className="rounded-lg border border-osap-border px-2.5 py-1 text-xs text-osap-muted hover:text-osap-ink"
+                disabled={cancelling}
+                onClick={() => void handleCancelJob(activeJob.job_id)}
+                className="w-full rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
               >
-                Quitar
+                {cancelling ? "Cancelando…" : "Cancelar conversión"}
               </button>
             ) : null}
           </div>
-        </div>
+        </form>
 
-        {estimate ? (
-          <div
-            className={`rounded-lg border p-3 text-sm ${
-              estimate.warn_long
-                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-                : "border-osap-border bg-osap-bg text-osap-ink"
-            }`}
-          >
-            <p className="font-medium">
-              {estimate.filename}: <strong>{estimate.pages} páginas</strong> · duración estimada completa:{" "}
-              <strong>
-                {estimate.estimated_minutes_min}–{estimate.estimated_minutes_max} min
-              </strong>
-              .
-            </p>
-            {estimate.warn_long ? (
-              <p className="mt-1 text-xs">
-                Esta partitura es larga: para que no parezca colgado, te recomendamos probar primero con{" "}
-                <code>1-3</code> páginas o dejar la obra completa en segundo plano (puedes cerrar esta pantalla y
-                volver luego a «Mis conversiones»).
+        {/* Columna derecha (~65%): Resultado y taller */}
+        <section className="space-y-4 rounded-xl border border-osap-border bg-osap-surface p-4 shadow-sm lg:col-span-8">
+          {!activeJob ? (
+            <div className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-dashed border-osap-border bg-osap-bg/40 p-6 text-center">
+              <p className="font-display text-base font-semibold text-osap-ink">
+                Ninguna partitura cargada en el taller
               </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-osap-muted" htmlFor="omr-pages">
-              Rango de páginas (ej. <code>1-3</code>, <code>3-18</code> o <code>all</code>)
-            </label>
-            <input
-              id="omr-pages"
-              type="text"
-              value={pagesSpec}
-              onChange={(e) => setPagesSpec(e.target.value)}
-              placeholder="all"
-              className="mt-1 w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-sm text-osap-ink"
-            />
-          </div>
-          <div className="flex flex-col justify-center gap-2 text-xs text-osap-ink">
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={extractLyrics}
-                onChange={(e) => setExtractLyrics(e.target.checked)}
-              />
-              Extraer letra coral (OCR) compás a compás
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={visualVerify}
-                onChange={(e) => setVisualVerify(e.target.checked)}
-              />
-              Generar Comparador Visual (original vs. generado)
-            </label>
-            {file && user ? (
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={publishPdfAllowed}
-                  onChange={(e) => setPublishPdfAllowed(e.target.checked)}
-                />
-                Autorizo publicar PDF + MusicXML en OSAP (dominio público / obra propia) para ganar +1 crédito al aprobarse
-              </label>
-            ) : null}
-          </div>
-        </div>
-
-        {error ? (
-          <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            disabled={submitting || isConverting || (!file && !catalogPdfUrl)}
-            className="rounded-lg bg-osap-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting
-              ? "Enviando a la cola OMR…"
-              : isConverting
-                ? "Conversión en curso…"
-                : "Iniciar conversión PDF → MusicXML"}
-          </button>
-          {isConverting && activeJob ? (
-            <button
-              type="button"
-              disabled={cancelling}
-              onClick={() => void handleCancelJob(activeJob.job_id)}
-              className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
-            >
-              {cancelling ? "Cancelando…" : "Cancelar conversión"}
-            </button>
-          ) : null}
-          <span className="text-xs text-osap-muted">
-            Al terminar podrás revisar las diferencias, abrir el MusicXML y guardarlo o proponer su publicación.
-          </span>
-        </div>
-      </form>
-
-      {activeJob ? (
-        <section className="space-y-3 rounded-xl border border-osap-border bg-osap-surface p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-semibold text-osap-ink">
-              Conversión actual: {activeJob.filename}
-            </h2>
-            <span className="rounded-full bg-osap-accent-soft px-2.5 py-0.5 text-xs font-semibold text-osap-accent">
-              {activeJob.status === "queued"
-                ? "En cola…"
-                : activeJob.status === "running"
-                  ? `Procesando página ${activeJob.pages_done}/${activeJob.pages_total || "?"}`
-                : activeJob.status === "ready"
-                  ? "Completada"
-                  : activeJob.status === "cancelled"
-                    ? "Cancelada"
-                    : "Error"}
-            </span>
-          </div>
-
-          {activeJob.status === "running" || activeJob.status === "queued" ? (
-            <div className="space-y-2">
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-osap-bg">
-                <div
-                  className="h-full bg-osap-accent transition-all"
-                  style={{
-                    width:
-                      activeJob.pages_total > 0
-                        ? `${Math.max(8, Math.round((activeJob.pages_done / activeJob.pages_total) * 100))}%`
-                        : "12%",
-                  }}
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-osap-muted">
-                  No se ha colgado: puedes dejar esta pestaña abierta o volver más tarde desde «Mis conversiones».
-                </p>
-                <button
-                  type="button"
-                  disabled={cancelling}
-                  onClick={() => void handleCancelJob(activeJob.job_id)}
-                  className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-300"
-                >
-                  {cancelling ? "Cancelando…" : "Cancelar conversión"}
-                </button>
-              </div>
+              <p className="mt-1 max-w-md text-xs text-osap-muted">
+                Sube un PDF o un fichero <code>.musicxml</code>/<code>.mxl</code> en la columna izquierda, o elige
+                una obra de tu historial inferior para editarla en MuseEncore, desplegar repeticiones, adaptarla a
+                otra formación o escuchar pistas de ensayo.
+              </p>
             </div>
-          ) : null}
-
-          {activeJob.status === "failed" || activeJob.status === "cancelled" ? (
-            <p className="text-sm text-red-600">{activeJob.error || "Conversión detenida."}</p>
-          ) : null}
-
-          {activeJob.status === "ready" ? (
-            <div className="space-y-3">
-              {activeJob.summary ? (
-                <p className="text-xs text-osap-muted">
-                  Partes: <strong>{activeJob.summary.parts_count ?? "—"}</strong> · Compases:{" "}
-                  <strong>{activeJob.summary.measures_per_part ?? "—"}</strong> · Exactitud rítmica:{" "}
-                  <strong>{activeJob.summary.rhythm_accuracy_pct ?? "—"}%</strong> · Sílabas:{" "}
-                  <strong>{activeJob.summary.lyrics_attached ?? 0}</strong>
-                  {activeJob.summary.visual_verification ? (
-                    <>
-                      {" "}
-                      · Sospechosos en comparador:{" "}
-                      <strong>
-                        {activeJob.summary.visual_verification.suspicious_measures}/
-                        {activeJob.summary.visual_verification.checked_measures}
-                      </strong>
-                    </>
-                  ) : null}
-                </p>
-              ) : null}
-              {activeJob.summary?.deep_study?.recommended && !activeJob.summary?.deep_study?.applied ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                  <div>
-                    <strong>Estudio profundo recomendado:</strong> {activeJob.summary.deep_study.reason}{" "}
-                    Podemos reanalizar solo los {activeJob.summary.deep_study.problematic_staves} pentagramas
-                    problemáticos con teoría musical avanzada (tiempo aproximado:{" "}
-                    <strong>~{activeJob.summary.deep_study.estimated_seconds} s</strong>, sin consumir cuota).
+          ) : (
+            <>
+              {/* Barra de resumen compacta */}
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-osap-border pb-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate font-display text-base font-semibold text-osap-ink">
+                      {activeJob.filename}
+                    </h2>
+                    <span className="rounded-full bg-osap-accent-soft px-2 py-0.5 text-[11px] font-semibold text-osap-accent">
+                      {activeJob.status === "queued"
+                        ? "En cola"
+                        : activeJob.status === "running"
+                          ? `Procesando (${activeJob.pages_done}/${activeJob.pages_total || "?"})`
+                          : activeJob.status === "ready"
+                            ? "Lista"
+                            : activeJob.status === "cancelled"
+                              ? "Cancelada"
+                              : "Error"}
+                    </span>
+                    {activeJob.summary?.edited ? (
+                      <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                        Editada
+                      </span>
+                    ) : null}
                   </div>
+                  {activeJob.status === "ready" && activeJob.summary ? (
+                    <p className="mt-1 text-xs text-osap-muted">
+                      Partes: <strong>{activeParts ?? "—"}</strong> · Compases:{" "}
+                      <strong>{activeMeasures ?? "—"}</strong> · Ritmo:{" "}
+                      <strong>{activeRhythm ?? "—"}%</strong>
+                      {activeLyrics ? (
+                        <>
+                          {" "}
+                          · Sílabas: <strong>{activeLyrics}</strong>
+                        </>
+                      ) : null}
+                      {activeJob.summary.visual_verification ? (
+                        <>
+                          {" "}
+                          · Sospechosos:{" "}
+                          <strong>
+                            {activeJob.summary.visual_verification.suspicious_measures ?? 0}/
+                            {activeJob.summary.visual_verification.checked_measures ?? 0}
+                          </strong>
+                        </>
+                      ) : null}
+                    </p>
+                  ) : null}
+                </div>
+
+                {activeJob.status === "ready" ? (
                   <button
                     type="button"
-                    disabled={deepStudyBusy}
-                    onClick={() => void handleLaunchDeepStudy(activeJob.job_id)}
-                    className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                    onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
+                    className="shrink-0 rounded-lg bg-osap-accent px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                   >
-                    {deepStudyBusy
-                      ? "Iniciando…"
-                      : `Lanzar estudio profundo (~${activeJob.summary.deep_study.estimated_seconds} s)`}
+                    Abrir en editor (MuseEncore) ↗
                   </button>
+                ) : null}
+              </div>
+
+              {/* Progreso si está en curso */}
+              {activeJob.status === "queued" || activeJob.status === "running" ? (
+                <div className="space-y-2 py-2">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-osap-bg">
+                    <div
+                      className="h-full bg-osap-accent transition-all"
+                      style={{
+                        width:
+                          activeJob.pages_total > 0
+                            ? `${Math.max(8, Math.round((activeJob.pages_done / activeJob.pages_total) * 100))}%`
+                            : "18%",
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-osap-muted">
+                    Analizando pentagramas, voces y letras… (puedes dejar esta pestaña abierta; se actualiza sola).
+                  </p>
                 </div>
               ) : null}
-              {activeJob.summary?.deep_study?.applied ? (
-                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">
-                  ✓ {activeJob.summary.deep_study.reason}
+
+              {activeJob.status === "failed" ? (
+                <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {activeJob.error ?? "La conversión ha fallado."}
                 </p>
               ) : null}
+
               {jobActionNotice ? (
                 <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
                   {jobActionNotice}
                 </p>
               ) : null}
-              <div className="space-y-2.5 pt-1">
-                {/* Fila 1: Partitura original */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                    Partitura original
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
-                    className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
-                  >
-                    Abrir en editor (MuseEncore) ↗
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadDirectOrBlob(
-                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
-                        "application/xml; charset=utf-8",
-                        `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.musicxml`,
-                        activeJob.view_token,
-                      )
-                    }
-                    className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                  >
-                    {activeJob.summary?.edited ? "Descargar .musicxml (editado)" : "Descargar .musicxml"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadDirectOrBlob(
-                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/rendered-pdf?download=1`,
-                        "application/pdf",
-                        `${activeJob.filename.replace(/\.pdf$/i, "")}${activeJob.summary?.edited ? "_editado" : ""}.pdf`,
-                        activeJob.view_token,
-                      )
-                    }
-                    className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                  >
-                    {activeJob.summary?.edited ? "Descargar .pdf (editado)" : "Descargar .pdf"}
-                  </button>
-                </div>
 
-                {/* Fila 2: Partitura entera (repeticiones desplegadas, sin saltos) */}
-                <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2">
-                  <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-indigo-800">
-                    Entera (sin saltos)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, true)}
-                    title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
-                    className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
-                  >
-                    Abrir en editor (MuseEncore) ↗
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadDirectOrBlob(
-                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-musicxml?download=1`,
-                        "application/xml; charset=utf-8",
-                        `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.musicxml`,
-                        activeJob.view_token,
-                      )
-                    }
-                    className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
-                  >
-                    Descargar .musicxml
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadDirectOrBlob(
-                        `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-pdf?download=1`,
-                        "application/pdf",
-                        `${activeJob.filename.replace(/\.pdf$/i, "")}_entera.pdf`,
-                        activeJob.view_token,
-                      )
-                    }
-                    className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
-                  >
-                    Descargar .pdf
-                  </button>
-                </div>
-
-                {/* Fila 3: Revisar, corregir y adaptar */}
-                <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2">
-                  <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                    Revisar y adaptar
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeJob.view_token) {
-                        window.open(
-                          `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
-                          "_blank",
-                          "noopener",
-                        );
-                      } else {
-                        void openProtectedBlob(
-                          `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
-                          "text/html; charset=utf-8",
-                        );
-                      }
-                    }}
-                    className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
-                  >
-                    Comparador visual y corrector ↗
-                  </button>
-                  <label
-                    title="Si has corregido la partitura en MuseEncore y la has descargado a tu equipo, súbela aquí para reemplazar la versión actual (se usará al descargar PDF, desplegar repeticiones o sintetizar voces)."
-                    className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                  >
-                    {uploadEditedBusy ? "Guardando edición…" : "Cargar .musicxml editado"}
-                    <input
-                      type="file"
-                      accept=".musicxml,.xml"
-                      className="hidden"
-                      disabled={uploadEditedBusy}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadEditedMusicXml(activeJob.job_id, f);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => selectJobForArrange(activeJob.job_id)}
-                    className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
-                  >
-                    Adaptar a SATB / cámara / orquesta…
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void openAudioPanel(activeJob)}
-                    className="rounded-lg border border-purple-600 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-900 hover:bg-purple-100"
-                  >
-                    ♫ Escuchar voces / pistas de ensayo
-                  </button>
-                </div>
-
-                {audioPanelOpen ? (
-                  <div className="space-y-2 rounded-lg border border-purple-200 bg-purple-50/50 p-3 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-purple-950">Pistas de ensayo coral:</strong>
-                      <select
-                        value={audioMode}
-                        onChange={(e) => setAudioMode(e.target.value as "tutti" | "focus" | "solo")}
-                        className="rounded border border-purple-300 bg-white px-2 py-1 text-xs"
-                      >
-                        <option value="tutti">Tutti (todas las voces)</option>
-                        <option value="focus">Voz destacada + coro de fondo</option>
-                        <option value="solo">Solo una voz</option>
-                      </select>
-                      {audioMode !== "tutti" ? (
-                        <select
-                          value={audioPartIdx}
-                          onChange={(e) => setAudioPartIdx(Number(e.target.value))}
-                          className="rounded border border-purple-300 bg-white px-2 py-1 text-xs"
-                        >
-                          {(audioParts ?? [{ part_index: 1, part_name: "Parte 1" }]).map((p) => (
-                            <option key={p.part_index} value={p.part_index}>
-                              {p.part_name}
-                            </option>
-                          ))}
-                        </select>
-                      ) : null}
-                      <label className="flex items-center gap-1 text-purple-950">
-                        <input
-                          type="checkbox"
-                          checked={audioUnrolled}
-                          onChange={(e) => setAudioUnrolled(e.target.checked)}
-                        />
-                        Entera (sin saltos)
-                      </label>
+              {/* Subpestañas internas del taller */}
+              {activeJob.status === "ready" ? (
+                <>
+                  <div className="flex flex-wrap gap-1 border-b border-osap-border text-xs font-semibold">
+                    {(
+                      [
+                        { id: "files", label: "Archivos y revisión" },
+                        { id: "arrange", label: "Adaptar y transponer" },
+                        { id: "audio", label: "♫ Ensayo (audio)" },
+                      ] as const
+                    ).map((t) => (
                       <button
+                        key={t.id}
                         type="button"
-                        disabled={audioLoading}
-                        onClick={() => void handlePlayAudio(activeJob)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-3 py-1 font-semibold text-white hover:bg-purple-800 disabled:cursor-wait disabled:opacity-70"
+                        onClick={() => setStudioTab(t.id)}
+                        className={`-mb-px border-b-2 px-3.5 py-2 transition ${
+                          studioTab === t.id
+                            ? "border-osap-accent text-osap-accent"
+                            : "border-transparent text-osap-muted hover:text-osap-ink"
+                        }`}
                       >
-                        {audioLoading ? (
-                          <>
-                            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                            Generando… ({audioElapsed}s)
-                          </>
-                        ) : (
-                          "▶ Generar y escuchar"
-                        )}
+                        {t.label}
                       </button>
-                      {audioLoading && audioAbort ? (
+                    ))}
+                  </div>
+
+                  {/* SUBPESTAÑA 1: Archivos y revisión */}
+                  {studioTab === "files" ? (
+                    <div className="space-y-3">
+                      {activeJob.summary?.deep_study?.recommended && !activeJob.summary.deep_study.applied ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                          <span>
+                            <strong>Estudio profundo recomendado:</strong> {activeJob.summary.deep_study.reason} (~
+                            {Math.max(1, Math.round(activeJob.summary.deep_study.estimated_seconds / 60))} min).
+                          </span>
+                          <button
+                            type="button"
+                            disabled={deepStudyBusy}
+                            onClick={() => void handleLaunchDeepStudy(activeJob.job_id)}
+                            className="rounded-lg bg-amber-700 px-3 py-1 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
+                          >
+                            {deepStudyBusy ? "Lanzando…" : "Ejecutar estudio profundo"}
+                          </button>
+                        </div>
+                      ) : null}
+
+                      {/* Fila 1: Original */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
+                          Partitura original
+                        </span>
                         <button
                           type="button"
-                          onClick={() => audioAbort.abort()}
-                          className="rounded-lg border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-700 hover:bg-red-50"
+                          onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
+                          className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                         >
-                          Cancelar
+                          Abrir en editor ↗
                         </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        disabled={audioLoading}
-                        onClick={() =>
-                          downloadDirectOrBlob(
-                            buildAudioUrl(activeJob, true),
-                            "audio/mpeg",
-                            `${activeJob.filename.replace(/\.pdf$/i, "")}_${audioMode}.mp3`,
-                          )
-                        }
-                        className="rounded-lg border border-purple-400 bg-white px-3 py-1 font-semibold text-purple-900 hover:bg-purple-100 disabled:opacity-50"
-                      >
-                        Descargar MP3
-                      </button>
-                    </div>
-                    {audioLoading ? (
-                      <div className="flex items-center gap-2 rounded-md border border-purple-300 bg-white px-3 py-2 text-purple-900">
-                        <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-purple-300 border-t-purple-700" />
-                        <span>Generando pista coral… {audioElapsed}s transcurridos.</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadDirectOrBlob(
+                              `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/musicxml?download=1`,
+                              "application/xml; charset=utf-8",
+                              `${stripScoreExt(activeJob.filename)}${activeJob.summary?.edited ? "_editado" : ""}.musicxml`,
+                              activeJob.view_token,
+                            )
+                          }
+                          className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                        >
+                          Descargar .musicxml
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadDirectOrBlob(
+                              `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/rendered-pdf?download=1`,
+                              "application/pdf",
+                              `${stripScoreExt(activeJob.filename)}${activeJob.summary?.edited ? "_editado" : ""}.pdf`,
+                              activeJob.view_token,
+                            )
+                          }
+                          className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                        >
+                          Descargar .pdf
+                        </button>
                       </div>
-                    ) : null}
-                    {audioError ? (
-                      <p className="rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-red-700">
-                        {audioError}
-                      </p>
-                    ) : null}
-                    {audioSrc ? (
-                      <audio
-                        key={audioSrc}
-                        controls
-                        autoPlay
-                        src={audioSrc}
-                        className="w-full"
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
 
-                {/* Fila 4: Guardar / Compartir (solo usuarios logueados) */}
-                {user ? (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2">
-                    <span className="w-44 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                      Guardar / compartir
-                    </span>
-                    <button
-                      type="button"
-                      disabled={savePrivateBusy}
-                      onClick={() => void handleSavePrivate(activeJob.job_id)}
-                      className="rounded-lg border border-sky-600 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
-                    >
-                      {activeJob.summary?.saved_private
-                        ? "✓ Guardado en mi área privada"
-                        : savePrivateBusy
-                          ? "Guardando…"
-                          : "Guardar en mi área (privado)"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openContributePanel(activeJob)}
-                      className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      Aportar a OpenMusicRepository
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-              {user && contribOpen ? (
-                <form
-                  onSubmit={(e) => void handleSubmitContribution(e)}
-                  className="mt-3 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 text-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-semibold text-osap-ink">
-                      Aportar esta conversión a OpenMusicRepository
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setContribOpen(false)}
-                      className="text-osap-muted hover:text-osap-ink"
-                    >
-                      Cerrar
-                    </button>
-                  </div>
-                  <p className="text-osap-muted">
-                    No necesitas ser compositor. El envío crea un expediente de revisión en{" "}
-                    <Link to="/mis/aportaciones" className="underline">
-                      Mis aportaciones
-                    </Link>{" "}
-                    y solo se incorpora al catálogo tras aprobación administrativa.
-                  </p>
-                  <div className="flex gap-3">
-                    <label className="flex items-center gap-1.5 font-medium">
-                      <input
-                        type="radio"
-                        checked={contribMode === "existing"}
-                        onChange={() => setContribMode("existing")}
-                      />
-                      Obra existente en OSAP
-                    </label>
-                    <label className="flex items-center gap-1.5 font-medium">
-                      <input
-                        type="radio"
-                        checked={contribMode === "new"}
-                        onChange={() => setContribMode("new")}
-                      />
-                      Proponer obra nueva
-                    </label>
-                  </div>
-                  {contribMode === "existing" ? (
-                    <label className="block">
-                      <span className="font-medium text-osap-ink">ID de obra en OSAP</span>
-                      <input
-                        type="text"
-                        value={contribWorkId}
-                        onChange={(e) => setContribWorkId(e.target.value)}
-                        placeholder="p. ej. 264"
-                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                      />
-                    </label>
-                  ) : (
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="block">
-                        <span className="font-medium text-osap-ink">Título de la obra *</span>
-                        <input
-                          type="text"
-                          value={contribTitle}
-                          onChange={(e) => setContribTitle(e.target.value)}
-                          placeholder="Título musical"
-                          className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="font-medium text-osap-ink">Compositor (opcional)</span>
-                        <input
-                          type="text"
-                          value={contribComposer}
-                          onChange={(e) => setContribComposer(e.target.value)}
-                          placeholder="Nombre del compositor si se conoce"
-                          className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                        />
-                      </label>
+                      {/* Fila 2: Entera (sin saltos) */}
+                      <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2.5">
+                        <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-indigo-800">
+                          Entera (sin saltos)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, true)}
+                          title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
+                          className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+                        >
+                          Abrir en editor ↗
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadDirectOrBlob(
+                              `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-musicxml?download=1`,
+                              "application/xml; charset=utf-8",
+                              `${stripScoreExt(activeJob.filename)}_entera.musicxml`,
+                              activeJob.view_token,
+                            )
+                          }
+                          className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
+                        >
+                          Descargar .musicxml
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadDirectOrBlob(
+                              `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/unrolled-pdf?download=1`,
+                              "application/pdf",
+                              `${stripScoreExt(activeJob.filename)}_entera.pdf`,
+                              activeJob.view_token,
+                            )
+                          }
+                          className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
+                        >
+                          Descargar .pdf
+                        </button>
+                      </div>
+
+                      {/* Fila 3: Revisión y guardado */}
+                      <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2.5">
+                        <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
+                          Revisión y archivo
+                        </span>
+                        {!isDirectXmlImport ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeJob.view_token) {
+                                window.open(
+                                  `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff?vt=${encodeURIComponent(activeJob.view_token)}`,
+                                  "_blank",
+                                  "noopener",
+                                );
+                              } else {
+                                void openProtectedBlob(
+                                  `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff`,
+                                  "text/html; charset=utf-8",
+                                );
+                              }
+                            }}
+                            className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
+                          >
+                            Comparador visual y corrector ↗
+                          </button>
+                        ) : null}
+                        <label
+                          title="Si has corregido la partitura en MuseEncore y la has descargado a tu equipo, cárgala aquí para reemplazar la versión actual."
+                          className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                        >
+                          {uploadEditedBusy ? "Guardando edición…" : "Cargar .musicxml editado"}
+                          <input
+                            type="file"
+                            accept=".musicxml,.xml"
+                            className="hidden"
+                            disabled={uploadEditedBusy}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleUploadEditedMusicXml(activeJob.job_id, f);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {user ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={savePrivateBusy}
+                              onClick={() => void handleSavePrivate(activeJob.job_id)}
+                              className="rounded-lg border border-sky-600 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
+                            >
+                              {activeJob.summary?.saved_private
+                                ? "✓ Guardado en mi área"
+                                : savePrivateBusy
+                                  ? "Guardando…"
+                                  : "Guardar en mi área"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openContributePanel(activeJob)}
+                              className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                            >
+                              Aportar a OSAP
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+
+                      {user && contribOpen ? (
+                        <form
+                          onSubmit={(e) => void handleSubmitContribution(e)}
+                          className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-semibold text-osap-ink">
+                              Aportar esta partitura a OpenMusicRepository
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => setContribOpen(false)}
+                              className="text-osap-muted hover:text-osap-ink"
+                            >
+                              Cerrar
+                            </button>
+                          </div>
+                          <div className="flex gap-3">
+                            <label className="flex items-center gap-1.5 font-medium">
+                              <input
+                                type="radio"
+                                checked={contribMode === "existing"}
+                                onChange={() => setContribMode("existing")}
+                              />
+                              Obra existente en OSAP
+                            </label>
+                            <label className="flex items-center gap-1.5 font-medium">
+                              <input
+                                type="radio"
+                                checked={contribMode === "new"}
+                                onChange={() => setContribMode("new")}
+                              />
+                              Proponer obra nueva
+                            </label>
+                          </div>
+                          {contribMode === "existing" ? (
+                            <input
+                              type="text"
+                              value={contribWorkId}
+                              onChange={(e) => setContribWorkId(e.target.value)}
+                              placeholder="ID de obra en OSAP (p. ej. 264)"
+                              className="w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          ) : (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <input
+                                type="text"
+                                value={contribTitle}
+                                onChange={(e) => setContribTitle(e.target.value)}
+                                placeholder="Título de la obra *"
+                                className="rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                              />
+                              <input
+                                type="text"
+                                value={contribComposer}
+                                onChange={(e) => setContribComposer(e.target.value)}
+                                placeholder="Compositor (opcional)"
+                                className="rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                              />
+                            </div>
+                          )}
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <select
+                              value={contribRights}
+                              onChange={(e) => setContribRights(e.target.value)}
+                              className="rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="">— Declaración de derechos * —</option>
+                              <option value="public_domain">Obra de dominio público</option>
+                              <option value="own_creation">Creación propia</option>
+                              <option value="licensed">Licencia abierta identificada</option>
+                              <option value="authorized_by_holder">Autorización del titular</option>
+                              <option value="external_source">Fuente externa</option>
+                              <option value="unknown_pending">Derechos pendientes de comprobar</option>
+                            </select>
+                            <select
+                              value={contribResourceKind}
+                              onChange={(e) => setContribResourceKind(e.target.value)}
+                              className="rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="transcription">Transcripción (PDF → MusicXML)</option>
+                              <option value="edition">Edición moderna</option>
+                              <option value="arrangement">Arreglo</option>
+                              <option value="adaptation">Adaptación</option>
+                              <option value="score">Partitura general</option>
+                              <option value="parts">Particellas</option>
+                            </select>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <select
+                              value={contribLicense}
+                              onChange={(e) => setContribLicense(e.target.value)}
+                              className="rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="PD">Dominio público (PD)</option>
+                              <option value="CC0">CC0</option>
+                              <option value="CC-BY">CC-BY</option>
+                              <option value="CC-BY-SA">CC-BY-SA</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={contribSource}
+                              onChange={(e) => setContribSource(e.target.value)}
+                              placeholder="URL o referencia de origen (opcional)"
+                              className="rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={contribIncludePdf}
+                              onChange={(e) => setContribIncludePdf(e.target.checked)}
+                            />
+                            <span>Adjuntar también el PDF original (declaro tener autorización)</span>
+                          </label>
+                          {contribError ? (
+                            <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-700">
+                              {contribError}
+                            </p>
+                          ) : null}
+                          {contribSuccessId ? (
+                            <p className="rounded border border-emerald-300 bg-emerald-100 px-2.5 py-1.5 text-emerald-900">
+                              Aportación <strong>#{contribSuccessId}</strong> enviada ({contribFilesCount} ficheros).{" "}
+                              <Link to="/mis/aportaciones" className="font-semibold underline">
+                                Ver en Mis aportaciones
+                              </Link>
+                              .
+                            </p>
+                          ) : null}
+                          <button
+                            type="submit"
+                            disabled={contribBusy}
+                            className="rounded-lg bg-emerald-700 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            {contribBusy ? "Enviando…" : "Enviar aportación a revisión"}
+                          </button>
+                        </form>
+                      ) : null}
+
+                      {!user ? (
+                        <p className="text-[11px] text-osap-muted">
+                          Sin sesión puedes editar en MuseEncore, adaptar, escuchar pistas y descargar.{" "}
+                          <Link to="/cuenta" className="font-semibold text-osap-accent underline">
+                            Inicia sesión
+                          </Link>{" "}
+                          para guardar tu historial en la nube y aportar al catálogo.
+                        </p>
+                      ) : null}
                     </div>
-                  )}
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="font-medium text-osap-ink">Declaración de derechos y procedencia *</span>
-                      <select
-                        value={contribRights}
-                        onChange={(e) => setContribRights(e.target.value)}
-                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                      >
-                        <option value="">— Selecciona una opción —</option>
-                        <option value="public_domain">Obra de dominio público</option>
-                        <option value="own_creation">Creación propia</option>
-                        <option value="licensed">Material bajo licencia abierta identificada</option>
-                        <option value="authorized_by_holder">Material con autorización del titular</option>
-                        <option value="external_source">Material procedente de fuente externa</option>
-                        <option value="unknown_pending">Derechos desconocidos o pendientes de comprobar</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="font-medium text-osap-ink">Tipo de recurso musical</span>
-                      <select
-                        value={contribResourceKind}
-                        onChange={(e) => setContribResourceKind(e.target.value)}
-                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                      >
-                        <option value="transcription">Transcripción (PDF → MusicXML)</option>
-                        <option value="edition">Edición moderna</option>
-                        <option value="arrangement">Arreglo</option>
-                        <option value="adaptation">Adaptación</option>
-                        <option value="score">Partitura general</option>
-                        <option value="parts">Particellas</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="font-medium text-osap-ink">Licencia</span>
-                      <select
-                        value={contribLicense}
-                        onChange={(e) => setContribLicense(e.target.value)}
-                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                      >
-                        <option value="PD">Dominio público (PD)</option>
-                        <option value="CC0">CC0</option>
-                        <option value="CC-BY">CC-BY</option>
-                        <option value="CC-BY-SA">CC-BY-SA</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="font-medium text-osap-ink">Fuente / URL de procedencia (opcional)</span>
-                      <input
-                        type="text"
-                        value={contribSource}
-                        onChange={(e) => setContribSource(e.target.value)}
-                        placeholder="URL o referencia de la edición origen"
-                        className="mt-1 w-full rounded border border-osap-border bg-white px-2.5 py-1.5 text-xs"
-                      />
-                    </label>
-                  </div>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={contribIncludePdf}
-                      onChange={(e) => setContribIncludePdf(e.target.checked)}
-                    />
-                    <span>Adjuntar también el PDF original en la misma aportación (declaro tener autorización para distribuirlo)</span>
-                  </label>
-                  <label className="block">
-                    <span className="font-medium text-osap-ink">
-                      MusicXML corregido en MuseEncore (opcional; si lo dejas vacío se envía el generado por OMR)
-                    </span>
-                    <input
-                      type="file"
-                      accept=".musicxml,.xml,.mxl"
-                      onChange={(e) => setContribEditedFile(e.target.files?.[0] ?? null)}
-                      className="mt-1 block w-full text-xs"
-                    />
-                  </label>
-                  {contribError ? (
-                    <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-700">
-                      {contribError}
-                    </p>
                   ) : null}
-                  {contribSuccessId ? (
-                    <p className="rounded border border-emerald-300 bg-emerald-100 px-2.5 py-1.5 text-emerald-900">
-                      Aportación <strong>#{contribSuccessId}</strong> enviada a revisión ({contribFilesCount} fichero{contribFilesCount === 1 ? "" : "s"} adjunto{contribFilesCount === 1 ? "" : "s"}). Puedes seguir su estado en{" "}
-                      <Link to="/mis/aportaciones" className="font-semibold underline">
-                        Mis aportaciones
-                      </Link>
-                      .
-                    </p>
-                  ) : null}
-                  <button
-                    type="submit"
-                    disabled={contribBusy}
-                    className="rounded-lg bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-                  >
-                    {contribBusy ? "Enviando aportación…" : "Enviar aportación a revisión"}
-                  </button>
-                </form>
-              ) : null}
-              {!user ? (
-                <p className="text-xs text-osap-muted">
-                  Sin sesión puedes abrir en <strong>MuseEncore</strong> y descargar el resultado; si quieres guardar
-                  tu historial o proponer la publicación en OSAP,{" "}
-                  <Link to="/cuenta" className="font-semibold text-osap-accent underline">
-                    inicia sesión
-                  </Link>
-                  .
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
 
+                  {/* SUBPESTAÑA 2: Adaptar y transponer */}
+                  {studioTab === "arrange" ? (
+                    <form onSubmit={(e) => void handleArrange(e)} className="space-y-3.5 text-xs">
+                      <p className="text-osap-muted">
+                        Adapta <strong>{activeJob.filename}</strong> a otra formación (SATB, cámara, orquesta o piano)
+                        y/o transpón la tonalidad en 2–5 segundos sin consumir cuota OMR.
+                      </p>
+
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                          <label className="block font-medium text-osap-ink" htmlFor="omr-arrange-preset">
+                            Formación destino
+                          </label>
+                          <select
+                            id="omr-arrange-preset"
+                            value={arrangePreset}
+                            onChange={(e) => setArrangePreset(e.target.value)}
+                            className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs text-osap-ink"
+                          >
+                            {(["coro", "camara", "orquesta", "teclado"] as const).map((cat) => {
+                              const items = presets.filter((p) => p.category === cat);
+                              if (items.length === 0) return null;
+                              return (
+                                <optgroup key={cat} label={CATEGORY_LABELS[cat]}>
+                                  {items.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.label}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            })}
+                            {presets.length === 0 ? <option value="satb">Coro mixto SATB (a cappella)</option> : null}
+                          </select>
+                          {currentPreset ? (
+                            <p className="mt-1 text-[11px] text-osap-muted">
+                              {currentPreset.description} ·{" "}
+                              <span className="font-medium text-osap-ink">
+                                {currentPreset.parts_preview.join(" · ")}
+                              </span>
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div>
+                          <label className="block font-medium text-osap-ink" htmlFor="omr-arrange-transpose">
+                            Transposición (semitonos)
+                          </label>
+                          <select
+                            id="omr-arrange-transpose"
+                            value={arrangeTranspose}
+                            onChange={(e) => setArrangeTranspose(Number(e.target.value))}
+                            className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs text-osap-ink"
+                          >
+                            {[
+                              { v: -6, l: "-6 (tritono abajo)" },
+                              { v: -5, l: "-5 (4ª justa abajo)" },
+                              { v: -4, l: "-4 (3ª mayor abajo)" },
+                              { v: -3, l: "-3 (3ª menor abajo)" },
+                              { v: -2, l: "-2 (1 tono abajo)" },
+                              { v: -1, l: "-1 (½ tono abajo)" },
+                              { v: 0, l: "0 (tonalidad original)" },
+                              { v: 1, l: "+1 (½ tono arriba)" },
+                              { v: 2, l: "+2 (1 tono arriba)" },
+                              { v: 3, l: "+3 (3ª menor arriba)" },
+                              { v: 4, l: "+4 (3ª mayor arriba)" },
+                              { v: 5, l: "+5 (4ª justa arriba)" },
+                              { v: 6, l: "+6 (tritono arriba)" },
+                            ].map((opt) => (
+                              <option key={opt.v} value={opt.v}>
+                                {opt.l}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {arrangeError ? (
+                        <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-red-700">
+                          {arrangeError}
+                        </p>
+                      ) : null}
+
+                      {arrangeResult ? (
+                        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-900">
+                          <strong>Adaptación descargada:</strong> <code>{arrangeResult.filename}</code> ·{" "}
+                          {arrangeResult.presetLabel} · {MODE_LABELS[arrangeResult.mode] ?? arrangeResult.mode} ·
+                          Tonalidad: <strong>{arrangeResult.key}</strong> · {arrangeResult.parts} partes ·{" "}
+                          {arrangeResult.measures} compases.
+                        </div>
+                      ) : null}
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="submit"
+                          disabled={arranging}
+                          className="rounded-lg bg-osap-accent px-4 py-1.5 font-semibold text-white hover:opacity-95 disabled:opacity-50"
+                        >
+                          {arranging ? "Generando adaptación…" : "Generar y descargar adaptación (.musicxml)"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : null}
+
+                  {/* SUBPESTAÑA 3: Ensayo (audio coral) */}
+                  {studioTab === "audio" ? (
+                    <div className="space-y-3 text-xs">
+                      <p className="text-osap-muted">
+                        Genera pistas limpias de ensayo coral (FluidSynth · 44,1 kHz) para{" "}
+                        <strong>{activeJob.filename}</strong> en modo <em>Tutti</em>, <em>Voz destacada</em> o{" "}
+                        <em>Solo</em>.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={audioMode}
+                          onChange={(e) => setAudioMode(e.target.value as "tutti" | "focus" | "solo")}
+                          className="rounded-lg border border-purple-300 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="tutti">Tutti (todas las voces)</option>
+                          <option value="focus">Voz destacada + coro de fondo</option>
+                          <option value="solo">Solo una voz</option>
+                        </select>
+                        {audioMode !== "tutti" ? (
+                          <select
+                            value={audioPartIdx}
+                            onChange={(e) => setAudioPartIdx(Number(e.target.value))}
+                            className="rounded-lg border border-purple-300 bg-white px-2.5 py-1.5 text-xs"
+                          >
+                            {(audioParts ?? [{ part_index: 1, part_name: "Parte 1" }]).map((p) => (
+                              <option key={p.part_index} value={p.part_index}>
+                                {p.part_name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                        <label className="flex items-center gap-1.5 text-osap-ink">
+                          <input
+                            type="checkbox"
+                            checked={audioUnrolled}
+                            onChange={(e) => setAudioUnrolled(e.target.checked)}
+                          />
+                          Entera (sin saltos)
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={audioLoading}
+                          onClick={() => void handlePlayAudio(activeJob)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-3.5 py-1.5 font-semibold text-white hover:bg-purple-800 disabled:cursor-wait disabled:opacity-70"
+                        >
+                          {audioLoading ? (
+                            <>
+                              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                              Generando… ({audioElapsed}s)
+                            </>
+                          ) : (
+                            "▶ Generar y escuchar"
+                          )}
+                        </button>
+                        {audioLoading && audioAbort ? (
+                          <button
+                            type="button"
+                            onClick={() => audioAbort.abort()}
+                            className="rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50"
+                          >
+                            Cancelar
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={audioLoading}
+                          onClick={() =>
+                            downloadDirectOrBlob(
+                              buildAudioUrl(activeJob, true),
+                              "audio/mpeg",
+                              `${stripScoreExt(activeJob.filename)}_${audioMode}.mp3`,
+                            )
+                          }
+                          className="rounded-lg border border-purple-400 bg-white px-3 py-1.5 font-semibold text-purple-900 hover:bg-purple-100 disabled:opacity-50"
+                        >
+                          Descargar MP3
+                        </button>
+                      </div>
+
+                      {audioLoading ? (
+                        <div className="flex items-center gap-2 rounded-md border border-purple-300 bg-purple-50/70 px-3 py-2 text-purple-900">
+                          <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-purple-300 border-t-purple-700" />
+                          <span>Generando pista coral… {audioElapsed}s transcurridos.</span>
+                        </div>
+                      ) : null}
+                      {audioError ? (
+                        <p className="rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-red-700">
+                          {audioError}
+                        </p>
+                      ) : null}
+                      {audioSrc ? (
+                        <audio key={audioSrc} controls autoPlay src={audioSrc} className="w-full" />
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* C. Tira compacta de «Partituras recientes» (todas cargables en el taller) */}
       {jobs.length > 0 ? (
-        <section className="space-y-3 rounded-xl border border-osap-border bg-osap-surface p-5 shadow-sm">
-          <h2 className="font-display text-base font-semibold text-osap-ink">Mis conversiones recientes</h2>
-          <div className="divide-y divide-osap-border text-xs">
-            {jobs.map((j) => (
-              <div key={j.job_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div>
-                  <span className="font-medium text-osap-ink">{j.filename}</span>
-                  <span className="ml-2 text-osap-muted">
-                    ({j.pages_spec || "todas"}) · {j.status}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {j.status === "ready" ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openInMuseEncore(j.job_id, j.filename, j.view_token)}
-                        className="rounded bg-osap-accent px-2 py-1 font-medium text-white"
-                      >
-                        Editar en MuseEncore ↗
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openProtectedBlob(
-                            `/api/v1/omr/jobs/${encodeURIComponent(j.job_id)}/visual-diff`,
-                            "text/html; charset=utf-8",
-                          )
-                        }
-                        className="rounded border border-osap-border px-2 py-1 text-osap-accent hover:bg-osap-accent-soft"
-                      >
-                        Comparador visual ↗
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openProtectedBlob(
-                            `/api/v1/omr/jobs/${encodeURIComponent(j.job_id)}/musicxml?download=1`,
-                            "application/vnd.recordare.musicxml+xml",
-                            `${j.filename.replace(/\.pdf$/i, "")}.musicxml`,
-                          )
-                        }
-                        className="rounded border border-osap-border px-2 py-1 font-medium text-osap-ink hover:border-osap-accent"
-                      >
-                        Descargar MXL
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectJobForArrange(j.job_id)}
-                        className="rounded border border-osap-border px-2 py-1 text-osap-ink hover:border-osap-accent"
-                      >
-                        Adaptar…
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setActiveJob(j)}
-                      className="rounded border border-osap-border px-2 py-1 text-osap-muted hover:text-osap-ink"
-                    >
-                      Ver progreso
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <section
-        id="omr-arranger-section"
-        className="space-y-4 rounded-xl border border-osap-border bg-osap-surface p-5 shadow-sm"
-      >
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-osap-accent">
-            Arreglista automático
-          </p>
-          <h2 className="font-display text-lg font-semibold text-osap-ink">
-            Adaptar partitura a otra formación (SATB, cámara, orquesta o piano)
-          </h2>
-          <p className="mt-1 text-xs text-osap-muted">
-            Parte de una conversión OMR completada o sube cualquier fichero <code>.musicxml</code> / <code>.mxl</code>.
-            El motor extrae la armonía original (o armoniza automáticamente una melodía sola), respeta tesituras y claves
-            de cada instrumento y permite transponer la tonalidad.
-          </p>
-        </div>
-
-        <form onSubmit={handleArrange} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <span className="block text-xs font-medium text-osap-ink">
-                Subir fichero MusicXML (.musicxml, .xml, .mxl)
-              </span>
-              <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-osap-border bg-osap-bg px-3 py-2">
-                <label
-                  htmlFor="omr-arrange-file"
-                  className="cursor-pointer rounded border border-osap-accent bg-osap-surface px-2.5 py-1 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
-                >
-                  {arrangeFile ? "Cambiar MusicXML…" : "Elegir MusicXML…"}
-                </label>
-                <input
-                  id="omr-arrange-file"
-                  type="file"
-                  accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] ?? null;
-                    setArrangeFile(f);
-                    if (f) setArrangeJobId("");
-                    setArrangeError(null);
-                    setArrangeResult(null);
-                  }}
-                  className="sr-only"
-                />
-                <span className="truncate text-xs text-osap-muted">
-                  {arrangeFile ? arrangeFile.name : "Ningún archivo seleccionado"}
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-job">
-                O usar una conversión OMR completada
-              </label>
-              <select
-                id="omr-arrange-job"
-                value={arrangeJobId}
-                onChange={(e) => {
-                  setArrangeJobId(e.target.value);
-                  if (e.target.value) setArrangeFile(null);
-                  setArrangeError(null);
-                  setArrangeResult(null);
-                }}
-                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-2 text-xs text-osap-ink"
-              >
-                <option value="">
-                  {readyJobs.length > 0 ? "— Selecciona una conversión —" : "— Sin conversiones listas todavía —"}
-                </option>
-                {readyJobs.map((j) => (
-                  <option key={j.job_id} value={j.job_id}>
-                    {j.filename} ({j.pages_spec || "todas"})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-preset">
-                Formación destino
-              </label>
-              <select
-                id="omr-arrange-preset"
-                value={arrangePreset}
-                onChange={(e) => setArrangePreset(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-2 text-sm text-osap-ink"
-              >
-                {(["coro", "camara", "orquesta", "teclado"] as const).map((cat) => {
-                  const items = presets.filter((p) => p.category === cat);
-                  if (items.length === 0) return null;
-                  return (
-                    <optgroup key={cat} label={CATEGORY_LABELS[cat]}>
-                      {items.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
-                {presets.length === 0 ? <option value="satb">Coro mixto SATB (a cappella)</option> : null}
-              </select>
-              {currentPreset ? (
-                <p className="mt-1.5 text-xs text-osap-muted">
-                  {currentPreset.description}
-                  <br />
-                  <span className="font-medium text-osap-ink">Partes:</span>{" "}
-                  {currentPreset.parts_preview.join(" · ")}
-                </p>
-              ) : null}
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-osap-ink" htmlFor="omr-arrange-transpose">
-                Transposición (semitonos)
-              </label>
-              <select
-                id="omr-arrange-transpose"
-                value={arrangeTranspose}
-                onChange={(e) => setArrangeTranspose(Number(e.target.value))}
-                className="mt-1 block w-full rounded-lg border border-osap-border bg-osap-bg px-3 py-2 text-sm text-osap-ink"
-              >
-                {[
-                  { v: -5, l: "-5 (4ª justa abajo)" },
-                  { v: -4, l: "-4 (3ª mayor abajo)" },
-                  { v: -3, l: "-3 (3ª menor abajo)" },
-                  { v: -2, l: "-2 (1 tono abajo)" },
-                  { v: -1, l: "-1 (medio tono abajo)" },
-                  { v: 0, l: "0 (tonalidad original)" },
-                  { v: 1, l: "+1 (medio tono arriba)" },
-                  { v: 2, l: "+2 (1 tono arriba)" },
-                  { v: 3, l: "+3 (3ª menor arriba)" },
-                  { v: 4, l: "+4 (3ª mayor arriba)" },
-                  { v: 5, l: "+5 (4ª justa arriba)" },
-                ].map((opt) => (
-                  <option key={opt.v} value={opt.v}>
-                    {opt.l}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {arrangeError ? (
-            <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-              {arrangeError}
-            </p>
-          ) : null}
-
-          {arrangeResult ? (
-            <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-              <strong>Adaptación descargada:</strong> <code>{arrangeResult.filename}</code> ·{" "}
-              {arrangeResult.presetLabel} · {MODE_LABELS[arrangeResult.mode] ?? arrangeResult.mode} · Tonalidad:{" "}
-              <strong>{arrangeResult.key}</strong> · {arrangeResult.parts} partes · {arrangeResult.measures} compases.
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={arranging || (!arrangeFile && !arrangeJobId)}
-              className="rounded-lg bg-osap-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
-            >
-              {arranging ? "Generando adaptación…" : "Generar y descargar adaptación (.musicxml)"}
-            </button>
-            <span className="text-xs text-osap-muted">
-              Proceso instantáneo (2–5 segundos). No consume tu cuota diaria de conversión PDF.
+        <section className="rounded-xl border border-osap-border bg-osap-surface px-4 py-3 shadow-sm">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="font-display text-xs font-semibold uppercase tracking-wide text-osap-muted">
+              Partituras recientes ({jobs.length})
+            </h2>
+            <span className="text-[11px] text-osap-muted">
+              Pulsa cualquiera para abrir todas sus herramientas en el taller
             </span>
           </div>
-        </form>
-      </section>
+          <div className="flex gap-2.5 overflow-x-auto pb-1">
+            {jobs.map((j) => {
+              const isSelected = activeJob?.job_id === j.job_id;
+              return (
+                <div
+                  key={j.job_id}
+                  className={`flex min-w-[230px] max-w-[280px] shrink-0 flex-col justify-between gap-2 rounded-lg border p-2.5 text-xs transition ${
+                    isSelected
+                      ? "border-osap-accent bg-osap-accent-soft/30"
+                      : "border-osap-border bg-osap-bg/50 hover:border-osap-accent/60"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectJobInStudio(j, "files")}
+                    className="text-left"
+                  >
+                    <p className="truncate font-semibold text-osap-ink" title={j.filename}>
+                      {j.filename}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-osap-muted">
+                      {j.source_kind === "musicxml_import" ? "MusicXML" : `PDF (${j.pages_spec || "todas"})`} ·{" "}
+                      {j.status === "ready" ? "Lista" : j.status}
+                    </p>
+                  </button>
+                  {j.status === "ready" ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => selectJobInStudio(j, "files")}
+                        className="rounded bg-osap-accent px-2 py-0.5 text-[11px] font-semibold text-white hover:opacity-95"
+                      >
+                        Abrir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectJobInStudio(j, "arrange")}
+                        className="rounded border border-osap-border bg-osap-surface px-2 py-0.5 text-[11px] font-medium text-osap-ink hover:border-osap-accent"
+                      >
+                        Adaptar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => selectJobInStudio(j, "audio")}
+                        className="rounded border border-purple-300 bg-purple-50 px-2 py-0.5 text-[11px] font-medium text-purple-900 hover:bg-purple-100"
+                      >
+                        ♫ Audio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadDirectOrBlob(
+                            `/api/v1/omr/jobs/${encodeURIComponent(j.job_id)}/musicxml?download=1`,
+                            "application/xml; charset=utf-8",
+                            `${stripScoreExt(j.filename)}.musicxml`,
+                            j.view_token,
+                          )
+                        }
+                        className="rounded border border-osap-border bg-osap-surface px-2 py-0.5 text-[11px] font-medium text-osap-muted hover:text-osap-ink"
+                      >
+                        MXL
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

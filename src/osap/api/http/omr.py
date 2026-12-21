@@ -519,6 +519,59 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         )
         return ctx.ok({"job": _with_view_token(job), "estimate": est, "quota": new_quota.to_dict()})
 
+    @router.post(
+        "/api/v1/omr/jobs/import-musicxml",
+        tags=["OMR"],
+        summary="Carga un MusicXML (.musicxml/.xml/.mxl) directamente en el taller sin pasar por OMR",
+        response_model=None,
+    )
+    async def omr_import_musicxml_job(
+        response: Response,
+        file: Annotated[UploadFile, File(...)],
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, _is_admin = _shared._current_identity(ctx, authorization)
+        data = await file.read()
+        if not data:
+            return ctx.fail(422, response, "EMPTY_FILE", "El archivo está vacío.")
+        if len(data) > 25 * 1024 * 1024:
+            return ctx.fail(413, response, "FILE_TOO_LARGE", "El archivo supera el máximo permitido (25 MB).")
+        filename = file.filename or "partitura.musicxml"
+        try:
+            up_omr = requests.post(
+                f"{_OMR_SERVICE_URL}/v1/jobs/import-musicxml",
+                files={"file": (filename, data, file.content_type or "application/octet-stream")},
+                timeout=30,
+            )
+        except requests.RequestException:
+            return ctx.fail(503, response, "OMR_SERVICE_UNAVAILABLE", "El servicio OMR no está disponible.")
+        if up_omr.status_code != 200:
+            detail = ""
+            with contextlib.suppress(Exception):
+                detail = str(up_omr.json().get("detail", ""))
+            return ctx.fail(422, response, "INVALID_MUSICXML", detail or "No se pudo leer el archivo MusicXML/MXL.")
+        omr_data = up_omr.json()
+        job_id = str(omr_data["job_id"])
+        job = store.create_job(
+            job_id=job_id,
+            user_id=user_id,
+            source_kind="musicxml_import",
+            filename=filename,
+            pages_spec=None,
+            work_id=None,
+            representation_id=None,
+            publish_pdf_allowed=False,
+            estimated_seconds=1,
+        )
+        updated = store.update_job(
+            job_id,
+            status="ready",
+            pages_total=0,
+            pages_done=0,
+            summary=omr_data.get("summary"),
+        )
+        return ctx.ok({"job": _with_view_token(updated or job)})
+
     @router.get(
         "/api/v1/omr/jobs",
         tags=["OMR"],
