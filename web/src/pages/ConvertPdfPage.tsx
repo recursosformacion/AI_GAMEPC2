@@ -413,6 +413,9 @@ export function ConvertPdfPage() {
   const [audioUnrolled, setAudioUnrolled] = useState(false);
   const [audioSrc, setAudioSrc] = useState<string | null>(null);
   const [audioLoading, setAudioLoading] = useState(false);
+  const [audioElapsed, setAudioElapsed] = useState(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioAbort, setAudioAbort] = useState<AbortController | null>(null);
 
   const openAudioPanel = async (job: OmrJob) => {
     setAudioPanelOpen((prev) => !prev);
@@ -444,9 +447,39 @@ export function ConvertPdfPage() {
     return `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio?${params.toString()}`;
   };
 
-  const handlePlayAudio = (job: OmrJob) => {
+  const handlePlayAudio = async (job: OmrJob) => {
+    if (audioAbort) audioAbort.abort();
+    const ctrl = new AbortController();
+    setAudioAbort(ctrl);
+    setAudioError(null);
     setAudioLoading(true);
-    setAudioSrc(`${buildAudioUrl(job, false)}&_t=${Date.now()}`);
+    setAudioElapsed(0);
+    const t0 = Date.now();
+    const timer = window.setInterval(() => {
+      setAudioElapsed(Math.floor((Date.now() - t0) / 1000));
+    }, 1000);
+    try {
+      const url = `${buildAudioUrl(job, false)}&_t=${Date.now()}`;
+      const res = await fetch(url, { headers: authHeaders(token), signal: ctrl.signal });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        setAudioError(errJson?.error?.message ?? `Error ${res.status} generando el audio.`);
+        return;
+      }
+      const blob = await res.blob();
+      if (audioSrc && audioSrc.startsWith("blob:")) {
+        URL.revokeObjectURL(audioSrc);
+      }
+      setAudioSrc(URL.createObjectURL(blob));
+    } catch (e: unknown) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        setAudioError("No se pudo conectar o se superó el tiempo de espera al generar el audio.");
+      }
+    } finally {
+      window.clearInterval(timer);
+      setAudioLoading(false);
+      setAudioAbort(null);
+    }
   };
 
   const handleLaunchDeepStudy = async (jobId: string) => {
@@ -1010,7 +1043,7 @@ export function ConvertPdfPage() {
                     title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
                     className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
                   >
-                    Abrir entera en editor ↗
+                    Abrir en editor (MuseEncore) ↗
                   </button>
                   <button
                     type="button"
@@ -1024,7 +1057,7 @@ export function ConvertPdfPage() {
                     }
                     className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
                   >
-                    Descargar entera .musicxml
+                    Descargar .musicxml
                   </button>
                   <button
                     type="button"
@@ -1038,7 +1071,7 @@ export function ConvertPdfPage() {
                     }
                     className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
                   >
-                    Descargar entera .pdf
+                    Descargar .pdf
                   </button>
                 </div>
 
@@ -1067,8 +1100,11 @@ export function ConvertPdfPage() {
                   >
                     Comparador visual y corrector ↗
                   </button>
-                  <label className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent">
-                    {uploadEditedBusy ? "Guardando edición…" : "Subir edición de MuseEncore"}
+                  <label
+                    title="Si has corregido la partitura en MuseEncore y la has descargado a tu equipo, súbela aquí para reemplazar la versión actual (se usará al descargar PDF, desplegar repeticiones o sintetizar voces)."
+                    className="cursor-pointer rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
+                  >
+                    {uploadEditedBusy ? "Guardando edición…" : "Cargar .musicxml editado"}
                     <input
                       type="file"
                       accept=".musicxml,.xml"
@@ -1144,13 +1180,31 @@ export function ConvertPdfPage() {
                       </label>
                       <button
                         type="button"
-                        onClick={() => handlePlayAudio(activeJob)}
-                        className="rounded-lg bg-purple-700 px-3 py-1 font-semibold text-white hover:bg-purple-800"
+                        disabled={audioLoading}
+                        onClick={() => void handlePlayAudio(activeJob)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-3 py-1 font-semibold text-white hover:bg-purple-800 disabled:cursor-wait disabled:opacity-70"
                       >
-                        ▶ Generar y escuchar
+                        {audioLoading ? (
+                          <>
+                            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                            Generando… ({audioElapsed}s)
+                          </>
+                        ) : (
+                          "▶ Generar y escuchar"
+                        )}
                       </button>
+                      {audioLoading && audioAbort ? (
+                        <button
+                          type="button"
+                          onClick={() => audioAbort.abort()}
+                          className="rounded-lg border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          Cancelar
+                        </button>
+                      ) : null}
                       <button
                         type="button"
+                        disabled={audioLoading}
                         onClick={() =>
                           downloadDirectOrBlob(
                             buildAudioUrl(activeJob, true),
@@ -1158,7 +1212,7 @@ export function ConvertPdfPage() {
                             `${activeJob.filename.replace(/\.pdf$/i, "")}_${audioMode}.mp3`,
                           )
                         }
-                        className="rounded-lg border border-purple-400 bg-white px-3 py-1 font-semibold text-purple-900 hover:bg-purple-100"
+                        className="rounded-lg border border-purple-400 bg-white px-3 py-1 font-semibold text-purple-900 hover:bg-purple-100 disabled:opacity-50"
                       >
                         Descargar MP3
                       </button>
@@ -1169,10 +1223,18 @@ export function ConvertPdfPage() {
                       </p>
                     ) : null}
                     {audioLoading ? (
-                      <p className="text-purple-800">
-                        {audioDiffsingerOk && audioEngine !== "formant"
-                          ? "Sintetizando voz neuronal con letra (CHiAKi)… puede tardar 1–2 min la primera vez."
-                          : "Sintetizando voces con letra…"}
+                      <div className="flex items-center gap-2 rounded-md border border-purple-300 bg-white px-3 py-2 text-purple-900">
+                        <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-purple-300 border-t-purple-700" />
+                        <span>
+                          {audioDiffsingerOk && audioEngine !== "formant"
+                            ? `Sintetizando voz neuronal con letra (CHiAKi)… ${audioElapsed}s transcurridos (puede tardar 1–2 min la primera vez).`
+                            : `Sintetizando voces… ${audioElapsed}s transcurridos.`}
+                        </span>
+                      </div>
+                    ) : null}
+                    {audioError ? (
+                      <p className="rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-red-700">
+                        {audioError}
                       </p>
                     ) : null}
                     {audioSrc ? (
@@ -1181,8 +1243,6 @@ export function ConvertPdfPage() {
                         controls
                         autoPlay
                         src={audioSrc}
-                        onCanPlay={() => setAudioLoading(false)}
-                        onError={() => setAudioLoading(false)}
                         className="w-full"
                       />
                     ) : null}
