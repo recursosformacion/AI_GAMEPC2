@@ -810,6 +810,83 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded}"
         return Response(content=r.content, media_type="application/pdf", headers=headers)
 
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/audio/parts",
+        tags=["OMR"],
+        summary="Lista las voces/partes disponibles para síntesis vocal de ensayo",
+        response_model=None,
+    )
+    def omr_get_audio_parts(
+        job_id: str,
+        response: Response,
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/audio/parts", timeout=20)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudieron listar las voces.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "El MusicXML aún no está listo.")
+        return ctx.ok(r.json())
+
+    @router.get(
+        "/api/v1/omr/jobs/{job_id}/audio",
+        tags=["OMR"],
+        summary="Genera audio de ensayo con voces cantando la letra (Tutti, voz destacada o solo)",
+        response_model=None,
+    )
+    def omr_get_audio(
+        job_id: str,
+        response: Response,
+        mode: str = Query(default="tutti"),
+        part_index: int | None = Query(default=None, ge=1),
+        unrolled: bool = Query(default=False),
+        audio_format: str = Query(default="mp3", alias="format"),
+        bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        download: bool = Query(default=False),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        params: dict[str, Any] = {
+            "mode": mode,
+            "unrolled": "true" if unrolled else "false",
+            "format": audio_format,
+        }
+        if part_index is not None:
+            params["part_index"] = part_index
+        if bpm is not None:
+            params["bpm"] = bpm
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/audio", params=params, timeout=120)
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo sintetizar el audio.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "No se pudo generar el audio de ensayo.")
+        ct = r.headers.get("content-type", "audio/mpeg")
+        ext = "wav" if "wav" in ct else "mp3"
+        stem = Path(str(job["filename"])).stem or "partitura"
+        suffix = f"_{mode}" + (f"_p{part_index}" if part_index else "") + ("_entera" if unrolled else "")
+        headers: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
+        if download:
+            encoded = urllib.parse.quote(f"{stem}{suffix}.{ext}")
+            headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded}"
+        return Response(content=r.content, media_type=ct, headers=headers)
+
     @router.post(
         "/api/v1/omr/jobs/{job_id}/save-private",
         tags=["OMR"],

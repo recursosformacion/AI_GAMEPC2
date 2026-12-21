@@ -404,6 +404,46 @@ export function ConvertPdfPage() {
   const [savePrivateBusy, setSavePrivateBusy] = useState(false);
   const [uploadEditedBusy, setUploadEditedBusy] = useState(false);
   const [jobActionNotice, setJobActionNotice] = useState<string | null>(null);
+  const [audioParts, setAudioParts] = useState<Array<{ part_index: number; part_name: string; is_vocal: boolean; has_lyrics: boolean }> | null>(null);
+  const [audioPanelOpen, setAudioPanelOpen] = useState(false);
+  const [audioMode, setAudioMode] = useState<"tutti" | "focus" | "solo">("tutti");
+  const [audioPartIdx, setAudioPartIdx] = useState<number>(1);
+  const [audioUnrolled, setAudioUnrolled] = useState(false);
+  const [audioSrc, setAudioSrc] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+
+  const openAudioPanel = async (job: OmrJob) => {
+    setAudioPanelOpen((prev) => !prev);
+    if (audioParts !== null) return;
+    try {
+      const vtQs = job.view_token ? `?vt=${encodeURIComponent(job.view_token)}` : "";
+      const res = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio/parts${vtQs}`, {
+        headers: authHeaders(token),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.data?.parts) {
+        setAudioParts(json.data.parts);
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const buildAudioUrl = (job: OmrJob, download = false) => {
+    const params = new URLSearchParams();
+    params.set("mode", audioMode);
+    if (audioMode !== "tutti") params.set("part_index", String(audioPartIdx));
+    params.set("unrolled", audioUnrolled ? "true" : "false");
+    params.set("format", "mp3");
+    if (download) params.set("download", "1");
+    if (job.view_token) params.set("vt", job.view_token);
+    return `/api/v1/omr/jobs/${encodeURIComponent(job.job_id)}/audio?${params.toString()}`;
+  };
+
+  const handlePlayAudio = (job: OmrJob) => {
+    setAudioLoading(true);
+    setAudioSrc(`${buildAudioUrl(job, false)}&_t=${Date.now()}`);
+  };
 
   const handleLaunchDeepStudy = async (jobId: string) => {
     setError(null);
@@ -1044,7 +1084,84 @@ export function ConvertPdfPage() {
                   >
                     Adaptar a SATB / cámara / orquesta…
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => void openAudioPanel(activeJob)}
+                    className="rounded-lg border border-purple-600 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-900 hover:bg-purple-100"
+                  >
+                    ♫ Escuchar voces / pistas de ensayo
+                  </button>
                 </div>
+
+                {audioPanelOpen ? (
+                  <div className="space-y-2 rounded-lg border border-purple-200 bg-purple-50/50 p-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-purple-950">Síntesis vocal con letra (ensayo coral):</strong>
+                      <select
+                        value={audioMode}
+                        onChange={(e) => setAudioMode(e.target.value as "tutti" | "focus" | "solo")}
+                        className="rounded border border-purple-300 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="tutti">Tutti (todas las voces)</option>
+                        <option value="focus">Voz destacada + coro de fondo</option>
+                        <option value="solo">Solo una voz</option>
+                      </select>
+                      {audioMode !== "tutti" ? (
+                        <select
+                          value={audioPartIdx}
+                          onChange={(e) => setAudioPartIdx(Number(e.target.value))}
+                          className="rounded border border-purple-300 bg-white px-2 py-1 text-xs"
+                        >
+                          {(audioParts ?? [{ part_index: 1, part_name: "Parte 1" }]).map((p) => (
+                            <option key={p.part_index} value={p.part_index}>
+                              {p.part_name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                      <label className="flex items-center gap-1 text-purple-950">
+                        <input
+                          type="checkbox"
+                          checked={audioUnrolled}
+                          onChange={(e) => setAudioUnrolled(e.target.checked)}
+                        />
+                        Entera (sin saltos)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handlePlayAudio(activeJob)}
+                        className="rounded-lg bg-purple-700 px-3 py-1 font-semibold text-white hover:bg-purple-800"
+                      >
+                        ▶ Generar y escuchar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadDirectOrBlob(
+                            buildAudioUrl(activeJob, true),
+                            "audio/mpeg",
+                            `${activeJob.filename.replace(/\.pdf$/i, "")}_${audioMode}.mp3`,
+                          )
+                        }
+                        className="rounded-lg border border-purple-400 bg-white px-3 py-1 font-semibold text-purple-900 hover:bg-purple-100"
+                      >
+                        Descargar MP3
+                      </button>
+                    </div>
+                    {audioLoading ? <p className="text-purple-800">Sintetizando voces con letra…</p> : null}
+                    {audioSrc ? (
+                      <audio
+                        key={audioSrc}
+                        controls
+                        autoPlay
+                        src={audioSrc}
+                        onCanPlay={() => setAudioLoading(false)}
+                        onError={() => setAudioLoading(false)}
+                        className="w-full"
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {/* Fila 4: Guardar / Compartir (solo usuarios logueados) */}
                 {user ? (
