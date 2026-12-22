@@ -10,6 +10,7 @@
 import { create } from "zustand";
 import { authClient, type UserProfile } from "../api/AuthClient";
 import { apiClient } from "../api/ApiClient";
+import { ApiError } from "../api/errors";
 import type { FrontendUser } from "../api/types";
 
 const REFRESH_KEY = "osap.refresh_token";
@@ -274,12 +275,20 @@ export const useAuth = create<AuthState>((set, get) => ({
       return refreshInFlight;
     }
     refreshInFlight = (async () => {
-      const refreshToken = get().refreshToken;
+      // Leer siempre el refresh_token más reciente de localStorage por si otra pestaña
+      // lo rotó recientemente (evita falsos 401 multi-pestaña).
+      const refreshToken = localStorage.getItem(REFRESH_KEY) || get().refreshToken;
       if (!refreshToken) {
-        get().logout();
+        clearRefresh();
+        set({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
         return false;
       }
-      set({ status: "refreshing" });
+      // Solo marcar "refreshing" si todavía no estamos autenticados (carga inicial),
+      // evitando que la UI parpadee a visitante durante renovaciones en segundo plano.
+      const wasAuthenticated = get().accessToken !== null && get().user !== null;
+      if (!wasAuthenticated) {
+        set({ status: "refreshing" });
+      }
       try {
         const session = await authClient.refresh(refreshToken);
         // Si la sesión venció mientras la petición estaba en curso, no la resucitamos.
@@ -295,8 +304,42 @@ export const useAuth = create<AuthState>((set, get) => ({
         armRefresh();
         void get().refreshProfile();
         return true;
-      } catch {
-        get().logout();
+      } catch (err) {
+        // Si otra pestaña rotó el token mientras tanto, reintentar una vez con el nuevo.
+        const latest = localStorage.getItem(REFRESH_KEY);
+        if (latest && latest !== refreshToken) {
+          try {
+            const retrySession = await authClient.refresh(latest);
+            localStorage.setItem(REFRESH_KEY, retrySession.refresh_token);
+            set({
+              accessToken: retrySession.access_token,
+              refreshToken: retrySession.refresh_token,
+              user: decodeUser(retrySession.access_token),
+              status: "authenticated",
+            });
+            armRefresh();
+            void get().refreshProfile();
+            return true;
+          } catch {
+            // continuar al manejo estándar
+          }
+        }
+        // Un error transitorio de red o 5xx (p. ej. reinicio de servicio) NO debe cerrar
+        // sesión ni disparar /auth/sso/logout global.
+        const isAuthRejection =
+          err instanceof ApiError && (err.code === "UNAUTHORIZED" || err.code === "FORBIDDEN");
+        if (!isAuthRejection && wasAuthenticated) {
+          refreshTimer = setTimeout(() => {
+            void useAuth.getState().refreshSession();
+          }, 30_000);
+          return false;
+        }
+        // Token realmente rechazado (401): limpiar solo esta sesión local sin destruir
+        // la cookie SSO global de otros servicios (el SSO logout solo ocurre al pulsar Salir).
+        clearRefresh();
+        localStorage.removeItem(REFRESH_KEY);
+        localStorage.removeItem(LAST_ACTIVITY_KEY);
+        set({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
         return false;
       }
     })();
@@ -352,9 +395,22 @@ export const useAuth = create<AuthState>((set, get) => ({
     await get().refreshSession();
   },
 
-  isAuthenticated: () => get().status === "authenticated",
+  isAuthenticated: () => get().user !== null && get().accessToken !== null,
   isAdmin: () => (get().user?.roles ?? []).includes("admin"),
 }));
+
+// Sincronizar rotación de refresh_token entre pestañas del mismo origen.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (ev) => {
+    if (ev.key !== REFRESH_KEY) return;
+    if (ev.newValue) {
+      useAuth.setState({ refreshToken: ev.newValue });
+    } else if (useAuth.getState().user !== null) {
+      clearRefresh();
+      useAuth.setState({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
+    }
+  });
+}
 
 // ApiClient usa esta sesión para adjuntar el Bearer y para el refresh/retry ante 401.
 apiClient.setAuthHandler({

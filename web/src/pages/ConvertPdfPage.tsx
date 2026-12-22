@@ -287,6 +287,7 @@ export function ConvertPdfPage() {
 
   const user = useAuth((s) => s.user);
   const token = useAuth((s) => s.accessToken);
+  const authStatus = useAuth((s) => s.status);
 
   // Modo de origen superior y subpestaña del taller derecho
   const [sourceMode, setSourceMode] = useState<"pdf" | "musicxml">("pdf");
@@ -530,8 +531,9 @@ export function ConvertPdfPage() {
   }, [token]);
 
   useEffect(() => {
+    if (authStatus === "refreshing") return;
     void loadStatusAndJobs();
-  }, [loadStatusAndJobs]);
+  }, [authStatus, loadStatusAndJobs]);
 
   // Cargar revisión musical al abrir la pestaña "✓ Revisar partitura"
   useEffect(() => {
