@@ -83,18 +83,20 @@ servicio por un `ImportError` en el arranque.
 > **Regla de seguridad:** nunca pegar ni commitear tokens, claves ni contraseñas en el repo.
 > Documentar aquí únicamente **dónde** residen y qué herramienta/script los usa.
 
+- **Referencia maestra local de credenciales (fuera de Git)**:
+  - `D:\Proyectos\AI_OSAP\_backups\CREDENCIALES_MAPA.md` (mapa completo de ubicaciones en local y en `RemoteIA`).
+  - `D:\Proyectos\AI_OSAP\_backups\ROTACION_CLAVES_2026-11-09.env` (Google/GitHub OAuth, Cloudflare API `CLOUDFLARE_API_TOKEN_NEW`, R2, PayPal, Gemini 4 claves, OpenAI, YouTube, SMTP).
+  - `D:\Proyectos\AI_OSAP\_backups\secrets-20261109.txt` y `pass_osap.txt` (usuarios/claves MariaDB y servicios).
 - **Google Search Console (`openmusicrepository.com`, `app.`, `chorus.`)**:
   - Sesión activa en el navegador Chrome local → usar el subagente `browser` sobre
     `https://search.google.com/search-console` para enviar sitemaps, inspeccionar URLs y
     solicitar indexación.
-  - Si se configura un JSON de Service Account en el futuro, guardarlo fuera de Git (p. ej.
-    `%LOCALAPPDATA%\osap-dev\gsc-service-account.json` en local o `/etc/osap/` en `RemoteIA`).
+- **Cloudflare API**:
+  - Token en `D:\Proyectos\AI_OSAP\_backups\ROTACION_CLAVES_2026-11-09.env` (`CLOUDFLARE_API_TOKEN_NEW`); R2 en `osap-storage/config*.yaml`.
 - **IndexNow (Bing / Yandex / buscadores IA)**:
   - `script/indexnow.py` (verificación en `web/public/osap-indexnow-2026.txt`).
-- **APIs de IA (Gemini / Groq)** para enriquecimiento:
-  - Variables de entorno en los servicios systemd de `RemoteIA` (`/etc/systemd/system/osap-ai-enrich.service` y `osap-enrich-*.service`).
-- **Cloudflare**:
-  - Si se guarda un API Token local/remoto, ubicarlo en `%LOCALAPPDATA%\osap-dev\cloudflare-token.txt` (local) o `/etc/osap/` (producción), nunca en `osap.toml` versionado.
+- **APIs de IA (Gemini / Groq / OpenAI)** y **YouTube**:
+  - En `RemoteIA`: `/etc/openmusicrepository/*.env`, `osap-storage/secrets/gemini.prod.key`, `/opt/osap-videos/.env` (`YOUTUBE_API_KEY`) y `/etc/systemd/system/osap-ai-enrich.service`.
 
 
 
