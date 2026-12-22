@@ -68,6 +68,7 @@ export interface CreativeProposal {
 interface CreativeArrangerPanelProps {
   activeJobId: string;
   activeFilename: string;
+  activeViewToken?: string;
   onOpenProposalInStudio: (proposal: CreativeProposal, tab: "files" | "audio") => void;
   onOpenMuseEncore: (jobId: string, viewToken?: string) => void;
   onDownloadProposal: (jobId: string, filename: string, viewToken?: string) => void;
@@ -103,6 +104,7 @@ const VARIANT_OPTIONS = [
 export function CreativeArrangerPanel({
   activeJobId,
   activeFilename,
+  activeViewToken,
   onOpenProposalInStudio,
   onOpenMuseEncore,
   onDownloadProposal,
@@ -157,6 +159,7 @@ export function CreativeArrangerPanel({
 
     const fd = new FormData();
     fd.append("job_id", activeJobId);
+    if (activeViewToken) fd.append("view_token", activeViewToken);
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -179,7 +182,7 @@ export function CreativeArrangerPanel({
     return () => {
       cancelled = true;
     };
-  }, [activeJobId, token]);
+  }, [activeJobId, activeViewToken, token]);
 
   const toggleVariant = (id: string) => {
     setSelectedVariants((prev) => {
@@ -196,6 +199,7 @@ export function CreativeArrangerPanel({
     try {
       const fd = new FormData();
       fd.append("job_id", activeJobId);
+      if (activeViewToken) fd.append("view_token", activeViewToken);
       fd.append("template_id", templateId);
       fd.append("movement_level", movementLevel);
       fd.append("transpose_semitones", String(transpose));
@@ -284,10 +288,14 @@ export function CreativeArrangerPanel({
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token}`;
+      const viewTokens: Record<string, string> = {};
+      for (const p of proposals) {
+        if (p.job_id && p.view_token) viewTokens[p.job_id] = p.view_token;
+      }
       const r = await fetch("/api/v1/omr/arrange/creative/bundle", {
         method: "POST",
         headers,
-        body: JSON.stringify({ job_ids: ids }),
+        body: JSON.stringify({ job_ids: ids, view_tokens: viewTokens }),
       });
       if (!r.ok) throw new Error("No se pudo empaquetar las propuestas.");
       const blob = await r.blob();

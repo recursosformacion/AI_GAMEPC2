@@ -488,29 +488,39 @@ export function ConvertPdfPage() {
           });
         }
       } else {
-        // Usuario anónimo: mostrar únicamente su propio historial anónimo local (nunca trabajos de sesiones autenticadas)
+        // Usuario anónimo: mostrar únicamente su propio historial anónimo local accesible
         const cached = readLocalJobs();
-        setJobs(cached);
         if (cached.length === 0) {
+          setJobs([]);
           setActiveJob(null);
         } else {
-          const savedId = readLocalActiveId();
-          const target = cached.find((j) => j.job_id === savedId) ?? cached[0];
-          if (target) {
-            setActiveJob(target);
-            try {
-              const r = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(target.job_id)}`);
-              if (r.ok) {
-                const j = await r.json();
-                if (j?.data) {
-                  const fresh = j.data as OmrJob;
-                  setActiveJob(fresh);
-                  setJobs((prev) => [fresh, ...prev.filter((x) => x.job_id !== fresh.job_id)]);
+          // Verificar acceso real en paralelo y descartar jobs de sesiones cerradas (403/404)
+          const verified = await Promise.all(
+            cached.map(async (item) => {
+              try {
+                const r = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(item.job_id)}`);
+                if (r.status === 403 || r.status === 404) return null;
+                if (r.ok) {
+                  const j = await r.json();
+                  if (j?.data) return j.data as OmrJob;
                 }
+                return item;
+              } catch {
+                return item;
               }
-            } catch {
-              /* mantener copia local */
-            }
+            }),
+          );
+          const validJobs = verified.filter((x): x is OmrJob => x !== null);
+          writeLocalJobs(validJobs);
+          setJobs(validJobs);
+          if (validJobs.length === 0) {
+            writeLocalActiveId(null);
+            setActiveJob(null);
+          } else {
+            const savedId = readLocalActiveId();
+            const target = validJobs.find((j) => j.job_id === savedId) ?? validJobs[0] ?? null;
+            setActiveJob(target);
+            writeLocalActiveId(target ? target.job_id : null);
           }
         }
       }
@@ -2490,6 +2500,7 @@ export function ConvertPdfPage() {
                         <CreativeArrangerPanel
                           activeJobId={activeJob.job_id}
                           activeFilename={activeJob.filename}
+                          activeViewToken={activeJob.view_token}
                           onOpenMuseEncore={(jid, vtok) =>
                             openInMuseEncore(jid, undefined, vtok, false)
                           }

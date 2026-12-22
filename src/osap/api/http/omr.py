@@ -1480,6 +1480,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
     async def omr_creative_diagnose(
         response: Response,
         job_id: Annotated[str | None, Form()] = None,
+        view_token: Annotated[str | None, Form()] = None,
         file: Annotated[UploadFile | None, File()] = None,
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
@@ -1492,7 +1493,8 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             job = store.get_job(job_id)
             if job is None:
                 return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
-            if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            valid_vt = _verify_omr_view_token(job_id, view_token)
+            if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
                 return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
             src_filename = f"{Path(str(job['filename'])).stem}.musicxml"
             try:
@@ -1535,6 +1537,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             "bloque_limpio,antifonal,rotatoria_colchon,contramelodia_imitacion,ostinato_ritmico"
         ),
         job_id: Annotated[str | None, Form()] = None,
+        view_token: Annotated[str | None, Form()] = None,
         file: Annotated[UploadFile | None, File()] = None,
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
@@ -1549,7 +1552,8 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             job = store.get_job(job_id)
             if job is None:
                 return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
-            if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            valid_vt = _verify_omr_view_token(job_id, view_token)
+            if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
                 return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
             src_filename = f"{Path(str(job['filename'])).stem}.musicxml"
             try:
@@ -1653,6 +1657,8 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         except Exception:
             body = {}
         job_ids = body.get("job_ids") if isinstance(body, dict) else None
+        raw_vt = body.get("view_tokens") if isinstance(body, dict) else None
+        view_tokens = raw_vt if isinstance(raw_vt, dict) else {}
         if not isinstance(job_ids, list) or not job_ids:
             return ctx.fail(422, response, "PAYLOAD_REQUIRED", "Indica al menos una propuesta (job_ids).")
 
@@ -1671,7 +1677,8 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                 job = store.get_job(jid)
                 if job is None:
                     continue
-                if not is_admin and job["user_id"] and job["user_id"] != user_id:
+                valid_vt = _verify_omr_view_token(jid, view_tokens.get(jid))
+                if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
                     continue
                 try:
                     up_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{jid}/musicxml", timeout=20)
