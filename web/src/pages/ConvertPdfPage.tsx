@@ -371,6 +371,7 @@ export function ConvertPdfPage() {
   const [scoreSvgLoading, setScoreSvgLoading] = useState(false);
   const [showSyncScore, setShowSyncScore] = useState(true);
   const [scoreLayout, setScoreLayout] = useState<"ribbon" | "pages">("ribbon");
+  const [jumpMeasureInput, setJumpMeasureInput] = useState("");
   const [cursorStyle, setCursorStyle] = useState<{ left: number; top: number; height: number; visible: boolean }>({
     left: 0,
     top: 0,
@@ -2774,29 +2775,69 @@ export function ConvertPdfPage() {
                             Ver partitura sincronizada
                           </label>
                           {showSyncScore ? (
-                            <div className="inline-flex rounded-md border border-osap-border bg-osap-bg p-0.5 text-[11px]">
-                              <button
-                                type="button"
-                                onClick={() => setScoreLayout("ribbon")}
-                                className={`rounded px-2 py-0.5 font-medium transition ${
-                                  scoreLayout === "ribbon"
-                                    ? "bg-purple-600 text-white"
-                                    : "text-osap-muted hover:text-osap-ink"
-                                }`}
-                              >
-                                Continuo (←)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setScoreLayout("pages")}
-                                className={`rounded px-2 py-0.5 font-medium transition ${
-                                  scoreLayout === "pages"
-                                    ? "bg-purple-600 text-white"
-                                    : "text-osap-muted hover:text-osap-ink"
-                                }`}
-                              >
-                                Páginas
-                              </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="inline-flex rounded-md border border-osap-border bg-osap-bg p-0.5 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setScoreLayout("ribbon")}
+                                  className={`rounded px-2 py-0.5 font-medium transition ${
+                                    scoreLayout === "ribbon"
+                                      ? "bg-purple-600 text-white"
+                                      : "text-osap-muted hover:text-osap-ink"
+                                  }`}
+                                >
+                                  Continuo (←)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setScoreLayout("pages")}
+                                  className={`rounded px-2 py-0.5 font-medium transition ${
+                                    scoreLayout === "pages"
+                                      ? "bg-purple-600 text-white"
+                                      : "text-osap-muted hover:text-osap-ink"
+                                  }`}
+                                >
+                                  Páginas
+                                </button>
+                              </div>
+                              {scoreSvg && scoreSvg.measures.length > 0 ? (
+                                <div className="inline-flex items-center gap-1 text-[11px]">
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={scoreSvg.measures[scoreSvg.measures.length - 1]?.number ?? 999}
+                                    value={jumpMeasureInput}
+                                    onChange={(e) => setJumpMeasureInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        const num = parseInt(jumpMeasureInput, 10);
+                                        const target = scoreSvg.measures.find((x) => x.number === num);
+                                        if (target && audioRef.current) {
+                                          audioRef.current.currentTime = target.start_s;
+                                          setCurrentMeasureNum(target.number);
+                                        }
+                                      }
+                                    }}
+                                    placeholder="Compás…"
+                                    className="w-20 rounded border border-osap-border bg-osap-bg px-2 py-0.5 text-[11px] text-osap-ink"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const num = parseInt(jumpMeasureInput, 10);
+                                      const target = scoreSvg.measures.find((x) => x.number === num);
+                                      if (target && audioRef.current) {
+                                        audioRef.current.currentTime = target.start_s;
+                                        setCurrentMeasureNum(target.number);
+                                      }
+                                    }}
+                                    className="rounded border border-osap-border bg-osap-bg px-2 py-0.5 font-semibold text-osap-ink hover:border-purple-500"
+                                  >
+                                    Ir
+                                  </button>
+                                </div>
+                              ) : null}
                             </div>
                           ) : null}
                           {currentMeasureNum ? (
