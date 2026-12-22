@@ -141,9 +141,9 @@ Véase [Matriz M2M](m2m-service-matrix.md).
 
 - Entorno local, Apache, build y arranque: [dev-environment.md](dev-environment.md).
 - Versiones y clasificación A/B/C: [versioning.md](versioning.md).
-- Scripts: [scripts.md](scripts.md), pendiente de depurar referencias históricas.
-- Configuración: [configuration-v1.md](../configuration-v1.md), pendiente de contrastar cada clave con el código actual.
-- Persistencia de API: [osap-api-database.md](../osap-api-database.md), pendiente de auditoría integral de tablas y migraciones.
+- Scripts: [scripts.md](scripts.md).
+- Configuración: [configuration-current.md](configuration-current.md).
+- Persistencia de API: [database-current.md](database-current.md); el antiguo snapshot parcial está archivado en [docs/OLD/legacy/osap-api-database.md](../OLD/legacy/osap-api-database.md).
 
 No ejecutar una migración por el mero hecho de que aparezca documentada. Antes de cualquier operación de producción hay que identificar la base de datos efectiva, revisar backup, migraciones aplicadas y rollback.
 

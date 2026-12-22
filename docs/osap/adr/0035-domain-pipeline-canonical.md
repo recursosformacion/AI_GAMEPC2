@@ -3,7 +3,7 @@
 ## Estado
 
 Aceptado (2026-09-09). Registra las decisiones D1/D2/D3 tomadas tras la auditoría
-`docs/osap/code-audit-2026.md` (Anexo B).
+`docs/OLD/audits/code-audit-2026.md` (Anexo B).
 
 ## Contexto
 
@@ -71,5 +71,5 @@ FastAPI solapadas, y `DefaultKnowledgeMiner`/`DefaultKnowledgeCollector` nunca s
 
 ## Plan de ejecución
 
-Ver `docs/osap/code-audit-2026.md`, Anexo B (fases F0→F5). El diseño del puente
-sesión↔V2.1 (espiga F3) está en `docs/osap/v21-session-bridge-design.md`.
+Ver `docs/OLD/audits/code-audit-2026.md`, Anexo B (fases F0→F5). El diseño del puente
+sesión↔V2.1 (espiga F3) está en `docs/OLD/legacy/v21-session-bridge-design.md`.

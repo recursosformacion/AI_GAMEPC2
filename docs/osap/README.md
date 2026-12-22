@@ -1,85 +1,115 @@
 # Índice de documentación de OSAP API
 
-**Revisión:** 2026-11-24.  
+**Revisión:** 2026-12-22.  
 **Repositorio:** recursosformacion/AI_GAMEPC2 (OSAP API y cliente web).  
-**Estado:** índice de trabajo; los documentos marcados como PLAN, AUDITORÍA o HISTÓRICO no describen necesariamente producción.
+**Estado:** índice de trabajo. Los documentos marcados como PLAN, AUDITORÍA o HISTÓRICO no describen necesariamente producción.
 
-## 1. Documentación vigente y operativa
+> La documentación histórica y obsoleta ya no se mezcla con la vigente: está archivada en [`docs/OLD/`](../OLD/README.md), con subcarpetas por generación (`v1/`, `v2/`, `v3/`), legado (`legacy/`) y auditorías (`audits/`).
+
+## 1. Imprescindible (operación y desarrollo)
 
 | Documento | Uso | Estado |
 |---|---|---|
 | [Entorno de desarrollo](dev-environment.md) | Apache/XAMPP, build SPA + SSR, Node 3000, uvicorn y servicios locales | VIGENTE |
 | [Versionado](versioning.md) | Clasificación A/B/C, coherencia de versiones y reglas de publicación | VIGENTE |
-| [Scripts](scripts.md) | Inventario y precauciones de scripts de API | VIGENTE, inventario en script/README.md |
-| [Matriz M2M](m2m-service-matrix.md) | Clientes, audiencias y scopes entre servicios | VIGENTE CON CONFIGURACIÓN DE PRODUCCIÓN PENDIENTE DE VERIFICAR |
-| [Base de datos actual](database-current.md) | Propiedad de datos y exportación de inventario físico de solo lectura | VIGENTE, inventario pendiente |
-| [Snapshot de BD 2026-09-06](../osap-api-database.md) | Selección parcial de tablas y conteos | HISTÓRICO / PARCIAL |
+| [Scripts](scripts.md) | Inventario y precauciones de todos los scripts de `script/` (sin `oneoff/`) | VIGENTE |
+| [Arquitectura actual](current-architecture.md) | Arquitectura implementada de la línea 6.x y límites de servicios | VIGENTE |
+| [Mapa de rutas API](api-route-map.md) | Routers, familias de endpoints, aliases SEO y rutas públicas | VIGENTE |
 | [Configuración actual](configuration-current.md) | Loader, precedencia, OIDC, M2M e integraciones | VIGENTE |
-| [Configuración v1](../configuration-v1.md) | Aviso de retirada que enlaza a la guía actual | RETIRADO |
+| [Base de datos actual](database-current.md) | Propiedad de datos y exportación de inventario en solo lectura | VIGENTE, inventario pendiente |
+| [Matriz M2M](m2m-service-matrix.md) | Clientes, audiencias y scopes entre servicios | VIGENTE con configuración a verificar en producción |
+| [Contrato de autenticación](authentication-contract.md) | Identidad, sesión, tokens y delegación | VIGENTE |
+| [Contrato de handoff](handoff-contract.md) | Reglas de handoff administrativo entre OSAP y paneles | VIGENTE |
+| [Checklist de despliegue de auth](deployment-auth-checklist.md) | Comprobaciones previas al despliegue de autenticación | VIGENTE |
+| [Mantenimiento](maintenance.md) | Activación, modo 503 y revisión | VIGENTE |
+| [Checklist de verificación manual](manual-verification-checklist.md) | Pruebas de cuenta y operaciones internas con límites de escritura | VIGENTE |
+| [Pendientes 2026-12-22](pendientes-2026-12-22.md) | Estado de las mejoras OMR y checklist de despliegue pendiente | VIGENTE |
 
-## 2. Arquitectura y contratos actuales
+## 2. OMR y MusicXML
 
-- [Arquitectura actual 6.x](current-architecture.md) — VIGENTE, contrastada con el código y los contratos de la línea 6.x.
-- [Mapa de rutas API](api-route-map.md) — VIGENTE, familias de routers, endpoints de referencia y aliases SEO.
-- [Auditoría funcional de producción 2026-11-24](auditoria-produccion-web-2026-11-24.md) — revisión pública, versión visible, diferencia del manual servido y comprobaciones pendientes de cuenta.
-- [Auditoría del índice 2026-11-24](auditoria-index-2026-11-24.md) — incidencia confirmada de una representación IDP 2 asociada a IDP 3; reparación de datos pendiente de traza de solo lectura.
-- [Auditoría general 2026-11-24](auditoria-general-2026-11-24.md) — cambios de código y documentación, verificaciones y pendientes.
+| Documento | Uso | Estado |
+|---|---|---|
+| [Integración Web OMR ↔ `osap-omr` ↔ MuseEncore](omr-web-integration.md) | Taller OMR: conversión, carga directa MusicXML, revisor en 4 capas, comparador/corrector, ensayo FluidSynth + Verovio, MP4/ZIP y aportación | VIGENTE |
+| [Validación MusicXML](musicxml-validation.md) | Qué detecta el validador y sus límites | VIGENTE |
+| [Validación del pipeline de partituras](score-pipeline-validation.md) | Trazabilidad y validación de adquisición de partituras | VIGENTE |
+| [Resolución de compositor](composer-resolution.md) | Identidad de compositor y reglas de resolución | VIGENTE |
 
-La arquitectura vigente describe el código de la línea 6.x: React SPA + Node SSR para páginas públicas, backend FastAPI, índice federado e integración autenticada con Auth, Storage y Support.
+## 3. Búsqueda, catálogo y enriquecimiento
 
-El documento [Architecture Book V2.2](v2/osap-architecture-book.md) es **HISTÓRICO** y no describe la arquitectura desplegada. Los documentos antiguos de v1/ y v2/ se conservan para trazabilidad; los documentos de otras generaciones deben clasificarse individualmente antes de reutilizarlos. La fuente de verdad de la línea actual es current-architecture.md y el código.
+| Documento | Uso | Estado |
+|---|---|---|
+| [Plan de enriquecimiento de fichas](plan-enriquecimiento.md) | Estado y siguiente paso técnico de personas y obras | VIGENTE |
+| [Enriquecimiento multifuente](enriquecimiento-multifuente.md) | Conector Wikidata, staging, CLI e IIIF | VIGENTE (fases 2-5 propuestas) |
+| [Evolución del índice de búsqueda](search-index-evolution.md) | Diseño del índice local de obras | VIGENTE |
+| [Personas: limpieza y re-enlace OMR](persons-cleaning-and-omr-relink.md) | Reglas de limpieza de personas y re-enlace | DISEÑO |
+| [Mapeo persons nueva BD](persons-newdb-mapping.md) | Adaptación de `persons` / roles a Storage v2 | DISEÑO |
+| [Capa Provider v1.3](providers-layer.md) | Arquitectura declarativa de proveedores | SNAPSHOT HISTÓRICO (contrastar con código) |
+| [Modelo canónico de ensembles](ensemble-canonical-model.md) | Formaciones vocales y su uso en representaciones | PROPUESTA |
+| [Resolución de obras](works-resolution.md) | Resolución en lote de obras | PROPUESTA |
+| [Contratos de resolución v1](resolution-contracts-v1.md) | HTTP + esquema SQL de resolución | DISEÑO |
+| [Resolution Store v1](resolution-store-v1.md) | Modelo de datos y persistencia de resolución | DISEÑO |
+| [Contrato de revisión de atribuciones](work-attribution-review-contract.md) | Revisión humana de atribuciones e identidades | VIGENTE / cerrado |
+| [Analítica de uso](usage-analytics-design.md) | Diseño de estadísticas de uso y proveedores | DISEÑO + F-A implementada |
 
-No usar el antiguo libro V2.2 como descripción de la arquitectura desplegada.
+## 4. Servicios e integraciones
 
-## 3. Funcionalidades y operación
+| Documento | Uso | Estado |
+|---|---|---|
+| [Integración publicitaria](../ads-integration.md) | Fachada API, AdSlot, fallback y click-through | VIGENTE (producción a verificar) |
+| [Noticias](news-integration.md) | Integración con `ai_noticias` | VIGENTE |
+| [Boletín de noticias](news-digest.md) | Librería y cron del boletín | VIGENTE |
+| [Los Amigos](amigos.md) | Grupos, autorizaciones, agenda y artículos | VIGENTE |
+| [Separación OSAP–Chorus](chorus-separation.md) | Frontera arquitectónica entre OSAP y Chorus | VIGENTE (en preparación) |
+| [Licencias y retirada](licensing-and-takedown.md) | Licencias, alojamiento y takedown | VIGENTE |
+| [Patrocinadores](sponsors.md) | Espacios para anunciantes | VIGENTE |
+| [Separación Support](support-architecture-separation.md) | Diseño histórico de separación y Support | HISTÓRICO |
+| [Arquitectura Support](osap-support-architecture.md) | Propuesta previa a la implementación | HISTÓRICO |
+| [Decisiones Support](support-decisions.md) | ADR de dominio e implementación | ADR HISTÓRICO |
+| [Frontera frontend Support v1](support-frontend-boundary-v1.md) | Diseño previo a la extracción | HISTÓRICO |
+| [Diseño de reconocimientos Support](osap-support-recognitions-design.md) | Reconocimientos y contribuciones (ADR-015-017) | DISEÑO |
+| [Ecosistema de apoyo](support-ecosystem-architecture.md) | Análisis de sistema común de apoyo | ANÁLISIS |
+| [Suscripciones y comunidad](support-membership-architecture.md) | Análisis de sostenibilidad | ANÁLISIS |
+| [Fase 1 Support](support-phase1-support-page.md) | Preparación de comunidad | ANÁLISIS |
+| [Plan técnico Support](support-tech-plan.md) | Plan histórico previo a la implementación | HISTÓRICO |
+| [AI recoge YouTube](ai-recogeyoutube-integration-study.md) | Estudio inicial de integración YouTube | ESTUDIO |
+| [Aportaciones: migración](contributions-migration.md) | Migración de esquema de aportaciones (preparada, no ejecutada) | PLAN |
+| [Recursos aportados: diseño](contributions-resources-design.md) | Diseño de recursos de usuario | PROPUESTA |
+| [Organización post-subvención](organizacion-post-subvencion.md) | Backlog pendiente de financiación | PLAN |
 
-- [Los Amigos](amigos.md) — grupos, permisos de autoría y agenda.
-- [Noticias](news-integration.md) — integración con ai_noticias.
-- [Mantenimiento](maintenance.md) — activación, revisión y liberación.
-- [Plan de enriquecimiento de fichas](plan-enriquecimiento.md) — estado y siguiente paso técnico de personas y obras (cursor IMSLP, índice, CPDL/PDMX).
-- [Checklist funcional](manual-verification-checklist.md) — pruebas de cuenta y operaciones internas, con límites de escritura.
-- [Integración publicitaria](../ads-integration.md) — fachada API, AdSlot y click-through; código integrado, producción pendiente de verificar.
+## 5. Modelo V6 (planificación)
 
-## 4. Integración entre servicios
+Los documentos V6 describen la remodelación Work → Resource → File. No deben utilizarse para interpretar el esquema actual como si la migración ya estuviera ejecutada.
 
-- [Matriz M2M](m2m-service-matrix.md): contrato de llamadas y separación de credenciales.
-- Auth, Storage y Support mantienen sus runbooks, migraciones y configuración interna en sus repositorios respectivos.
-- La configuración real de producción solo se considera verificada después de comprobar el servicio desplegado y su comportamiento HTTP; el código y las plantillas no bastan.
+- [Modelo Work–Resource–File](v6-work-resource-model.md) — PLAN.
+- [Matriz de consumidores de Work](v6-work-field-consumer-matrix.md) — auditoría documental/propuesta.
+- [Contrato DTO e identidad](v6-work-dto-identity-contract.md) — propuesta no congelada.
+- [Espacio personal y aportaciones](v6-user-workspace-contributions.md) — especificación.
+- [Integración Storage e índice](v6-storage-integration-index.md) — especificación.
+- [Feed del índice](v6-index-feed.md) — especificación.
+- [Retirada de StorageLocations](v6-storage-locations-removal.md) — decisión V6.
+- [Auditoría de identidad y materiales](v6-api-material-identity-audit.md) — auditoría a contrastar.
 
-## 5. V6 — PLAN, todavía no implementado como modelo de producción
+## 6. Decisiones de arquitectura (ADR) e incidentes
 
-Los documentos siguientes describen la remodelación Work → Resource → File y sus impactos. No deben utilizarse para interpretar el esquema actual como si la migración ya estuviera ejecutada:
+- Carpeta `adr/`: registros de decisión de arquitectura, de [ADR-0000](adr/0000-project-objective.md) a [ADR-0037](adr/0037-web-maintenance-and-analytics.md). Una ADR registra una decisión en su contexto temporal; comprobar si ha sido sustituida por otra posterior.
+- Carpeta `incidents/`: informes de incidentes con fecha; válidos para el episodio descrito, no como diagnóstico actual (p. ej. [SSR 2026-10-22](incidents/2026-10-22-ssr-regression.md)).
 
-- [Modelo Work–Resource–File](v6-work-resource-model.md).
-- [Matriz de consumidores de Work](v6-work-field-consumer-matrix.md).
-- [Contrato DTO e identidad](v6-work-dto-identity-contract.md).
-- [Espacio personal y aportaciones](v6-user-workspace-contributions.md).
-- [Integración Storage e índice](v6-storage-integration-index.md).
-- [Feed del índice](v6-index-feed.md).
-- [Retirada de StorageLocations](v6-storage-locations-removal.md).
-- [Auditoría de identidad y materiales](v6-api-material-identity-audit.md).
+## 7. Documentación histórica y archivada
 
-La decisión de iniciar la implementación V6 requiere cerrar el inventario de columnas, consumidores, contratos, migración y validaciones. No se debe inferir que un documento de planificación autoriza escrituras o migraciones en producción.
+Todo el material superado se conserva en [`docs/OLD/`](../OLD/README.md):
 
-## 6. Auditorías, incidencias y documentación histórica
+- [`v1/`](../OLD/v1/): documentación de la generación V1 (API, arquitectura, datasets, frontend, jobs, pipeline, calidad, RFC/UI, y documentos `*-v1`).
+- [`v2/`](../OLD/v2/): libro de arquitectura V2.2 y diseños de la generación V2.
+- [`v3/`](../OLD/v3/): diseños de la generación V3.
+- [`legacy/`](../OLD/legacy/): investigaciones y documentos obsoletos (snapshots de BD, planes antiguos, sesiones, prompts).
+- [`audits/`](../OLD/audits/): auditorías, verificaciones de release, lanzamiento a producción y code audit históricos.
 
-- incidents/: informes de incidentes con fecha; válidos para el episodio descrito, no como diagnóstico actual.
-- old/: investigación histórica y documentación obsoleta.
-- adr/: decisiones de arquitectura. Una ADR registra una decisión en su contexto temporal; comprobar si ha sido sustituida por otra posterior.
-- [F4 — migración de búsqueda](f4-search-migration.md): registro de migración completada en septiembre de 2026; no es runbook.
-- [Capa Provider v1.3](providers-layer.md): snapshot de proveedores de agosto de 2026; no es inventario actual.
-- [F5 — deuda estructural](f5-structural-debt.md): auditoría read-only histórica de septiembre de 2026.
-- [Decisiones Support](support-decisions.md): ADR de dominio; implementación vigente en AI_osap-support.
-- [Frontera frontend Support v1](support-frontend-boundary-v1.md): diseño pre-extracción histórico.
-- v1/, v2/, v3/: documentación de versiones anteriores, en proceso de clasificación como histórica.
+## 8. Manual público y otros documentos
 
-## 7. Manual público
+- [Manual de usuario](../../web/public/manual/es/index.html): el castellano es el texto maestro; las traducciones se revisan después de cerrar el español.
+- [Índice general de documentación](../README.md).
 
-El manual de usuario vive en web/public/manual/. El castellano es el texto maestro. La revisión debe contrastar cada instrucción con la interfaz actual y las operaciones reales; las traducciones no se consideran correctas solo por existir.
-
-Los documentos que no están enlazados en este índice permanecen pendientes de clasificación; no son fuente de verdad para el comportamiento 6.x ni para operaciones de producción.
-
-## 8. Regla de actualización
+## 9. Regla de actualización
 
 Cuando cambie una funcionalidad:
 

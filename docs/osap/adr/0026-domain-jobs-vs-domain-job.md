@@ -7,7 +7,7 @@ Aceptado. Documenta la coexistencia tras la implementación de V2.2.c.
 ## Principios
 
 - **`domain.jobs` es la arquitectura de Jobs de V2.2** (el modelo del diseño
-  `docs/osap/v2/jobs-design.md`): `IJob`, `JobContext`, `JobResult`, `JobStatus`,
+  `docs/OLD/v2/jobs-design.md`): `IJob`, `JobContext`, `JobResult`, `JobStatus`,
   `JobEvent*`.
 - **`domain.job` es compatibilidad con el runtime legado** (el `InMemoryJobEngine` de
   V2.0): `Job`, `JobResult`, `JobState`, `JobSubmission`.
