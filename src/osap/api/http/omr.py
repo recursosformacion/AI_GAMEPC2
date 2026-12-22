@@ -1273,10 +1273,11 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         try:
             r = requests.get(f"{_OMR_SERVICE_URL}/v1/arrange/presets", timeout=5)
             if r.status_code == 200:
-                return ctx.ok({"presets": r.json().get("presets", [])})
+                payload = r.json()
+                return ctx.ok({"presets": payload.get("presets", []), "styles": payload.get("styles", [])})
         except requests.RequestException:
             pass
-        return ctx.ok({"presets": []})
+        return ctx.ok({"presets": [], "styles": []})
 
     @router.post(
         "/api/v1/omr/arrange",
@@ -1288,6 +1289,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         response: Response,
         preset: Annotated[str, Form()] = "satb",
         transpose_semitones: Annotated[int, Form()] = 0,
+        style: Annotated[str, Form()] = "classic",
         file: Annotated[UploadFile | None, File()] = None,
         job_id: Annotated[str | None, Form()] = None,
         authorization: str | None = Header(default=None),
@@ -1336,7 +1338,11 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             upstream = requests.post(
                 f"{_OMR_SERVICE_URL}/v1/arrange",
                 files={"file": (src_filename, xml_bytes, "application/vnd.recordare.musicxml+xml")},
-                data={"preset": preset, "transpose_semitones": str(transpose_semitones)},
+                data={
+                    "preset": preset,
+                    "transpose_semitones": str(transpose_semitones),
+                    "style": style,
+                },
                 timeout=120,
             )
         except requests.RequestException:

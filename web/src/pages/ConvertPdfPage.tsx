@@ -143,9 +143,34 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 const MODE_LABELS: Record<string, string> = {
   direct_4voice: "Extracción fiel de 4 voces",
+  expanded_3v: "Expansión 3→4 voces (conservando las 3 originales)",
+  expanded_2v: "Expansión 2→4 voces (conservando el dueto original)",
   extracted: "Armonía extraída del acompañamiento",
-  harmonized: "Armonización diatónica automática",
+  harmonized: "Armonización coral con ritmo armónico y cadencias",
 };
+
+const CHORAL_STYLE_OPTIONS = [
+  {
+    id: "classic",
+    label: "Coral clásico",
+    hint: "Homofónico · texto en las 4 voces · cadencias V7→I",
+  },
+  {
+    id: "melody_pad",
+    label: "Melodía + colchón (mm)",
+    hint: "Soprano con letra · C/T/B en acordes largos suaves",
+  },
+  {
+    id: "progressive",
+    label: "Dinámico por secciones",
+    hint: "Empieza a 2 voces → colchón → Tutti 4 voces al final",
+  },
+  {
+    id: "modal_open",
+    label: "Folk / Modal abierto",
+    hint: "Pedales en el Bajo · armonía diáfana tradicional/sacra",
+  },
+] as const;
 
 function authHeaders(token: string | null): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -258,6 +283,7 @@ export function ConvertPdfPage() {
   // Estado del adaptador multi-formación
   const [presets, setPresets] = useState<ArrangePreset[]>([]);
   const [arrangePreset, setArrangePreset] = useState<string>("satb");
+  const [arrangeStyle, setArrangeStyle] = useState<string>("classic");
   const [arrangeTranspose, setArrangeTranspose] = useState<number>(0);
   const [arrangeJobId, setArrangeJobId] = useState<string>(() => readLocalActiveId() ?? "");
   const [arrangeFile, setArrangeFile] = useState<File | null>(null);
@@ -865,6 +891,7 @@ export function ConvertPdfPage() {
       const fd = new FormData();
       fd.append("preset", arrangePreset);
       fd.append("transpose_semitones", String(arrangeTranspose));
+      fd.append("style", arrangeStyle);
       if (arrangeFile) {
         fd.append("file", arrangeFile);
       } else {
@@ -885,7 +912,10 @@ export function ConvertPdfPage() {
         : stripScoreExt(jobs.find((j) => j.job_id === targetJobId)?.filename ?? activeJob?.filename ?? "partitura");
       const transSuffix =
         arrangeTranspose !== 0 ? `_${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose}st` : "";
-      const outName = `${baseName}_${arrangePreset}${transSuffix}.musicxml`;
+      const styleMeta = CHORAL_STYLE_OPTIONS.find((s) => s.id === arrangeStyle);
+      const isChoral = ["satb", "satb_accomp", "ssa", "ttbb"].includes(arrangePreset);
+      const styleNote = isChoral && styleMeta ? ` · ${styleMeta.label}` : "";
+      const outName = `${baseName}_${arrangePreset}${isChoral && arrangeStyle !== "classic" ? `_${arrangeStyle}` : ""}${transSuffix}.musicxml`;
       const blob = new Blob([await res.arrayBuffer()], { type: "application/vnd.recordare.musicxml+xml" });
       const blobUrl = URL.createObjectURL(blob);
 
@@ -907,7 +937,7 @@ export function ConvertPdfPage() {
         setJobs((prev) => [adaptedJob!, ...prev.filter((j) => j.job_id !== adaptedJob!.job_id)]);
         setJobNote(
           adaptedJob.job_id,
-          `Adaptación: ${presetLabel}${arrangeTranspose !== 0 ? ` (${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose} st)` : ""}`,
+          `Borrador: ${presetLabel}${styleNote}${arrangeTranspose !== 0 ? ` (${arrangeTranspose > 0 ? `+${arrangeTranspose}` : arrangeTranspose} st)` : ""}`,
         );
       } else {
         setArrangeError(
@@ -2139,6 +2169,34 @@ export function ConvertPdfPage() {
                           </select>
                         </div>
                       </div>
+
+                      {["satb", "satb_accomp", "ssa", "ttbb"].includes(arrangePreset) ? (
+                        <div className="space-y-1.5">
+                          <span className="block font-medium text-osap-ink">
+                            Estilo del arreglo coral (borrador editable en MuseEncore)
+                          </span>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {CHORAL_STYLE_OPTIONS.map((st) => {
+                              const active = arrangeStyle === st.id;
+                              return (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  onClick={() => setArrangeStyle(st.id)}
+                                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                                    active
+                                      ? "border-osap-accent bg-osap-accent-soft/40 text-osap-ink"
+                                      : "border-osap-border bg-osap-bg text-osap-muted hover:border-osap-accent/60 hover:text-osap-ink"
+                                  }`}
+                                >
+                                  <div className="font-semibold text-osap-ink">{st.label}</div>
+                                  <div className="mt-0.5 text-[11px]">{st.hint}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
 
                       {arrangeError ? (
                         <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-red-700">
