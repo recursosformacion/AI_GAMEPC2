@@ -119,6 +119,29 @@ interface ScoreReviewFinding {
   detail: string;
 }
 
+interface ConfidenceMeasureCell {
+  part_index: number;
+  part_name: string;
+  measure: number;
+  level: "green" | "yellow" | "red";
+  optical: "green" | "yellow" | "red" | null;
+  optical_score: number | null;
+  rhythm: "green" | "yellow" | "red";
+  harmonic: "green" | "yellow" | "red";
+  reasons: string[];
+}
+
+interface ConfidenceMapData {
+  parts: Array<{ part_index: number; part_name: string; green: number; yellow: number; red: number }>;
+  counts: { green: number; yellow: number; red: number; total: number };
+  axes_summary: {
+    optical: { green: number; yellow: number; red: number; available: boolean };
+    rhythm: { green: number; yellow: number; red: number };
+    harmonic: { green: number; yellow: number; red: number };
+  };
+  measures: ConfidenceMeasureCell[];
+}
+
 interface ScoreReviewData {
   key: string;
   meter: string;
@@ -353,6 +376,9 @@ export function ConvertPdfPage() {
 
   // Revisión musical inteligente
   const [reviewData, setReviewData] = useState<ScoreReviewData | null>(null);
+  const [confidenceMap, setConfidenceMap] = useState<ConfidenceMapData | null>(null);
+  const [confidenceVoice, setConfidenceVoice] = useState<number | "all">("all");
+  const [selectedCellKey, setSelectedCellKey] = useState<string | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewClassical, setReviewClassical] = useState(false);
@@ -487,16 +513,31 @@ export function ConvertPdfPage() {
     const vtQs = activeJob.view_token ? `&vt=${encodeURIComponent(activeJob.view_token)}` : "";
     (async () => {
       try {
-        const res = await fetch(
-          `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/review?classical_counterpoint=${reviewClassical ? "true" : "false"}${vtQs}`,
-          { headers: authHeaders(token) },
-        );
+        const [res, cmapRes] = await Promise.all([
+          fetch(
+            `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/review?classical_counterpoint=${reviewClassical ? "true" : "false"}${vtQs}`,
+            { headers: authHeaders(token) },
+          ),
+          fetch(
+            `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/confidence-map?classical_counterpoint=${reviewClassical ? "true" : "false"}${vtQs}`,
+            { headers: authHeaders(token) },
+          ).catch(() => null),
+        ]);
         const json = await res.json().catch(() => null);
+        const cmapJson = cmapRes && cmapRes.ok ? await cmapRes.json().catch(() => null) : null;
         if (!cancelled) {
           if (res.ok && json?.data) {
             setReviewData(json.data as ScoreReviewData);
           } else {
             setReviewError(json?.error?.message ?? `No se pudo revisar la partitura (HTTP ${res.status}).`);
+          }
+          if (cmapJson?.data?.measures) {
+            const cm = cmapJson.data as ConfidenceMapData;
+            setConfidenceMap(cm);
+            const firstSusp = cm.measures.find((m) => m.level === "red") ?? cm.measures.find((m) => m.level === "yellow");
+            setSelectedCellKey(firstSusp ? `${firstSusp.part_index}:${firstSusp.measure}` : null);
+          } else {
+            setConfidenceMap(null);
           }
         }
       } catch {
@@ -2010,6 +2051,209 @@ export function ConvertPdfPage() {
                               </div>
                             </div>
                           </div>
+
+                          {/* Mapa de confianza de 3 ejes (óptico, rítmico, armónico) + navegación de sospechosos */}
+                          {confidenceMap && confidenceMap.measures.length > 0 ? (() => {
+                            const visibleParts =
+                              confidenceVoice === "all"
+                                ? confidenceMap.parts
+                                : confidenceMap.parts.filter((p) => p.part_index === confidenceVoice);
+                            const suspiciousList = confidenceMap.measures.filter(
+                              (m) =>
+                                m.level !== "green" &&
+                                (confidenceVoice === "all" || m.part_index === confidenceVoice),
+                            );
+                            const currentIdx = selectedCellKey
+                              ? suspiciousList.findIndex((m) => `${m.part_index}:${m.measure}` === selectedCellKey)
+                              : -1;
+                            const activeCell = selectedCellKey
+                              ? confidenceMap.measures.find((m) => `${m.part_index}:${m.measure}` === selectedCellKey) ?? null
+                              : null;
+
+                            const jumpSuspicious = (delta: number) => {
+                              if (suspiciousList.length === 0) return;
+                              const nextIdx =
+                                currentIdx < 0
+                                  ? 0
+                                  : (currentIdx + delta + suspiciousList.length) % suspiciousList.length;
+                              const target = suspiciousList[nextIdx];
+                              if (target) setSelectedCellKey(`${target.part_index}:${target.measure}`);
+                            };
+
+                            const dot = (lv: "green" | "yellow" | "red" | null) =>
+                              lv === "red" ? "🔴" : lv === "yellow" ? "🟡" : lv === "green" ? "🟢" : "⚪";
+
+                            return (
+                              <div className="space-y-2.5 rounded-lg border border-osap-border bg-osap-surface p-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <p className="font-semibold text-osap-ink">
+                                      Mapa de confianza por compás (3 ejes)
+                                    </p>
+                                    <p className="text-[11px] text-osap-muted">
+                                      🟢 {confidenceMap.counts.green} OK · 🟡 {confidenceMap.counts.yellow} revisar · 🔴{" "}
+                                      {confidenceMap.counts.red} probable error
+                                      {"  |  "}
+                                      {confidenceMap.axes_summary.optical.available
+                                        ? `Óptico 🔴${confidenceMap.axes_summary.optical.red} · `
+                                        : ""}
+                                      Rítmico 🔴{confidenceMap.axes_summary.rhythm.red} · Armónico 🔴
+                                      {confidenceMap.axes_summary.harmonic.red}
+                                    </p>
+                                  </div>
+                                  {suspiciousList.length > 0 ? (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => jumpSuspicious(-1)}
+                                        className="rounded-md border border-osap-border bg-osap-bg px-2 py-1 text-[11px] font-semibold text-osap-ink hover:border-osap-accent"
+                                      >
+                                        ←
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => jumpSuspicious(1)}
+                                        className="rounded-md bg-purple-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-purple-700"
+                                      >
+                                        Siguiente compás sospechoso ({currentIdx >= 0 ? `${currentIdx + 1}/${suspiciousList.length}` : suspiciousList.length}) →
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                      ✓ Todos los compases en verde
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Filtro por cuerda individual */}
+                                {confidenceMap.parts.length > 1 ? (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfidenceVoice("all")}
+                                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                        confidenceVoice === "all"
+                                          ? "bg-osap-accent text-white"
+                                          : "border border-osap-border bg-osap-bg text-osap-muted hover:text-osap-ink"
+                                      }`}
+                                    >
+                                      Todas las cuerdas
+                                    </button>
+                                    {confidenceMap.parts.map((p) => (
+                                      <button
+                                        key={p.part_index}
+                                        type="button"
+                                        onClick={() => setConfidenceVoice(p.part_index)}
+                                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                          confidenceVoice === p.part_index
+                                            ? "bg-osap-accent text-white"
+                                            : "border border-osap-border bg-osap-bg text-osap-muted hover:text-osap-ink"
+                                        }`}
+                                      >
+                                        {p.part_name}
+                                        {p.red > 0 ? ` 🔴${p.red}` : p.yellow > 0 ? ` 🟡${p.yellow}` : " 🟢"}
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : null}
+
+                                {/* Cuadrícula visual de confianza por cuerda */}
+                                <div className="max-h-[190px] space-y-1.5 overflow-auto pr-1">
+                                  {visibleParts.map((p) => {
+                                    const rowCells = confidenceMap.measures.filter((m) => m.part_index === p.part_index);
+                                    return (
+                                      <div key={p.part_index} className="flex items-start gap-2">
+                                        <span className="w-24 shrink-0 truncate pt-0.5 text-[11px] font-semibold text-osap-ink">
+                                          {p.part_name}
+                                        </span>
+                                        <div className="flex flex-wrap gap-1">
+                                          {rowCells.map((cell) => {
+                                            const key = `${cell.part_index}:${cell.measure}`;
+                                            const isSel = key === selectedCellKey;
+                                            const bg =
+                                              cell.level === "red"
+                                                ? "bg-red-500 text-white"
+                                                : cell.level === "yellow"
+                                                  ? "bg-amber-400 text-amber-950"
+                                                  : "bg-emerald-500/85 text-white";
+                                            return (
+                                              <button
+                                                key={key}
+                                                type="button"
+                                                onClick={() => setSelectedCellKey(key)}
+                                                title={`${cell.part_name} · Compás ${cell.measure}${cell.optical_score != null ? ` · Óptico ${cell.optical_score}%` : ""}${cell.reasons.length ? ` — ${cell.reasons[0]}` : " — OK"}`}
+                                                className={`flex h-5 min-w-[22px] items-center justify-center rounded px-1 text-[10px] font-bold transition ${bg} ${
+                                                  isSel ? "ring-2 ring-purple-700 ring-offset-1" : "opacity-90 hover:opacity-100"
+                                                }`}
+                                              >
+                                                {cell.measure}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+
+                                {/* Ficha del compás seleccionado */}
+                                {activeCell ? (
+                                  <div className="rounded-lg border border-purple-200 bg-purple-50/70 p-2.5 text-[11px]">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="font-semibold text-purple-950">
+                                        {dot(activeCell.level)} {activeCell.part_name} · Compás {activeCell.measure}
+                                      </span>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        {activeCell.optical !== null ? (
+                                          <span>
+                                            Óptico: {dot(activeCell.optical)}{" "}
+                                            <strong>{activeCell.optical_score ?? "—"}%</strong>
+                                          </span>
+                                        ) : null}
+                                        <span>Rítmico: {dot(activeCell.rhythm)}</span>
+                                        <span>Armónico: {dot(activeCell.harmonic)}</span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            openInMuseEncore(
+                                              activeJob.job_id,
+                                              activeJob.filename,
+                                              activeJob.view_token,
+                                              false,
+                                            )
+                                          }
+                                          className="font-semibold text-osap-accent hover:underline"
+                                        >
+                                          Corregir en MuseEncore ↗
+                                        </button>
+                                        {activeJob.summary?.visual_verification ? (
+                                          <a
+                                            href={`/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/visual-diff${activeJob.view_token ? `?vt=${encodeURIComponent(activeJob.view_token)}` : ""}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="font-semibold text-purple-700 hover:underline"
+                                          >
+                                            Ver Diff ↗
+                                          </a>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                    {activeCell.reasons.length > 0 ? (
+                                      <ul className="mt-1 list-disc pl-4 text-purple-900">
+                                        {activeCell.reasons.map((r, ri) => (
+                                          <li key={ri}>{r}</li>
+                                        ))}
+                                      </ul>
+                                    ) : (
+                                      <p className="mt-0.5 text-emerald-800">
+                                        Sin incidencias ópticas, rítmicas ni armónicas en este compás.
+                                      </p>
+                                    )}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })() : null}
 
                           {/* Filtros de hallazgos */}
                           <div className="flex flex-wrap items-center gap-1.5">

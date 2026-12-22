@@ -1016,6 +1016,38 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         return ctx.ok(r.json())
 
     @router.get(
+        "/api/v1/omr/jobs/{job_id}/confidence-map",
+        tags=["OMR"],
+        summary="Devuelve el mapa de confianza por compás y voz en 3 ejes (óptico, rítmico, armónico)",
+        response_model=None,
+    )
+    def omr_get_confidence_map(
+        job_id: str,
+        response: Response,
+        classical_counterpoint: bool = Query(default=False),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        try:
+            r = requests.get(
+                f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/confidence-map",
+                params={"classical_counterpoint": "true" if classical_counterpoint else "false"},
+                timeout=30,
+            )
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo cargar el mapa de confianza.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "El mapa de confianza aún no está disponible.")
+        return ctx.ok(r.json())
+
+    @router.get(
         "/api/v1/omr/jobs/{job_id}/video",
         tags=["OMR"],
         summary="Genera un vídeo MP4 HD con partitura completa sincronizada, voz resaltada y audio coral",
