@@ -1623,6 +1623,14 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                         user_id=user_id,
                         source_kind="creative_arrange",
                         filename=out_name,
+                        pages_spec=None,
+                        work_id=None,
+                        representation_id=None,
+                        publish_pdf_allowed=False,
+                        estimated_seconds=1,
+                    )
+                    store.update_job(
+                        child_job_id,
                         status="ready",
                         pages_total=1,
                         pages_done=1,
