@@ -160,8 +160,8 @@ interface ScoreReviewData {
   findings: ScoreReviewFinding[];
 }
 
-const LS_RECENT_KEY = "osap_omr_recent_jobs_v1";
-const LS_ACTIVE_KEY = "osap_omr_active_job_v1";
+const LS_RECENT_KEY = "osap_omr_recent_jobs_v2_anon";
+const LS_ACTIVE_KEY = "osap_omr_active_job_v2_anon";
 const LS_NOTES_KEY = "osap_omr_job_notes_v1";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -222,6 +222,9 @@ function stripScoreExt(name: string): string {
 
 function readLocalJobs(): OmrJob[] {
   try {
+    // Limpiar clave heredada compartida entre sesión autenticada y anónima
+    localStorage.removeItem("osap_omr_recent_jobs_v1");
+    localStorage.removeItem("osap_omr_active_job_v1");
     const raw = localStorage.getItem(LS_RECENT_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -394,23 +397,23 @@ export function ConvertPdfPage() {
   const [reviewClassical, setReviewClassical] = useState(false);
   const [reviewFilter, setReviewFilter] = useState<"all" | "error" | "warning" | "suggestion">("all");
 
-  // Persistir historial y selección en localStorage para que refrescar no deje la pantalla en blanco
+  // Persistir historial local SOLO para sesiones anónimas (nunca mezclar con cuentas autenticadas)
   useEffect(() => {
-    writeLocalJobs(jobs);
-  }, [jobs]);
+    if (!token) writeLocalJobs(jobs);
+  }, [jobs, token]);
 
   useEffect(() => {
-    writeLocalActiveId(activeJob?.job_id ?? null);
+    if (!token) writeLocalActiveId(activeJob?.job_id ?? null);
     if (activeJob && activeJob.status === "ready") {
       setArrangeJobId(activeJob.job_id);
     }
-  }, [activeJob]);
+  }, [activeJob, token]);
 
   const removeJobFromRecents = useCallback(
     (jobId: string) => {
       setJobs((prev) => {
         const next = prev.filter((j) => j.job_id !== jobId);
-        writeLocalJobs(next);
+        if (!token) writeLocalJobs(next);
         setActiveJob((cur) => (cur?.job_id === jobId ? (next[0] ?? null) : cur));
         return next;
       });
@@ -483,12 +486,16 @@ export function ConvertPdfPage() {
           });
         }
       } else {
-        // Usuario anónimo: refrescar el estado real del último trabajo guardado en localStorage
+        // Usuario anónimo: mostrar únicamente su propio historial anónimo local (nunca trabajos de sesiones autenticadas)
         const cached = readLocalJobs();
-        if (cached.length > 0) {
+        setJobs(cached);
+        if (cached.length === 0) {
+          setActiveJob(null);
+        } else {
           const savedId = readLocalActiveId();
           const target = cached.find((j) => j.job_id === savedId) ?? cached[0];
           if (target) {
+            setActiveJob(target);
             try {
               const r = await fetch(`/api/v1/omr/jobs/${encodeURIComponent(target.job_id)}`);
               if (r.ok) {
