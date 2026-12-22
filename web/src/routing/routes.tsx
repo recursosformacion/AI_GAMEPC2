@@ -1,8 +1,44 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { Layout } from "../layouts/Layout";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { HomePage } from "../pages/HomePage";
+
+// Beacon ligero sin cookies para estadísticas locales de visitas en app.
+function useVisitTracker(): void {
+  const location = useLocation();
+  const lastTrackedRef = useRef<string>("");
+
+  useEffect(() => {
+    const path = location.pathname || "/";
+    if (path.startsWith("/admin") || path.startsWith("/oidc")) return;
+    if (lastTrackedRef.current === path) return;
+    lastTrackedRef.current = path;
+
+    const payload = JSON.stringify({
+      site: "app",
+      path,
+      referrer: document.referrer || "",
+      lang: navigator.language || "",
+      screen_w: window.screen?.width ?? window.innerWidth,
+    });
+    const url = "/api/v1/analytics/visit";
+    try {
+      if (typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon(url, new Blob([payload], { type: "text/plain" }));
+      } else {
+        void fetch(url, {
+          method: "POST",
+          body: payload,
+          headers: { "Content-Type": "text/plain" },
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {
+      // Silencioso: nunca interrumpe la navegación
+    }
+  }, [location.pathname]);
+}
 
 // Alias explícito de la app (`/app/...`): las URLs públicas de entidad (`/obras/...`,
 // `/composers/...`) las sirve el SSR en carga directa; desde la ficha SSR, «Ver en la app»
@@ -97,6 +133,7 @@ const PrivacyPolicyPage = lazy(() => import("../pages/legal/LegalPages").then((m
 
 // Routing is independent of navigation: navigation is a consequence of these routes.
 export function AppRoutes() {
+  useVisitTracker();
   return (
     <Suspense fallback={null}>
       <Routes>
@@ -178,6 +215,7 @@ export function AppRoutes() {
           <Route path="/admin/providers" element={<AdminProvidersPage />} />
           <Route path="/admin/quota" element={<AdminQuotaPage />} />
           <Route path="/admin/funnel" element={<AdminFunnelPage />} />
+          <Route path="/admin/estadisticas" element={<AdminFunnelPage />} />
           <Route path="/admin/corrections" element={<AdminCorrectionsPage />} />
           <Route path="/admin/contributions" element={<AdminContributionsPage />} />
           <Route path="/admin/jobs" element={<JobsPage />} />

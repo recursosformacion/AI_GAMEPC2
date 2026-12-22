@@ -1003,6 +1003,19 @@ export class ApiClient {
     return this.get<FunnelMetrics>(`/admin/analytics/funnel${qs ? `?${qs}` : ""}`);
   }
 
+  /** Estadísticas locales de visitas (app, blog, chorus) sin cookies (solo admin). */
+  async getVisitAnalytics(
+    days = 30,
+    site?: string,
+    includeBots = false,
+  ): Promise<VisitAnalyticsSummary> {
+    const params = new URLSearchParams();
+    params.set("days", String(days));
+    if (site && site !== "all") params.set("site", site);
+    if (includeBots) params.set("include_bots", "true");
+    return this.get<VisitAnalyticsSummary>(`/admin/analytics/visits?${params.toString()}`);
+  }
+
   // --- atribución asistida por IA (solo admin) -------------------------------
   //
   // La SPA no habla con Gemini: solo consume las propuestas de osap-api (que delega en
@@ -1265,6 +1278,44 @@ export interface QuotaUsage {
   by_day: { day: string; total: number }[];
   by_provider: { provider: string; total: number }[];
   top_works: { work_id: string; total: number }[];
+}
+
+export interface VisitAnalyticsRow {
+  pageviews: number;
+  unique_visitors: number;
+}
+
+export interface VisitAnalyticsSummary {
+  period: {
+    days: number;
+    from_day: string;
+    to_day: string;
+    site: string;
+    include_bots: boolean;
+  };
+  totals: {
+    pageviews: number;
+    unique_visitors: number;
+    today_pageviews: number;
+    today_unique: number;
+    bot_pageviews: number;
+  };
+  by_site: Array<VisitAnalyticsRow & { site: string }>;
+  by_day: Array<VisitAnalyticsRow & { day: string }>;
+  by_country: Array<VisitAnalyticsRow & { country: string }>;
+  by_referrer: Array<VisitAnalyticsRow & { referrer: string }>;
+  by_path: Array<VisitAnalyticsRow & { site: string; path: string }>;
+  by_device: Array<VisitAnalyticsRow & { device: string }>;
+  by_lang: Array<VisitAnalyticsRow & { lang: string }>;
+  recent: Array<{
+    created_at: string;
+    site: string;
+    path: string;
+    country: string;
+    referrer: string;
+    device: string;
+    lang: string;
+  }>;
 }
 
 export interface AdminLiveMetrics {

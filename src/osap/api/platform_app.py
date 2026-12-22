@@ -92,20 +92,50 @@ def create_platform_app(
         "http://chorus-app",
         "http://127.0.0.1:9600",
     }
+    _visit_origins = {
+        "https://openmusicrepository.com",
+        "https://www.openmusicrepository.com",
+        "https://app.openmusicrepository.com",
+        "https://blog.openmusicrepository.com",
+        "https://chorus.openmusicrepository.com",
+        "http://osap-app",
+        "http://chorus-app",
+        "http://127.0.0.1:8001",
+        "http://127.0.0.1:8400",
+        "http://127.0.0.1:9600",
+    }
 
     @app.middleware("http")
     async def chorus_viewer_cors(request: Request, call_next):  # type: ignore[no-untyped-def]
+        origin = request.headers.get("origin")
+        if request.url.path == "/api/v1/analytics/visit" and origin in _visit_origins:
+            if request.method == "OPTIONS":
+                from fastapi.responses import Response as _FastAPIResponse
+
+                return _FastAPIResponse(
+                    status_code=204,
+                    headers={
+                        "Access-Control-Allow-Origin": origin,
+                        "Access-Control-Allow-Methods": "POST, OPTIONS",
+                        "Access-Control-Allow-Headers": "Content-Type",
+                        "Access-Control-Max-Age": "86400",
+                        "Vary": "Origin",
+                    },
+                )
+            response = await call_next(request)
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Vary"] = "Origin"
+            return response
+
         is_rep_download = request.url.path.startswith("/api/v1/representations/") and "/download" in request.url.path
         is_omr_xml = request.url.path.startswith("/api/v1/omr/jobs/") and (
             request.url.path.endswith("/musicxml") or request.url.path.endswith(".musicxml")
         )
-        if request.method == "GET" and (is_rep_download or is_omr_xml):
-            origin = request.headers.get("origin")
-            if origin in _viewer_origins:
-                response = await call_next(request)
-                response.headers["Access-Control-Allow-Origin"] = origin
-                response.headers["Vary"] = "Origin"
-                return response
+        if request.method == "GET" and (is_rep_download or is_omr_xml) and origin in _viewer_origins:
+            response = await call_next(request)
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Vary"] = "Origin"
+            return response
         return await call_next(request)
 
 
