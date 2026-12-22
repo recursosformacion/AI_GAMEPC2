@@ -1100,6 +1100,8 @@ export class ApiClient {
         throw new ApiError("UNAUTHORIZED", "Session expired");
       }
       if (response.status === 401 && retried) {
+        // Nunca disparar logout SSO global por un 401 puntual de un endpoint;
+        // solo limpiar sesión local si el token ya no es válido.
         this.auth.logout();
       }
 

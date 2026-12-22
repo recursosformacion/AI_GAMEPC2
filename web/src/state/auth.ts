@@ -16,7 +16,48 @@ import type { FrontendUser } from "../api/types";
 const REFRESH_KEY = "osap.refresh_token";
 const LAST_ACTIVITY_KEY = "osap.last_activity";
 const SSO_CHECK_KEY = "osap.sso.checked_at";
+const AUTH_CHANNEL_NAME = "osap.auth.sync";
 export const SESSION_IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
+
+type AuthSyncMessage =
+  | { type: "session"; accessToken: string; refreshToken: string }
+  | { type: "logout" };
+
+let authChannel: BroadcastChannel | null = null;
+function getAuthChannel(): BroadcastChannel | null {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return null;
+  if (!authChannel) {
+    authChannel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+  }
+  return authChannel;
+}
+
+function broadcastSession(accessToken: string, refreshToken: string): void {
+  try {
+    getAuthChannel()?.postMessage({
+      type: "session",
+      accessToken,
+      refreshToken,
+    } satisfies AuthSyncMessage);
+  } catch {
+    // noop
+  }
+}
+
+function broadcastLogout(): void {
+  try {
+    getAuthChannel()?.postMessage({ type: "logout" } satisfies AuthSyncMessage);
+  } catch {
+    // noop
+  }
+}
+
+async function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function") {
+    return navigator.locks.request("osap.auth.refresh", fn);
+  }
+  return fn();
+}
 
 function ssoAuthOrigin(): string | null {
   if (typeof window === "undefined") return null;
@@ -192,6 +233,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     localStorage.removeItem(REFRESH_KEY);
     localStorage.removeItem(LAST_ACTIVITY_KEY);
     set({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
+    broadcastLogout();
     const origin = ssoAuthOrigin();
     if (origin) {
       void fetch(`${origin}/auth/sso/logout`, {
@@ -274,7 +316,17 @@ export const useAuth = create<AuthState>((set, get) => ({
     if (refreshInFlight) {
       return refreshInFlight;
     }
-    refreshInFlight = (async () => {
+    refreshInFlight = withRefreshLock(async () => {
+      // Si otra pestaña acaba de renovar el access_token mientras esperábamos el lock
+      // y aún le quedan >90 s de vida, reutilizarlo sin volver a rotar en osap-auth.
+      const curAccess = get().accessToken;
+      if (curAccess) {
+        const exp = tokenExpiryMs(curAccess);
+        if (exp !== null && exp - Date.now() > 90_000) {
+          armRefresh();
+          return true;
+        }
+      }
       // Leer siempre el refresh_token más reciente de localStorage por si otra pestaña
       // lo rotó recientemente (evita falsos 401 multi-pestaña).
       const refreshToken = localStorage.getItem(REFRESH_KEY) || get().refreshToken;
@@ -293,7 +345,8 @@ export const useAuth = create<AuthState>((set, get) => ({
         const session = await authClient.refresh(refreshToken);
         // Si la sesión venció mientras la petición estaba en curso, no la resucitamos.
         if (expireSessionIfIdle()) return false;
-        // Rotación: se guarda SIEMPRE el nuevo refresh (el anterior queda consumido).
+        // Rotación: se guarda SIEMPRE el nuevo refresh (el anterior queda consumido)
+        // y se difunde a todas las pestañas abiertas para evitar colisiones de rotación.
         localStorage.setItem(REFRESH_KEY, session.refresh_token);
         set({
           accessToken: session.access_token,
@@ -301,6 +354,7 @@ export const useAuth = create<AuthState>((set, get) => ({
           user: decodeUser(session.access_token),
           status: "authenticated",
         });
+        broadcastSession(session.access_token, session.refresh_token);
         armRefresh();
         void get().refreshProfile();
         return true;
@@ -317,6 +371,7 @@ export const useAuth = create<AuthState>((set, get) => ({
               user: decodeUser(retrySession.access_token),
               status: "authenticated",
             });
+            broadcastSession(retrySession.access_token, retrySession.refresh_token);
             armRefresh();
             void get().refreshProfile();
             return true;
@@ -342,7 +397,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         set({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
         return false;
       }
-    })();
+    });
     try {
       return await refreshInFlight;
     } finally {
@@ -399,8 +454,30 @@ export const useAuth = create<AuthState>((set, get) => ({
   isAdmin: () => (get().user?.roles ?? []).includes("admin"),
 }));
 
-// Sincronizar rotación de refresh_token entre pestañas del mismo origen.
+// Sincronizar sesión (access_token + refresh_token) entre pestañas del mismo origen
+// para evitar que dos pestañas roten el mismo refresh_token y disparen TokenReuseDetectedError.
 if (typeof window !== "undefined") {
+  const ch = getAuthChannel();
+  if (ch) {
+    ch.addEventListener("message", (ev: MessageEvent<AuthSyncMessage>) => {
+      const msg = ev.data;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "session" && msg.accessToken && msg.refreshToken) {
+        const prevUser = useAuth.getState().user;
+        const decoded = decodeUser(msg.accessToken);
+        useAuth.setState({
+          accessToken: msg.accessToken,
+          refreshToken: msg.refreshToken,
+          user: prevUser ? { ...prevUser, ...decoded } : decoded,
+          status: "authenticated",
+        });
+        armRefresh();
+      } else if (msg.type === "logout") {
+        clearRefresh();
+        useAuth.setState({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
+      }
+    });
+  }
   window.addEventListener("storage", (ev) => {
     if (ev.key !== REFRESH_KEY) return;
     if (ev.newValue) {
@@ -413,8 +490,14 @@ if (typeof window !== "undefined") {
 }
 
 // ApiClient usa esta sesión para adjuntar el Bearer y para el refresh/retry ante 401.
+// Ante un 401 tras reintento solo limpia la sesión local (nunca dispara /auth/sso/logout global).
 apiClient.setAuthHandler({
   getToken: () => useAuth.getState().accessToken,
   refresh: () => useAuth.getState().refreshSession(),
-  logout: () => useAuth.getState().logout(),
+  logout: () => {
+    clearRefresh();
+    localStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(LAST_ACTIVITY_KEY);
+    useAuth.setState({ accessToken: null, refreshToken: null, user: null, status: "anonymous" });
+  },
 });
