@@ -374,9 +374,20 @@ class OmrJobsStore:
             row = conn.execute("SELECT * FROM omr_jobs WHERE id = ?", (job_id,)).fetchone()
             return self._row_to_dict(row) if row else None
 
-    def list_jobs(self, *, user_id: str | None, is_admin: bool, limit: int = 20) -> list[dict[str, Any]]:
+    def list_jobs(
+        self,
+        *,
+        user_id: str | None,
+        is_admin: bool,
+        limit: int = 20,
+        include_all: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Devuelve solo las conversiones del propio usuario (privacidad estricta, también para admin).
+
+        Solo si `is_admin and include_all` devuelve el listado global de administración.
+        """
         with self._connect() as conn:
-            if is_admin:
+            if is_admin and include_all:
                 rows = conn.execute(
                     "SELECT * FROM omr_jobs ORDER BY created_at DESC LIMIT ?",
                     (limit,),
