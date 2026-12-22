@@ -1454,7 +1454,8 @@ export function ConvertPdfPage() {
                     type="text"
                     value={pagesSpec}
                     onChange={(e) => setPagesSpec(e.target.value)}
-                    placeholder="all"
+                    placeholder="all, 1-4, 3-fin, 3-"
+                    title="Ejemplos: all (todas), 1-3, 3-fin, 3-end, 3- (desde la 3 hasta el final)"
                     className="mt-1 w-full rounded-lg border border-osap-border bg-osap-surface px-2.5 py-1 text-xs text-osap-ink"
                   />
                 </div>
