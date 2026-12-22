@@ -1454,6 +1454,263 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             headers=passthrough_headers,
         )
 
+    # --- Taller creativo de arreglos corales (2 a 6 voces + galería de propuestas) ---
+
+    @router.get(
+        "/api/v1/omr/arrange/creative/options",
+        tags=["OMR"],
+        summary="Lista plantillas de voces (2–6 voces), niveles de movimiento y variantes creativas",
+        response_model=None,
+    )
+    def omr_creative_options() -> SuccessEnvelope[object]:
+        try:
+            r = requests.get(f"{_OMR_SERVICE_URL}/v1/arrange/creative/options", timeout=5)
+            if r.status_code == 200:
+                return ctx.ok(r.json())
+        except requests.RequestException:
+            pass
+        return ctx.ok({"templates": [], "movement_levels": [], "variants": []})
+
+    @router.post(
+        "/api/v1/omr/arrange/creative/diagnose",
+        tags=["OMR"],
+        summary="Diagnostica una partitura (.mxl o job OMR): partes, tesituras, tonalidad, compás y secciones",
+        response_model=None,
+    )
+    async def omr_creative_diagnose(
+        response: Response,
+        job_id: Annotated[str | None, Form()] = None,
+        file: Annotated[UploadFile | None, File()] = None,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        src_filename = "partitura.musicxml"
+        if file is not None:
+            xml_bytes = await file.read()
+            src_filename = Path(file.filename or src_filename).name
+        elif job_id:
+            job = store.get_job(job_id)
+            if job is None:
+                return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+            if not is_admin and job["user_id"] and job["user_id"] != user_id:
+                return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+            src_filename = f"{Path(str(job['filename'])).stem}.musicxml"
+            try:
+                up_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=20)
+            except requests.RequestException:
+                return ctx.fail(503, response, "OMR_SERVICE_UNAVAILABLE", "Servicio OMR no disponible.")
+            if up_xml.status_code != 200:
+                return ctx.fail(409, response, "NOT_READY", "El MusicXML del job aún no está disponible.")
+            xml_bytes = up_xml.content
+        else:
+            return ctx.fail(422, response, "PAYLOAD_REQUIRED", "Envía un MusicXML/MXL o un job_id.")
+
+        try:
+            up = requests.post(
+                f"{_OMR_SERVICE_URL}/v1/arrange/creative/diagnose",
+                files={"file": (src_filename, xml_bytes, "application/octet-stream")},
+                timeout=30,
+            )
+        except requests.RequestException:
+            return ctx.fail(503, response, "OMR_SERVICE_UNAVAILABLE", "Servicio de diagnóstico no disponible.")
+        if up.status_code != 200:
+            detail = "No se pudo diagnosticar la partitura."
+            with contextlib.suppress(Exception):
+                detail = str(up.json().get("detail") or detail)
+            return ctx.fail(422, response, "DIAGNOSE_FAILED", detail)
+        return ctx.ok(up.json())
+
+    @router.post(
+        "/api/v1/omr/arrange/creative/proposals",
+        tags=["OMR"],
+        summary="Genera 3–5 propuestas corales creativas listas para preescucha y MuseEncore",
+        response_model=None,
+    )
+    async def omr_creative_proposals(
+        response: Response,
+        template_id: Annotated[str, Form()] = "4v_satb",
+        movement_level: Annotated[str, Form()] = "dinamico",
+        transpose_semitones: Annotated[int, Form()] = 0,
+        variants: Annotated[str, Form()] = (
+            "bloque_limpio,antifonal,rotatoria_colchon,contramelodia_imitacion,ostinato_ritmico"
+        ),
+        job_id: Annotated[str | None, Form()] = None,
+        file: Annotated[UploadFile | None, File()] = None,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        import base64
+
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        src_filename = "partitura.musicxml"
+        if file is not None:
+            xml_bytes = await file.read()
+            src_filename = Path(file.filename or src_filename).name
+        elif job_id:
+            job = store.get_job(job_id)
+            if job is None:
+                return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+            if not is_admin and job["user_id"] and job["user_id"] != user_id:
+                return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+            src_filename = f"{Path(str(job['filename'])).stem}.musicxml"
+            try:
+                up_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/musicxml", timeout=20)
+            except requests.RequestException:
+                return ctx.fail(503, response, "OMR_SERVICE_UNAVAILABLE", "Servicio OMR no disponible.")
+            if up_xml.status_code != 200:
+                return ctx.fail(409, response, "NOT_READY", "El MusicXML del job aún no está disponible.")
+            xml_bytes = up_xml.content
+        else:
+            return ctx.fail(422, response, "PAYLOAD_REQUIRED", "Envía un MusicXML/MXL o un job_id.")
+
+        try:
+            up = requests.post(
+                f"{_OMR_SERVICE_URL}/v1/arrange/creative/proposals",
+                files={"file": (src_filename, xml_bytes, "application/octet-stream")},
+                data={
+                    "template_id": template_id,
+                    "movement_level": movement_level,
+                    "transpose_semitones": str(transpose_semitones),
+                    "variants": variants,
+                },
+                timeout=120,
+            )
+        except requests.RequestException:
+            return ctx.fail(503, response, "OMR_SERVICE_UNAVAILABLE", "Servicio de arreglos creativos no disponible.")
+        if up.status_code != 200:
+            detail = "No se pudieron generar las propuestas."
+            with contextlib.suppress(Exception):
+                detail = str(up.json().get("detail") or detail)
+            return ctx.fail(422, response, "ARRANGE_FAILED", detail)
+
+        payload = up.json()
+        stem = Path(src_filename).stem or "partitura"
+        trans_tag = f"_{transpose_semitones:+d}st" if transpose_semitones != 0 else ""
+
+        enriched_proposals: list[dict[str, Any]] = []
+        for prop in payload.get("proposals", []):
+            raw_b64 = prop.pop("musicxml_b64", "")
+            if not raw_b64:
+                continue
+            prop_xml = base64.b64decode(raw_b64)
+            out_name = f"{stem}_{template_id}_{prop['variant_id']}{trans_tag}.musicxml"
+            prop["filename"] = out_name
+            # Importar en osap-omr + persistir en OmrJobsStore para preescucha, MuseEncore y descarga
+            try:
+                imp = requests.post(
+                    f"{_OMR_SERVICE_URL}/v1/jobs/import-musicxml",
+                    files={"file": (out_name, prop_xml, "application/xml")},
+                    timeout=30,
+                )
+                if imp.status_code == 200:
+                    imp_data = imp.json()
+                    child_job_id = str(imp_data["job_id"])
+                    child_summary = dict(imp_data.get("summary") or {})
+                    child_summary.update({
+                        "project_parent_job_id": job_id,
+                        "arrangement_variant": prop["variant_id"],
+                        "arrangement_label": prop["label"],
+                        "arrangement_template": template_id,
+                        "arrangement_status": "borrador",
+                        "ergonomics": prop.get("ergonomics"),
+                        "section_plan": prop.get("section_plan"),
+                    })
+                    store.create_job(
+                        job_id=child_job_id,
+                        user_id=user_id,
+                        source_kind="creative_arrange",
+                        filename=out_name,
+                        status="ready",
+                        pages_total=1,
+                        pages_done=1,
+                        summary=child_summary,
+                    )
+                    prop["job_id"] = child_job_id
+                    prop["view_token"] = _sign_omr_view_token(child_job_id)
+            except requests.RequestException:
+                pass
+            enriched_proposals.append(prop)
+
+        payload["proposals"] = enriched_proposals
+        return ctx.ok(payload)
+
+    @router.post(
+        "/api/v1/omr/arrange/creative/bundle",
+        tags=["OMR"],
+        summary="Descarga un paquete .zip con las propuestas elegidas y una guía de ensayo",
+        response_model=None,
+    )
+    async def omr_creative_bundle(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        import io
+        import zipfile
+
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        job_ids = body.get("job_ids") if isinstance(body, dict) else None
+        if not isinstance(job_ids, list) or not job_ids:
+            return ctx.fail(422, response, "PAYLOAD_REQUIRED", "Indica al menos una propuesta (job_ids).")
+
+        buf = io.BytesIO()
+        readme_lines = [
+            "OpenMusicRepository (OSAP) — Paquete de propuestas de arreglo coral",
+            "====================================================================",
+            "",
+        ]
+        added = 0
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for raw_jid in job_ids[:10]:
+                jid = str(raw_jid).strip()
+                if not jid:
+                    continue
+                job = store.get_job(jid)
+                if job is None:
+                    continue
+                if not is_admin and job["user_id"] and job["user_id"] != user_id:
+                    continue
+                try:
+                    up_xml = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{jid}/musicxml", timeout=20)
+                except requests.RequestException:
+                    continue
+                if up_xml.status_code != 200:
+                    continue
+                fname = Path(str(job.get("filename") or f"{jid}.musicxml")).name
+                zf.writestr(fname, up_xml.content)
+                added += 1
+                summary = job.get("summary") or {}
+                readme_lines.append(f"- {fname}")
+                if summary.get("arrangement_label"):
+                    readme_lines.append(f"  Propuesta: {summary['arrangement_label']}")
+                ergo = summary.get("ergonomics") or {}
+                if ergo:
+                    rev = ergo.get("review_measures") or []
+                    readme_lines.append(
+                        f"  Ergonomía: {ergo.get('ergonomics_score', '-')}/100 "
+                        f"({ergo.get('comfort_pct', '-')}% cómodo)"
+                        + (f" · Compases revisables: {', '.join(str(x) for x in rev)}" if rev else "")
+                    )
+                for sec in summary.get("section_plan") or []:
+                    readme_lines.append(
+                        f"    · {sec.get('section')} (cc. {sec.get('measures')}): "
+                        f"{sec.get('texture')} [líder: {sec.get('leader')}]"
+                    )
+                readme_lines.append("")
+            zf.writestr("LEEME_ARREGLOS.txt", "\n".join(readme_lines).encode("utf-8"))
+
+        if added == 0:
+            return ctx.fail(404, response, "NOT_FOUND", "No se encontraron propuestas descargables.")
+
+        return Response(
+            content=buf.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": "attachment; filename=\"propuestas_arreglos_osap.zip\""},
+        )
+
 
     @router.post(
         "/api/v1/omr/jobs/{job_id}/contribute",

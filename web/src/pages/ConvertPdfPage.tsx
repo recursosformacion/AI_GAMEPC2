@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
+import { CreativeArrangerPanel, type CreativeProposal } from "../components/CreativeArrangerPanel";
 import { useAuth } from "../state/auth";
 
 interface QuotaInfo {
@@ -314,6 +315,7 @@ export function ConvertPdfPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Estado del adaptador multi-formación
+  const [arrangeMode, setArrangeMode] = useState<"creative" | "classic">("creative");
   const [presets, setPresets] = useState<ArrangePreset[]>([]);
   const [arrangePreset, setArrangePreset] = useState<string>("satb");
   const [arrangeStyle, setArrangeStyle] = useState<string>("classic");
@@ -2456,6 +2458,75 @@ export function ConvertPdfPage() {
 
                   {/* SUBPESTAÑA 3: Adaptar y transponer */}
                   {studioTab === "arrange" ? (
+                    <div className="space-y-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-osap-border/60 pb-2">
+                        <div className="inline-flex rounded-lg border border-osap-border bg-osap-bg p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setArrangeMode("creative")}
+                            className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                              arrangeMode === "creative"
+                                ? "bg-osap-accent text-white"
+                                : "text-osap-muted hover:text-osap-ink"
+                            }`}
+                          >
+                            ✨ Taller creativo coral (2–6 voces)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setArrangeMode("classic")}
+                            className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                              arrangeMode === "classic"
+                                ? "bg-osap-accent text-white"
+                                : "text-osap-muted hover:text-osap-ink"
+                            }`}
+                          >
+                            🎻 Otras formaciones (cámara / orquesta / piano)
+                          </button>
+                        </div>
+                      </div>
+
+                      {arrangeMode === "creative" ? (
+                        <CreativeArrangerPanel
+                          activeJobId={activeJob.job_id}
+                          activeFilename={activeJob.filename}
+                          onOpenMuseEncore={(jid, vtok) =>
+                            openInMuseEncore(jid, undefined, vtok, false)
+                          }
+                          onDownloadProposal={(jid, fname, vtok) =>
+                            void downloadDirectOrBlob(
+                              `/api/v1/omr/jobs/${encodeURIComponent(jid)}/musicxml?download=1`,
+                              "application/xml; charset=utf-8",
+                              fname,
+                              vtok,
+                            )
+                          }
+                          onOpenProposalInStudio={(prop: CreativeProposal, tab) => {
+                            if (!prop.job_id) return;
+                            const synthetic: OmrJob = {
+                              job_id: prop.job_id,
+                              filename: prop.filename,
+                              view_token: prop.view_token,
+                              source_kind: "creative_arrange",
+                              pages_spec: null,
+                              status: "ready",
+                              pages_total: 1,
+                              pages_done: 1,
+                              estimated_seconds: 0,
+                              summary: {
+                                parts: prop.parts_count,
+                                measures: prop.measures_count,
+                              },
+                              error: null,
+                              created_at: new Date().toISOString(),
+                            };
+                            selectJobInStudio(synthetic, tab);
+                          }}
+                          onProposalsCreated={() => {
+                            void loadStatusAndJobs();
+                          }}
+                        />
+                      ) : (
                     <form onSubmit={(e) => void handleArrange(e)} className="space-y-3.5 text-xs">
                       <p className="text-osap-muted">
                         Adapta <strong>{activeJob.filename}</strong> a otra formación (SATB, cámara, orquesta o piano)
@@ -2628,6 +2699,8 @@ export function ConvertPdfPage() {
                         </button>
                       </div>
                     </form>
+                      )}
+                    </div>
                   ) : null}
 
                   {/* SUBPESTAÑA 3: Ensayo (audio coral) */}
