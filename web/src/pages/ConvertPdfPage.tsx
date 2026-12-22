@@ -131,6 +131,12 @@ interface ConfidenceMeasureCell {
   reasons: string[];
 }
 
+interface QualityReportRow {
+  check: string;
+  status: "ok" | "warn" | "fail" | "na";
+  summary: string;
+}
+
 interface ConfidenceMapData {
   parts: Array<{ part_index: number; part_name: string; green: number; yellow: number; red: number }>;
   counts: { green: number; yellow: number; red: number; total: number };
@@ -140,6 +146,7 @@ interface ConfidenceMapData {
     harmonic: { green: number; yellow: number; red: number };
   };
   measures: ConfidenceMeasureCell[];
+  quality_report?: QualityReportRow[];
 }
 
 interface ScoreReviewData {
@@ -379,6 +386,8 @@ export function ConvertPdfPage() {
   const [confidenceMap, setConfidenceMap] = useState<ConfidenceMapData | null>(null);
   const [confidenceVoice, setConfidenceVoice] = useState<number | "all">("all");
   const [selectedCellKey, setSelectedCellKey] = useState<string | null>(null);
+  const [clipAudioUrl, setClipAudioUrl] = useState<string | null>(null);
+  const [clipLoading, setClipLoading] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewClassical, setReviewClassical] = useState(false);
@@ -2215,6 +2224,60 @@ export function ConvertPdfPage() {
                                         <span>Armónico: {dot(activeCell.harmonic)}</span>
                                         <button
                                           type="button"
+                                          disabled={clipLoading}
+                                          onClick={async () => {
+                                            setClipLoading(true);
+                                            try {
+                                              const vtQs = activeJob.view_token ? `&vt=${encodeURIComponent(activeJob.view_token)}` : "";
+                                              const r = await fetch(
+                                                `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/measure-audio?measure=${activeCell.measure}&part_index=${activeCell.part_index}&mode=focus&context=1${vtQs}`,
+                                                { headers: authHeaders(token) },
+                                              );
+                                              if (r.ok) {
+                                                const blob = await r.blob();
+                                                setClipAudioUrl((prev) => {
+                                                  if (prev) URL.revokeObjectURL(prev);
+                                                  return URL.createObjectURL(blob);
+                                                });
+                                              }
+                                            } finally {
+                                              setClipLoading(false);
+                                            }
+                                          }}
+                                          className="rounded bg-purple-600 px-2 py-0.5 font-semibold text-white hover:bg-purple-700 disabled:opacity-50"
+                                          title="Escuchar compás anterior, actual y siguiente con esta voz destacada"
+                                        >
+                                          {clipLoading ? "…" : "▶ Escuchar (±1)"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={clipLoading}
+                                          onClick={async () => {
+                                            setClipLoading(true);
+                                            try {
+                                              const vtQs = activeJob.view_token ? `&vt=${encodeURIComponent(activeJob.view_token)}` : "";
+                                              const r = await fetch(
+                                                `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/measure-audio?measure=${activeCell.measure}&part_index=${activeCell.part_index}&mode=solo&context=1${vtQs}`,
+                                                { headers: authHeaders(token) },
+                                              );
+                                              if (r.ok) {
+                                                const blob = await r.blob();
+                                                setClipAudioUrl((prev) => {
+                                                  if (prev) URL.revokeObjectURL(prev);
+                                                  return URL.createObjectURL(blob);
+                                                });
+                                              }
+                                            } finally {
+                                              setClipLoading(false);
+                                            }
+                                          }}
+                                          className="rounded border border-purple-300 bg-white px-2 py-0.5 font-semibold text-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                                          title="Escuchar solo esta cuerda en compás ±1"
+                                        >
+                                          ▶ Solo voz
+                                        </button>
+                                        <button
+                                          type="button"
                                           onClick={() =>
                                             openInMuseEncore(
                                               activeJob.job_id,
@@ -2250,6 +2313,51 @@ export function ConvertPdfPage() {
                                         Sin incidencias ópticas, rítmicas ni armónicas en este compás.
                                       </p>
                                     )}
+                                    {clipAudioUrl ? (
+                                      <audio
+                                        key={clipAudioUrl}
+                                        src={clipAudioUrl}
+                                        controls
+                                        autoPlay
+                                        className="mt-2 h-8 w-full"
+                                      />
+                                    ) : null}
+                                  </div>
+                                ) : null}
+
+                                {/* Paso 6: Informe final de calidad (historial de revisión) */}
+                                {confidenceMap.quality_report && confidenceMap.quality_report.length > 0 ? (
+                                  <div className="rounded-lg border border-osap-border bg-osap-bg/50 p-2.5">
+                                    <p className="mb-1.5 font-semibold text-osap-ink">
+                                      Informe de calidad (historial de comprobaciones)
+                                    </p>
+                                    <div className="divide-y divide-osap-border/60 text-[11px]">
+                                      {confidenceMap.quality_report.map((row, idx) => (
+                                        <div key={idx} className="flex flex-wrap items-center justify-between gap-2 py-1">
+                                          <span className="font-medium text-osap-ink">{row.check}</span>
+                                          <span
+                                            className={
+                                              row.status === "ok"
+                                                ? "font-semibold text-emerald-700"
+                                                : row.status === "warn"
+                                                  ? "font-semibold text-amber-700"
+                                                  : row.status === "fail"
+                                                    ? "font-semibold text-red-700"
+                                                    : "text-osap-muted"
+                                            }
+                                          >
+                                            {row.status === "ok"
+                                              ? "🟢 "
+                                              : row.status === "warn"
+                                                ? "🟡 "
+                                                : row.status === "fail"
+                                                  ? "🔴 "
+                                                  : "⚪ "}
+                                            {row.summary}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
                                   </div>
                                 ) : null}
                               </div>

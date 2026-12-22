@@ -1048,6 +1048,45 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         return ctx.ok(r.json())
 
     @router.get(
+        "/api/v1/omr/jobs/{job_id}/measure-audio",
+        tags=["OMR"],
+        summary="Genera un clip rápido de audio (±1 compás) para comparar de oído un compás sospechoso",
+        response_model=None,
+    )
+    def omr_get_measure_audio(
+        job_id: str,
+        response: Response,
+        measure: int = Query(..., ge=1),
+        part_index: int | None = Query(default=None, ge=1),
+        mode: str = Query(default="focus"),
+        context: int = Query(default=1, ge=0, le=3),
+        vt: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> Response | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.fail(404, response, "NOT_FOUND", "Conversión OMR no encontrada.")
+        valid_vt = _verify_omr_view_token(job_id, vt)
+        if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        params: dict[str, Any] = {"measure": measure, "mode": mode, "context": context}
+        if part_index is not None:
+            params["part_index"] = part_index
+        try:
+            r = requests.get(
+                f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/measure-audio",
+                params=params,
+                timeout=30,
+            )
+        except requests.RequestException:
+            return ctx.fail(502, response, "OMR_SERVICE_UNAVAILABLE", "No se pudo sintetizar el clip de audio.")
+        if r.status_code != 200:
+            return ctx.fail(404, response, "NOT_READY", "El clip de audio aún no está disponible.")
+        media = r.headers.get("content-type", "audio/mpeg")
+        return Response(content=r.content, media_type=media)
+
+    @router.get(
         "/api/v1/omr/jobs/{job_id}/video",
         tags=["OMR"],
         summary="Genera un vídeo MP4 HD con partitura completa sincronizada, voz resaltada y audio coral",
