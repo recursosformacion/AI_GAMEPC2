@@ -417,6 +417,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         bars_per_system: Annotated[int, Form()] = 0,
         extract_lyrics: Annotated[bool, Form()] = True,
         visual_verify: Annotated[bool, Form()] = True,
+        force_reconvert: Annotated[bool, Form()] = False,
         work_id: Annotated[str | None, Form()] = None,
         representation_id: Annotated[str | None, Form()] = None,
         publish_pdf_allowed: Annotated[bool, Form()] = False,
@@ -488,6 +489,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
                     "bars_per_system": str(bars_per_system),
                     "extract_lyrics": "true" if extract_lyrics else "false",
                     "visual_verify": "true" if visual_verify else "false",
+                    "force_reconvert": "true" if force_reconvert else "false",
                 },
                 timeout=30,
             )
@@ -956,6 +958,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         response: Response,
         unrolled: bool = Query(default=False),
         bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        layout: str = Query(default="ribbon"),
         vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
@@ -966,7 +969,10 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         valid_vt = _verify_omr_view_token(job_id, vt)
         if not valid_vt and not is_admin and job["user_id"] and job["user_id"] != user_id:
             return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
-        params: dict[str, Any] = {"unrolled": "true" if unrolled else "false"}
+        params: dict[str, Any] = {
+            "unrolled": "true" if unrolled else "false",
+            "layout": "pages" if layout == "pages" else "ribbon",
+        }
         if bpm is not None:
             params["bpm"] = bpm
         try:
@@ -1022,6 +1028,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         part_index: int | None = Query(default=None, ge=1),
         unrolled: bool = Query(default=False),
         bpm: float | None = Query(default=None, ge=30.0, le=220.0),
+        layout: str = Query(default="ribbon"),
         vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:

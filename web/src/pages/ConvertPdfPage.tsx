@@ -103,6 +103,7 @@ interface ArrangeResultInfo {
 }
 
 interface ScoreSvgData {
+  layout?: "ribbon" | "pages";
   bpm: number;
   total_s: number;
   pages: string[];
@@ -247,6 +248,7 @@ export function ConvertPdfPage() {
   const [pagesSpec, setPagesSpec] = useState("all");
   const [extractLyrics, setExtractLyrics] = useState(true);
   const [visualVerify, setVisualVerify] = useState(true);
+  const [forceReconvert, setForceReconvert] = useState(false);
   const [publishPdfAllowed, setPublishPdfAllowed] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -312,6 +314,7 @@ export function ConvertPdfPage() {
   const [scoreSvg, setScoreSvg] = useState<ScoreSvgData | null>(null);
   const [scoreSvgLoading, setScoreSvgLoading] = useState(false);
   const [showSyncScore, setShowSyncScore] = useState(true);
+  const [scoreLayout, setScoreLayout] = useState<"ribbon" | "pages">("ribbon");
   const [cursorStyle, setCursorStyle] = useState<{ left: number; top: number; height: number; visible: boolean }>({
     left: 0,
     top: 0,
@@ -507,7 +510,7 @@ export function ConvertPdfPage() {
       (async () => {
         try {
           const res = await fetch(
-            `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/score-svg?unrolled=${audioUnrolled ? "true" : "false"}${vtQs}`,
+            `/api/v1/omr/jobs/${encodeURIComponent(activeJob.job_id)}/score-svg?unrolled=${audioUnrolled ? "true" : "false"}&layout=${scoreLayout}${vtQs}`,
             { headers: authHeaders(token) },
           );
           const json = await res.json().catch(() => null);
@@ -524,13 +527,37 @@ export function ConvertPdfPage() {
     return () => {
       cancelled = true;
     };
-  }, [studioTab, activeJob, audioParts, audioUnrolled, showSyncScore, token]);
+  }, [studioTab, activeJob, audioParts, audioUnrolled, showSyncScore, scoreLayout, token]);
 
   // Cursor deslizante sincronizado a 60fps con el elemento <audio>
   useEffect(() => {
     if (!audioSrc || !scoreSvg || !showSyncScore) return;
     let rafId = 0;
     let lastScrolledTop = -1;
+    const isRibbon = (scoreSvg.layout ?? scoreLayout) === "ribbon";
+
+    const getMeasureContentSpan = (gEl: SVGGElement) => {
+      const gRect = gEl.getBoundingClientRect();
+      // En el primer compás (o tras cambio de armadura/clave), evitar el ancho de clave+armadura
+      const musicalEls = gEl.querySelectorAll(".note, .rest, .mRest");
+      if (musicalEls.length > 0) {
+        let minL = Infinity;
+        let maxR = -Infinity;
+        musicalEls.forEach((node) => {
+          const r = node.getBoundingClientRect();
+          if (r.width > 0) {
+            if (r.left < minL) minL = r.left;
+            if (r.right > maxR) maxR = r.right;
+          }
+        });
+        if (Number.isFinite(minL) && Number.isFinite(maxR) && maxR > minL) {
+          const spanL = Math.max(gRect.left, minL - 6);
+          const spanR = Math.max(maxR + 4, gRect.right - 2);
+          return { left: spanL, width: Math.max(8, spanR - spanL), top: gRect.top, height: gRect.height };
+        }
+      }
+      return { left: gRect.left, width: Math.max(8, gRect.width), top: gRect.top, height: gRect.height };
+    };
 
     const updateCursor = () => {
       const audioEl = audioRef.current;
@@ -547,23 +574,31 @@ export function ConvertPdfPage() {
             const gEl = gMeasures[idx] as SVGGElement | undefined;
             if (gEl) {
               const wrapRect = wrapEl.getBoundingClientRect();
-              const gRect = gEl.getBoundingClientRect();
+              const span = getMeasureContentSpan(gEl);
               const dur = Math.max(0.05, m.end_s - m.start_s);
               const frac = Math.min(1, Math.max(0, (t - m.start_s) / dur));
-              const left = gRect.left - wrapRect.left + wrapEl.scrollLeft + gRect.width * frac;
-              const top = gRect.top - wrapRect.top + wrapEl.scrollTop;
-              const height = Math.max(24, gRect.height);
-              setCursorStyle({ left, top, height, visible: true });
+              const contentX = span.left - wrapRect.left + wrapEl.scrollLeft + span.width * frac;
+              const top = span.top - wrapRect.top + wrapEl.scrollTop;
+              const height = Math.max(24, span.height);
               setCurrentMeasureNum(m.number);
-              // Auto-scroll suave cuando el cursor cambia de sistema
-              if (Math.abs(top - lastScrolledTop) > height * 0.6) {
-                lastScrolledTop = top;
-                const targetScroll = Math.max(0, top - 60);
-                if (
-                  top < wrapEl.scrollTop + 20 ||
-                  top + height > wrapEl.scrollTop + wrapEl.clientHeight - 20
-                ) {
-                  wrapEl.scrollTo({ top: targetScroll, behavior: "smooth" });
+
+              if (isRibbon) {
+                // Desplazamiento continuo de derecha a izquierda manteniendo el cursor fijo al 25 %
+                const anchorX = wrapEl.clientWidth * 0.25;
+                wrapEl.scrollLeft = Math.max(0, contentX - anchorX);
+                setCursorStyle({ left: anchorX, top, height, visible: true });
+              } else {
+                setCursorStyle({ left: contentX, top, height, visible: true });
+                // Auto-scroll suave cuando el cursor cambia de sistema
+                if (Math.abs(top - lastScrolledTop) > height * 0.6) {
+                  lastScrolledTop = top;
+                  const targetScroll = Math.max(0, top - 60);
+                  if (
+                    top < wrapEl.scrollTop + 20 ||
+                    top + height > wrapEl.scrollTop + wrapEl.clientHeight - 20
+                  ) {
+                    wrapEl.scrollTo({ top: targetScroll, behavior: "smooth" });
+                  }
                 }
               }
             }
@@ -727,6 +762,7 @@ export function ConvertPdfPage() {
       }
       fd.append("extract_lyrics", String(extractLyrics));
       fd.append("visual_verify", String(visualVerify));
+      fd.append("force_reconvert", String(forceReconvert));
       fd.append("publish_pdf_allowed", String(publishPdfAllowed));
       if (catalogWorkId) fd.append("work_id", catalogWorkId);
 
@@ -1366,6 +1402,17 @@ export function ConvertPdfPage() {
                     onChange={(e) => setVisualVerify(e.target.checked)}
                   />
                   Generar Comparador Visual
+                </label>
+                <label
+                  className="flex items-center gap-2 text-osap-ink"
+                  title="Vuelve a ejecutar el motor OMR desde cero aunque este PDF ya se hubiera convertido antes"
+                >
+                  <input
+                    type="checkbox"
+                    checked={forceReconvert}
+                    onChange={(e) => setForceReconvert(e.target.checked)}
+                  />
+                  Forzar reconversión (ignorar caché)
                 </label>
                 {file && user ? (
                   <label className="flex items-start gap-2 text-osap-ink">
@@ -2313,8 +2360,34 @@ export function ConvertPdfPage() {
                               checked={showSyncScore}
                               onChange={(e) => setShowSyncScore(e.target.checked)}
                             />
-                            Ver partitura con cursor deslizante sincronizado
+                            Ver partitura sincronizada
                           </label>
+                          {showSyncScore ? (
+                            <div className="inline-flex rounded-md border border-osap-border bg-osap-bg p-0.5 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setScoreLayout("ribbon")}
+                                className={`rounded px-2 py-0.5 font-medium transition ${
+                                  scoreLayout === "ribbon"
+                                    ? "bg-purple-600 text-white"
+                                    : "text-osap-muted hover:text-osap-ink"
+                                }`}
+                              >
+                                Continuo (←)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setScoreLayout("pages")}
+                                className={`rounded px-2 py-0.5 font-medium transition ${
+                                  scoreLayout === "pages"
+                                    ? "bg-purple-600 text-white"
+                                    : "text-osap-muted hover:text-osap-ink"
+                                }`}
+                              >
+                                Páginas
+                              </button>
+                            </div>
+                          ) : null}
                           {currentMeasureNum ? (
                             <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-900">
                               Compás {currentMeasureNum}
@@ -2329,31 +2402,51 @@ export function ConvertPdfPage() {
                           scoreSvgLoading ? (
                             <p className="text-osap-muted">Renderizando partitura…</p>
                           ) : scoreSvg ? (
-                            <div
-                              ref={scoreWrapRef}
-                              onClick={handleScoreClick}
-                              className="relative max-h-[480px] cursor-pointer overflow-auto rounded-lg border border-osap-border bg-white p-3"
-                            >
-                              {cursorStyle.visible ? (
+                            (scoreSvg.layout ?? scoreLayout) === "ribbon" ? (
+                              <div className="relative rounded-lg border border-osap-border bg-white">
+                                {/* Línea fija del cursor de reproducción (25 % desde la izquierda) */}
                                 <div
-                                  style={{
-                                    left: `${cursorStyle.left}px`,
-                                    top: `${cursorStyle.top}px`,
-                                    height: `${cursorStyle.height}px`,
-                                  }}
-                                  className="pointer-events-none absolute z-10 w-1 -translate-x-1/2 rounded-full bg-purple-600/80 shadow-[0_0_8px_rgba(147,51,234,0.75)]"
+                                  className="pointer-events-none absolute bottom-2 top-2 z-10 w-1 -translate-x-1/2 rounded-full bg-purple-600/85 shadow-[0_0_8px_rgba(147,51,234,0.8)]"
+                                  style={{ left: "25%" }}
                                 />
-                              ) : null}
-                              <div className="space-y-4">
-                                {scoreSvg.pages.map((svgMarkup, pIdx) => (
+                                <div
+                                  ref={scoreWrapRef}
+                                  onClick={handleScoreClick}
+                                  className="cursor-pointer overflow-x-auto overflow-y-hidden py-3"
+                                >
                                   <div
-                                    key={pIdx}
-                                    className="[&>svg]:h-auto [&>svg]:w-full"
-                                    dangerouslySetInnerHTML={{ __html: svgMarkup }}
+                                    className="inline-block pl-[25%] pr-[75%] [&>svg]:h-[340px] [&>svg]:w-auto [&>svg]:max-w-none"
+                                    dangerouslySetInnerHTML={{ __html: scoreSvg.pages[0] ?? "" }}
                                   />
-                                ))}
+                                </div>
                               </div>
-                            </div>
+                            ) : (
+                              <div
+                                ref={scoreWrapRef}
+                                onClick={handleScoreClick}
+                                className="relative max-h-[480px] cursor-pointer overflow-auto rounded-lg border border-osap-border bg-white p-3"
+                              >
+                                {cursorStyle.visible ? (
+                                  <div
+                                    style={{
+                                      left: `${cursorStyle.left}px`,
+                                      top: `${cursorStyle.top}px`,
+                                      height: `${cursorStyle.height}px`,
+                                    }}
+                                    className="pointer-events-none absolute z-10 w-1 -translate-x-1/2 rounded-full bg-purple-600/80 shadow-[0_0_8px_rgba(147,51,234,0.75)]"
+                                  />
+                                ) : null}
+                                <div className="space-y-4">
+                                  {scoreSvg.pages.map((svgMarkup, pIdx) => (
+                                    <div
+                                      key={pIdx}
+                                      className="[&>svg]:h-auto [&>svg]:w-full"
+                                      dangerouslySetInnerHTML={{ __html: svgMarkup }}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                            )
                           ) : null
                         ) : null}
                       </div>
