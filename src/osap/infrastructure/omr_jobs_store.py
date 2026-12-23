@@ -13,7 +13,8 @@ from typing import Any
 ANON_DAILY_LIMIT = 1
 FREE_DAILY_LIMIT = 3
 SUBSCRIBER_DAILY_LIMIT = 10
-DEFAULT_FREE_PROMO_UNTIL = "2026-12-22"
+PROMO_DAILY_LIMIT = 10
+DEFAULT_FREE_PROMO_UNTIL = "2026-12-31"
 
 
 @dataclass(frozen=True)
@@ -141,27 +142,17 @@ class OmrJobsStore:
                 remaining=999999,
                 allowed=True,
             )
-        if self.free_promo_until and day <= self.free_promo_until:
-            return OmrQuotaStatus(
-                user_id=user_id,
-                is_admin=False,
-                is_subscriber=is_subscriber and (user_id is not None),
-                unlimited=True,
-                daily_limit=999999,
-                used_today=0,
-                bonus_credits=0,
-                remaining=999999,
-                allowed=True,
-                promo_free_until=self.free_promo_until,
-            )
-        # Anónimo: 1/día (sin guardar ni publicar) | Registrado: 3/día | Suscriptor: 10/día
+        in_promo = bool(self.free_promo_until and day <= self.free_promo_until)
+        # Durante la promo (hasta fin de año): hasta 10/día para todos (visitantes y registrados).
+        # Después: Anónimo 1/día | Registrado 3/día | Suscriptor 10/día | Admin ilimitado.
         effective_key = user_id or (f"anon:{client_ip}" if client_ip else "anon:unknown")
         is_anon = user_id is None
-        daily_limit = (
+        base_limit = (
             ANON_DAILY_LIMIT
             if is_anon
             else (SUBSCRIBER_DAILY_LIMIT if is_subscriber else FREE_DAILY_LIMIT)
         )
+        daily_limit = max(PROMO_DAILY_LIMIT, base_limit) if in_promo else base_limit
         with self._connect() as conn:
             row_used = conn.execute(
                 "SELECT COUNT(*) AS cnt FROM omr_usage WHERE user_id = ? AND day_utc = ? AND used_bonus = 0",
@@ -188,6 +179,7 @@ class OmrJobsStore:
             bonus_credits=bonus,
             remaining=remaining,
             allowed=remaining > 0,
+            promo_free_until=self.free_promo_until if in_promo else None,
         )
 
     def consume_quota(

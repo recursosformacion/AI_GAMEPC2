@@ -1320,7 +1320,7 @@ export function ConvertPdfPage() {
               {quota.is_admin
                 ? "Cuota: Admin"
                 : quota.promo_free_until
-                  ? `Acceso libre hasta el ${quota.promo_free_until.split("-").reverse().join("/")}`
+                  ? `Promo hasta ${quota.promo_free_until.split("-").reverse().join("/")}: ${quota.used_today}/${quota.daily_limit} hoy`
                   : !user
                     ? `Visitante: ${quota.used_today}/${quota.daily_limit} hoy`
                     : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Extra: ${quota.bonus_credits}`}

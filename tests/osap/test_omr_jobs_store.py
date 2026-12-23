@@ -11,18 +11,20 @@ if TYPE_CHECKING:
 
 
 def test_omr_quota_promo_limits_and_refund(tmp_path: Path) -> None:
-    store = OmrJobsStore(db_path=tmp_path / "omr.db", free_promo_until="2026-12-22")
+    store = OmrJobsStore(db_path=tmp_path / "omr.db", free_promo_until="2026-12-31")
 
-    # Durante el periodo promocional (<= 2026-12-22): acceso libre para todos
+    # Durante el periodo promocional (<= 2026-12-31): hasta 10 conversiones/día para todos
     promo = store.quota_status(
-        user_id=None, client_ip="1.2.3.4", is_admin=False, is_subscriber=False, today_utc="2026-12-18"
+        user_id=None, client_ip="1.2.3.4", is_admin=False, is_subscriber=False, today_utc="2026-12-23"
     )
-    assert promo.unlimited is True
+    assert promo.unlimited is False
+    assert promo.daily_limit == 10
+    assert promo.remaining == 10
     assert promo.allowed is True
-    assert promo.promo_free_until == "2026-12-22"
+    assert promo.promo_free_until == "2026-12-31"
 
-    # A partir del 23/12: 1 anónimo (sin grabar) / 3 registrado / 10 suscriptor / Admin ilimitado
-    after = "2026-12-23"
+    # A partir del 01/01/2027: 1 anónimo (sin grabar) / 3 registrado / 10 suscriptor / Admin ilimitado
+    after = "2027-01-01"
 
     adm = store.quota_status(user_id="admin-1", is_admin=True, is_subscriber=False, today_utc=after)
     assert adm.unlimited is True
