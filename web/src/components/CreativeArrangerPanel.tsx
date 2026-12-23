@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useStudioI18n, type StudioKey } from "../i18n/studioTranslations";
 import { useAuth } from "../state/auth";
 
 export interface CreativeTemplate {
@@ -87,19 +88,19 @@ const DEFAULT_TEMPLATES: CreativeTemplate[] = [
   { id: "6v_ssattb", label: "6 voces divisi (SSATTB)", voices_count: 6, description: "Divisi en Soprano y Tenor.", parts: ["Soprano I", "Soprano II", "Contralto", "Tenor I", "Tenor II", "Bajo"] },
 ];
 
-const MOVEMENT_OPTIONS = [
-  { id: "sobrio", label: "Sobrio / Litúrgico", hint: "Valores amplios y armonía estable" },
-  { id: "dinamico", label: "Dinámico / Coral", hint: "Contrastes, silencios y clímax" },
-  { id: "contrapuntistico", label: "Contrapuntístico", hint: "Ecos, contramelodía y entradas" },
-] as const;
+const MOVEMENT_OPTIONS: ReadonlyArray<{ id: string; labelKey: StudioKey; hintKey: StudioKey }> = [
+  { id: "sobrio", labelKey: "creative.movSobrio", hintKey: "creative.movSobrioHint" },
+  { id: "dinamico", labelKey: "creative.movDinamico", hintKey: "creative.movDinamicoHint" },
+  { id: "contrapuntistico", labelKey: "creative.movContra", hintKey: "creative.movContraHint" },
+];
 
-const VARIANT_OPTIONS = [
-  { id: "bloque_limpio", label: "Bloque limpio", hint: "Referencia homofónica cómoda" },
-  { id: "antifonal", label: "Respuesta antifonal", hint: "Pregunta / respuesta entre bloques" },
-  { id: "rotatoria_colchon", label: "Melodía rotatoria + colchón", hint: "Cambia la cuerda líder + mm/oooh" },
-  { id: "contramelodia_imitacion", label: "Contramelodía y escalonado", hint: "Entradas imitativas + contracanto" },
-  { id: "ostinato_ritmico", label: "Polifonía rítmica / ostinato", hint: "Pulso grave repetitivo + clímax" },
-] as const;
+const VARIANT_OPTIONS: ReadonlyArray<{ id: string; labelKey: StudioKey; hintKey: StudioKey }> = [
+  { id: "bloque_limpio", labelKey: "creative.varBloque", hintKey: "creative.varBloqueHint" },
+  { id: "antifonal", labelKey: "creative.varAntifonal", hintKey: "creative.varAntifonalHint" },
+  { id: "rotatoria_colchon", labelKey: "creative.varRotatoria", hintKey: "creative.varRotatoriaHint" },
+  { id: "contramelodia_imitacion", labelKey: "creative.varContra", hintKey: "creative.varContraHint" },
+  { id: "ostinato_ritmico", labelKey: "creative.varOstinato", hintKey: "creative.varOstinatoHint" },
+];
 
 export function CreativeArrangerPanel({
   activeJobId,
@@ -110,6 +111,7 @@ export function CreativeArrangerPanel({
   onDownloadProposal,
   onProposalsCreated,
 }: CreativeArrangerPanelProps) {
+  const { st } = useStudioI18n();
   const token = useAuth((s) => s.accessToken);
   const [templates, setTemplates] = useState<CreativeTemplate[]>(DEFAULT_TEMPLATES);
   const [diagnosis, setDiagnosis] = useState<CreativeDiagnosis | null>(null);
@@ -323,16 +325,16 @@ export function CreativeArrangerPanel({
       <div className="rounded-lg border border-osap-border bg-osap-bg/60 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-semibold text-osap-ink">
-            1. Diagnóstico de entrada — {activeFilename}
+            {st("creative.step1", { file: activeFilename })}
           </span>
           {diagLoading ? (
-            <span className="text-[11px] text-osap-muted">Analizando partitura…</span>
+            <span className="text-[11px] text-osap-muted">{st("creative.analyzing")}</span>
           ) : diagnosis ? (
             <span className="text-[11px] text-osap-muted">
               <strong>{diagnosis.detected_key}</strong> · {diagnosis.time_signature} ·{" "}
-              {diagnosis.measures_count} compases · {diagnosis.parts_count}{" "}
-              {diagnosis.parts_count === 1 ? "parte" : "partes"} ·{" "}
-              {diagnosis.has_lyrics ? `${diagnosis.lyrics_count} sílabas` : "sin letra"}
+              {diagnosis.measures_count} {st("creative.measures")} · {diagnosis.parts_count}{" "}
+              {diagnosis.parts_count === 1 ? st("creative.part") : st("creative.parts")} ·{" "}
+              {diagnosis.has_lyrics ? st("creative.syllables", { n: diagnosis.lyrics_count }) : st("creative.noLyrics")}
             </span>
           ) : null}
         </div>
@@ -346,13 +348,13 @@ export function CreativeArrangerPanel({
                 >
                   <strong>{p.name}</strong>
                   {p.min_pitch && p.max_pitch ? ` (${p.min_pitch}–${p.max_pitch})` : ""}
-                  {p.lyrics_count > 0 ? " · letra" : ""}
+                  {p.lyrics_count > 0 ? ` · ${st("creative.lyricsTag")}` : ""}
                 </span>
               ))}
             </div>
             {diagnosis.sections.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1 text-[11px] text-osap-muted">
-                <span>Guion detectado:</span>
+                <span>{st("creative.detectedScript")}</span>
                 {diagnosis.sections.map((s) => (
                   <span
                     key={s.index}
@@ -370,13 +372,13 @@ export function CreativeArrangerPanel({
       {/* PASO 2: Parámetros mínimos */}
       <div className="space-y-3 rounded-lg border border-osap-border bg-osap-surface p-3">
         <div className="font-semibold text-osap-ink">
-          2. Plantilla de voces, movimiento y propuestas a generar
+          {st("creative.step2")}
         </div>
 
         {/* Selector de número de voces / plantilla */}
         <div>
           <span className="block text-[11px] font-medium text-osap-muted">
-            ¿Para cuántas voces lo quieres?
+            {st("creative.howManyVoices")}
           </span>
           <div className="mt-1.5 grid gap-1.5 sm:grid-cols-3">
             {templates.map((tpl) => {
@@ -412,7 +414,7 @@ export function CreativeArrangerPanel({
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <span className="block text-[11px] font-medium text-osap-muted">
-              Nivel de movimiento
+              {st("creative.movementLevel")}
             </span>
             <div className="mt-1 grid grid-cols-3 gap-1.5">
               {MOVEMENT_OPTIONS.map((m) => {
@@ -428,9 +430,9 @@ export function CreativeArrangerPanel({
                         : "border-osap-border bg-osap-bg text-osap-ink hover:border-osap-accent/60"
                     }`}
                   >
-                    <div className="font-semibold">{m.label}</div>
+                    <div className="font-semibold">{st(m.labelKey)}</div>
                     <div className={`text-[10px] ${active ? "text-white/85" : "text-osap-muted"}`}>
-                      {m.hint}
+                      {st(m.hintKey)}
                     </div>
                   </button>
                 );
@@ -440,7 +442,7 @@ export function CreativeArrangerPanel({
 
           <div>
             <label className="block text-[11px] font-medium text-osap-muted" htmlFor="creative-transpose">
-              Transposición
+              {st("creative.transpose")}
             </label>
             <select
               id="creative-transpose"
@@ -450,7 +452,7 @@ export function CreativeArrangerPanel({
             >
               {[-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((v) => (
                 <option key={v} value={v}>
-                  {v === 0 ? "0 (original)" : `${v > 0 ? `+${v}` : v} semitonos`}
+                  {v === 0 ? st("creative.transposeOriginal") : st("creative.semitones", { v: v > 0 ? `+${v}` : v })}
                 </option>
               ))}
             </select>
@@ -460,7 +462,7 @@ export function CreativeArrangerPanel({
         {/* Variantes creativas a generar */}
         <div>
           <span className="block text-[11px] font-medium text-osap-muted">
-            Propuestas a generar ({selectedVariants.length} seleccionadas)
+            {st("creative.proposalsToGen", { n: selectedVariants.length })}
           </span>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {VARIANT_OPTIONS.map((v) => {
@@ -473,14 +475,14 @@ export function CreativeArrangerPanel({
                       ? "border-osap-accent bg-osap-accent-soft/40 font-medium text-osap-ink"
                       : "border-osap-border bg-osap-bg text-osap-muted"
                   }`}
-                  title={v.hint}
+                  title={st(v.hintKey)}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleVariant(v.id)}
                   />
-                  {v.label}
+                  {st(v.labelKey)}
                 </label>
               );
             })}
@@ -495,11 +497,11 @@ export function CreativeArrangerPanel({
             className="rounded-lg bg-osap-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
           >
             {generating
-              ? `Generando ${selectedVariants.length} propuestas…`
-              : `✨ Generar ${selectedVariants.length} propuestas creativas`}
+              ? st("creative.generating", { n: selectedVariants.length })
+              : st("creative.generateBtn", { n: selectedVariants.length })}
           </button>
           <span className="text-[11px] text-osap-muted">
-            Cada propuesta incluye guion formal, evaluación de ergonomía y audio de preescucha.
+            {st("creative.generateHint")}
           </span>
         </div>
       </div>
@@ -513,7 +515,7 @@ export function CreativeArrangerPanel({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-osap-ink">
-              3. Galería de propuestas ({proposals.length})
+              {st("creative.step3", { n: proposals.length })}
             </span>
             <button
               type="button"
@@ -522,8 +524,8 @@ export function CreativeArrangerPanel({
               className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               {bundling
-                ? "Empaquetando .zip…"
-                : `⬇ Descargar paquete (.zip) con ${selectedCount} elegidas`}
+                ? st("creative.bundling")
+                : st("creative.downloadBundle", { n: selectedCount })}
             </button>
           </div>
 
@@ -569,14 +571,14 @@ export function CreativeArrangerPanel({
 
                     {/* Ergonomía y compases revisables */}
                     <div className="flex flex-wrap gap-2 text-[11px] text-osap-muted">
-                      <span>Tesitura cómoda: <strong>{prop.ergonomics.comfort_pct}%</strong></span>
+                      <span>{st("creative.comfortRange")} <strong>{prop.ergonomics.comfort_pct}%</strong></span>
                       <span>· {prop.parts.join(" / ")}</span>
                       {prop.ergonomics.review_measures.length > 0 ? (
                         <span className="text-amber-700">
-                          · Revisar cc. {prop.ergonomics.review_measures.join(", ")}
+                          · {st("creative.reviewBars", { bars: prop.ergonomics.review_measures.join(", ") })}
                         </span>
                       ) : (
-                        <span className="text-emerald-700">· Sin compases conflictivos</span>
+                        <span className="text-emerald-700">· {st("creative.noConflictBars")}</span>
                       )}
                     </div>
 
@@ -613,10 +615,10 @@ export function CreativeArrangerPanel({
                           className="rounded border border-osap-accent px-2 py-1 text-[11px] font-semibold text-osap-accent hover:bg-osap-accent-soft/40 disabled:opacity-50"
                         >
                           {previewLoadingJob === jid
-                            ? "Sintetizando…"
+                            ? st("creative.synthesizing")
                             : audioUrl
-                              ? "▶ Audio listo"
-                              : "▶ Preescucha"}
+                              ? st("creative.audioReady")
+                              : st("creative.preview")}
                         </button>
                         <button
                           type="button"
@@ -637,7 +639,7 @@ export function CreativeArrangerPanel({
                           onClick={() => onOpenProposalInStudio(prop, "audio")}
                           className="rounded border border-osap-border px-2 py-1 text-[11px] text-osap-muted hover:text-osap-ink"
                         >
-                          Abrir en taller →
+                          {st("creative.openInStudio")}
                         </button>
                       </div>
 
@@ -647,9 +649,9 @@ export function CreativeArrangerPanel({
                         onChange={(e) => void handleStatusChange(jid, e.target.value, prop.label)}
                         className="rounded border border-osap-border bg-osap-bg px-1.5 py-0.5 text-[10px] text-osap-ink"
                       >
-                        <option value="borrador">Borrador</option>
-                        <option value="en ensayo">En ensayo</option>
-                        <option value="aprobada">Aprobada</option>
+                        <option value="borrador">{st("creative.statusDraft")}</option>
+                        <option value="en ensayo">{st("creative.statusRehearsal")}</option>
+                        <option value="aprobada">{st("creative.statusApproved")}</option>
                       </select>
                     </div>
                   ) : null}

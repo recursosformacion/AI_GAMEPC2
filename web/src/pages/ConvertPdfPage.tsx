@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
 import { CreativeArrangerPanel, type CreativeProposal } from "../components/CreativeArrangerPanel";
+import { useStudioI18n } from "../i18n/studioTranslations";
 import { useAuth } from "../state/auth";
 
 interface QuotaInfo {
@@ -285,6 +286,7 @@ export function ConvertPdfPage() {
   const catalogWorkId = params.get("work_id") ?? "";
   const catalogTitle = params.get("title") ?? "";
 
+  const { st } = useStudioI18n();
   const user = useAuth((s) => s.user);
   const token = useAuth((s) => s.accessToken);
   const authStatus = useAuth((s) => s.status);
@@ -1288,9 +1290,9 @@ export function ConvertPdfPage() {
     <div className="space-y-4">
       {/* A. Cabecera compacta + estado */}
       <PageHero
-        eyebrow="Estudio OSAP"
-        title="Convertir, adaptar y ensayar partituras"
-        subtitle="Sube un PDF para pasarlo a MusicXML o carga directamente un .musicxml/.mxl para editarlo en MuseEncore, desplegar repeticiones, transponer/adaptar a SATB o escuchar pistas de ensayo."
+        eyebrow={st("hero.eyebrow")}
+        title={st("hero.title")}
+        subtitle={st("hero.subtitle")}
       >
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
           <a
@@ -1299,7 +1301,7 @@ export function ConvertPdfPage() {
             rel="noopener noreferrer"
             className="rounded-lg border border-osap-accent px-2.5 py-1 font-semibold text-osap-accent hover:bg-osap-accent-soft"
           >
-            Manual (HTML) ↗
+            {st("hero.manual")}
           </a>
           {status ? (
             <span
@@ -1310,22 +1312,30 @@ export function ConvertPdfPage() {
               }`}
             >
               {status.service_online
-                ? `Motor OMR activo (cola: ${status.queue_pending})`
+                ? st("status.online", { pending: status.queue_pending })
                 : typeof window !== "undefined" &&
                     ["localhost", "127.0.0.1", "osap-app"].includes(window.location.hostname)
-                  ? "Motor OMR en espera (arranca restart-dev.ps1)"
-                  : "Servicio en mantenimiento"}
+                  ? st("status.localStandby")
+                  : st("status.maintenance")}
             </span>
           ) : null}
           {quota ? (
             <span className="rounded-full border border-osap-border bg-osap-surface px-2.5 py-1 text-osap-ink">
               {quota.is_admin
-                ? "Cuota: Admin"
+                ? st("quota.admin")
                 : quota.promo_free_until
-                  ? `Promo hasta ${quota.promo_free_until.split("-").reverse().join("/")}: ${quota.used_today}/${quota.daily_limit} hoy`
+                  ? st("quota.promo", {
+                      date: quota.promo_free_until.split("-").reverse().join("/"),
+                      used: quota.used_today,
+                      limit: quota.daily_limit,
+                    })
                   : !user
-                    ? `Visitante: ${quota.used_today}/${quota.daily_limit} hoy`
-                    : `Cuota hoy: ${quota.used_today}/${quota.daily_limit} · Extra: ${quota.bonus_credits}`}
+                    ? st("quota.visitor", { used: quota.used_today, limit: quota.daily_limit })
+                    : st("quota.user", {
+                        used: quota.used_today,
+                        limit: quota.daily_limit,
+                        bonus: quota.bonus_credits,
+                      })}
             </span>
           ) : null}
         </div>
@@ -1345,7 +1355,7 @@ export function ConvertPdfPage() {
               : "text-osap-muted hover:text-osap-ink"
           }`}
         >
-          PDF → MusicXML (OMR)
+          {st("mode.pdf")}
         </button>
         <button
           type="button"
@@ -1360,7 +1370,7 @@ export function ConvertPdfPage() {
               : "text-osap-muted hover:text-osap-ink"
           }`}
         >
-          Editar / Adaptar MusicXML (.mxl)
+          {st("mode.musicxml")}
         </button>
       </div>
 
@@ -1373,19 +1383,17 @@ export function ConvertPdfPage() {
         >
           <div>
             <h2 className="font-display text-sm font-semibold text-osap-ink">
-              {sourceMode === "pdf" ? "1. Subir partitura PDF" : "1. Cargar MusicXML (.mxl / .musicxml)"}
+              {sourceMode === "pdf" ? st("upload.titlePdf") : st("upload.titleXml")}
             </h2>
             <p className="mt-0.5 text-xs text-osap-muted">
-              {sourceMode === "pdf"
-                ? "Arrastra un PDF (o un .mxl para pasar directo al taller)."
-                : "Acceso directo al editor, versión entera, arreglista y pistas de ensayo sin consumir cuota OMR."}
+              {sourceMode === "pdf" ? st("upload.hintPdf") : st("upload.hintXml")}
             </p>
           </div>
 
           {catalogPdfUrl && !file && sourceMode === "pdf" ? (
             <div className="rounded-lg border border-osap-accent/40 bg-osap-accent-soft/40 p-2.5 text-xs">
               <p className="font-medium text-osap-ink">
-                PDF del catálogo: <strong>{catalogTitle || catalogPdfUrl}</strong>
+                {st("upload.catalogPdf")} <strong>{catalogTitle || catalogPdfUrl}</strong>
               </p>
             </div>
           ) : null}
@@ -1420,7 +1428,7 @@ export function ConvertPdfPage() {
               htmlFor="omr-unified-file"
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-osap-accent bg-osap-surface px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
             >
-              {file ? "Cambiar archivo…" : "Elegir PDF o MusicXML…"}
+              {file ? st("upload.changeFile") : st("upload.chooseFile")}
             </label>
             {file ? (
               <div className="mt-2.5 space-y-1 text-xs">
@@ -1438,13 +1446,13 @@ export function ConvertPdfPage() {
                     }}
                     className="underline hover:text-osap-ink"
                   >
-                    Quitar
+                    {st("upload.remove")}
                   </button>
                 </p>
               </div>
             ) : (
               <p className="mt-2 text-[11px] text-osap-muted">
-                Acepta <code>.pdf</code>, <code>.musicxml</code>, <code>.xml</code> y <code>.mxl</code>
+                {st("upload.accepts")}
               </p>
             )}
           </div>
@@ -1458,14 +1466,15 @@ export function ConvertPdfPage() {
               }`}
             >
               <p className="font-medium">
-                <strong>{estimate.pages} págs.</strong> · aprox.{" "}
-                <strong>
-                  {estimate.estimated_minutes_min}–{estimate.estimated_minutes_max} min
-                </strong>
+                {st("upload.estimate", {
+                  pages: estimate.pages,
+                  min: estimate.estimated_minutes_min,
+                  max: estimate.estimated_minutes_max,
+                })}
               </p>
               {estimate.warn_long ? (
                 <p className="mt-1 text-[11px]">
-                  Partitura larga: puedes probar primero con <code>1-3</code> páginas en Ajustes avanzados.
+                  {st("upload.warnLong")}
                 </p>
               ) : null}
             </div>
@@ -1475,12 +1484,12 @@ export function ConvertPdfPage() {
           {sourceMode === "pdf" ? (
             <details open className="rounded-lg border border-osap-border bg-osap-bg/50 px-3 py-2 text-xs">
               <summary className="cursor-pointer font-semibold text-osap-ink">
-                Ajustes avanzados OMR
+                {st("upload.advanced")}
               </summary>
               <div className="mt-2.5 space-y-2.5 border-t border-osap-border/60 pt-2.5">
                 <div>
                   <label className="block text-[11px] font-medium text-osap-muted" htmlFor="omr-pages">
-                    Páginas (ej. <code>1-3</code> o <code>all</code>)
+                    {st("upload.pagesLabel")}
                   </label>
                   <input
                     id="omr-pages"
@@ -1488,7 +1497,7 @@ export function ConvertPdfPage() {
                     value={pagesSpec}
                     onChange={(e) => setPagesSpec(e.target.value)}
                     placeholder="all, 1-4, 3-fin, 3-"
-                    title="Ejemplos: all (todas), 1-3, 3-fin, 3-end, 3- (desde la 3 hasta el final)"
+                    title="all, 1-3, 3-fin, 3-end, 3-"
                     className="mt-1 w-full rounded-lg border border-osap-border bg-osap-surface px-2.5 py-1 text-xs text-osap-ink"
                   />
                 </div>
@@ -1498,7 +1507,7 @@ export function ConvertPdfPage() {
                     checked={extractLyrics}
                     onChange={(e) => setExtractLyrics(e.target.checked)}
                   />
-                  Extraer letra coral (OCR)
+                  {st("upload.extractLyrics")}
                 </label>
                 <label className="flex items-center gap-2 text-osap-ink">
                   <input
@@ -1506,18 +1515,18 @@ export function ConvertPdfPage() {
                     checked={visualVerify}
                     onChange={(e) => setVisualVerify(e.target.checked)}
                   />
-                  Generar Comparador Visual
+                  {st("upload.visualVerify")}
                 </label>
                 <label
                   className="flex items-center gap-2 text-osap-ink"
-                  title="Vuelve a ejecutar el motor OMR desde cero aunque este PDF ya se hubiera convertido antes"
+                  title={st("upload.forceReconvertTitle")}
                 >
                   <input
                     type="checkbox"
                     checked={forceReconvert}
                     onChange={(e) => setForceReconvert(e.target.checked)}
                   />
-                  Forzar reconversión (ignorar caché)
+                  {st("upload.forceReconvert")}
                 </label>
                 {file && user ? (
                   <label className="flex items-start gap-2 text-osap-ink">
@@ -1527,7 +1536,7 @@ export function ConvertPdfPage() {
                       onChange={(e) => setPublishPdfAllowed(e.target.checked)}
                       className="mt-0.5"
                     />
-                    <span>Autorizo publicar PDF + MusicXML en OSAP (+1 crédito al aprobarse)</span>
+                    <span>{st("upload.publishAllowed")}</span>
                   </label>
                 ) : null}
               </div>
@@ -1548,13 +1557,13 @@ export function ConvertPdfPage() {
             >
               {submitting
                 ? sourceMode === "pdf"
-                  ? "Enviando a OMR…"
-                  : "Cargando en el taller…"
+                  ? st("upload.submittingPdf")
+                  : st("upload.submittingXml")
                 : isConverting
-                  ? "Conversión en curso…"
+                  ? st("upload.converting")
                   : sourceMode === "pdf"
-                    ? "Convertir PDF → MusicXML"
-                    : "Cargar partitura en el taller"}
+                    ? st("upload.submitPdf")
+                    : st("upload.submitXml")}
             </button>
             {isConverting && activeJob ? (
               <button
@@ -1563,7 +1572,7 @@ export function ConvertPdfPage() {
                 onClick={() => void handleCancelJob(activeJob.job_id)}
                 className="w-full rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
               >
-                {cancelling ? "Cancelando…" : "Cancelar conversión"}
+                {cancelling ? st("upload.cancelling") : st("upload.cancel")}
               </button>
             ) : null}
           </div>
@@ -1574,12 +1583,10 @@ export function ConvertPdfPage() {
           {!activeJob ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-dashed border-osap-border bg-osap-bg/40 p-6 text-center">
               <p className="font-display text-base font-semibold text-osap-ink">
-                Ninguna partitura cargada en el taller
+                {st("empty.title")}
               </p>
               <p className="mt-1 max-w-md text-xs text-osap-muted">
-                Sube un PDF o un fichero <code>.musicxml</code>/<code>.mxl</code> en la columna izquierda, o elige
-                una obra de tu historial inferior para editarla en MuseEncore, desplegar repeticiones, adaptarla a
-                otra formación o escuchar pistas de ensayo.
+                {st("empty.subtitle")}
               </p>
             </div>
           ) : (
@@ -1593,36 +1600,36 @@ export function ConvertPdfPage() {
                     </h2>
                     <span className="rounded-full bg-osap-accent-soft px-2 py-0.5 text-[11px] font-semibold text-osap-accent">
                       {activeJob.status === "queued"
-                        ? "En cola"
+                        ? st("job.queued")
                         : activeJob.status === "running"
-                          ? `Procesando (${activeJob.pages_done}/${activeJob.pages_total || "?"})`
+                          ? st("job.running", { done: activeJob.pages_done, total: activeJob.pages_total || "?" })
                           : activeJob.status === "ready"
-                            ? "Lista"
+                            ? st("job.ready")
                             : activeJob.status === "cancelled"
-                              ? "Cancelada"
-                              : "Error"}
+                              ? st("job.cancelled")
+                              : st("job.failed")}
                     </span>
                     {activeJob.summary?.edited ? (
                       <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
-                        Editada
+                        {st("job.edited")}
                       </span>
                     ) : null}
                   </div>
                   {activeJob.status === "ready" && activeJob.summary ? (
                     <p className="mt-1 text-xs text-osap-muted">
-                      Partes: <strong>{activeParts ?? "—"}</strong> · Compases:{" "}
-                      <strong>{activeMeasures ?? "—"}</strong> · Ritmo:{" "}
+                      {st("job.parts")} <strong>{activeParts ?? "—"}</strong> · {st("job.measures")}{" "}
+                      <strong>{activeMeasures ?? "—"}</strong> · {st("job.rhythm")}{" "}
                       <strong>{activeRhythm ?? "—"}%</strong>
                       {activeLyrics ? (
                         <>
                           {" "}
-                          · Sílabas: <strong>{activeLyrics}</strong>
+                          · {st("job.lyrics")} <strong>{activeLyrics}</strong>
                         </>
                       ) : null}
                       {activeJob.summary.visual_verification ? (
                         <>
                           {" "}
-                          · Sospechosos:{" "}
+                          · {st("job.suspicious")}{" "}
                           <strong>
                             {activeJob.summary.visual_verification.suspicious_measures ?? 0}/
                             {activeJob.summary.visual_verification.checked_measures ?? 0}
@@ -1636,7 +1643,7 @@ export function ConvertPdfPage() {
                       type="text"
                       value={jobNotes[activeJob.job_id] ?? ""}
                       onChange={(e) => setJobNote(activeJob.job_id, e.target.value)}
-                      placeholder="Añadir comentario sobre esta versión (ej. «Soprano corregida compás 25» o «SATB -1 tono»)…"
+                      placeholder={st("job.notePlaceholder")}
                       className="w-full max-w-lg rounded-md border border-osap-border/80 bg-osap-bg/70 px-2.5 py-1 text-xs text-osap-ink placeholder:text-osap-muted/70 focus:border-osap-accent focus:outline-none"
                     />
                   </div>
@@ -1648,7 +1655,7 @@ export function ConvertPdfPage() {
                     onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
                     className="shrink-0 rounded-lg bg-osap-accent px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                   >
-                    Abrir en editor (MuseEncore) ↗
+                    {st("job.openEditor")}
                   </button>
                 ) : null}
               </div>
@@ -1668,14 +1675,14 @@ export function ConvertPdfPage() {
                     />
                   </div>
                   <p className="text-xs text-osap-muted">
-                    Analizando pentagramas, voces y letras… (puedes dejar esta pestaña abierta; se actualiza sola).
+                    {st("job.progressHint")}
                   </p>
                 </div>
               ) : null}
 
               {activeJob.status === "failed" ? (
                 <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {activeJob.error ?? "La conversión ha fallado."}
+                  {activeJob.error ?? st("job.failedDefault")}
                 </p>
               ) : null}
 
@@ -1691,10 +1698,10 @@ export function ConvertPdfPage() {
                   <div className="flex flex-wrap gap-1 border-b border-osap-border text-xs font-semibold">
                     {(
                       [
-                        { id: "files", label: "Archivos y revisión" },
-                        { id: "review", label: "✓ Revisar partitura" },
-                        { id: "arrange", label: "Adaptar y transponer" },
-                        { id: "audio", label: "♫ Ensayo (audio)" },
+                        { id: "files", label: st("tab.files") },
+                        { id: "review", label: st("tab.review") },
+                        { id: "arrange", label: st("tab.arrange") },
+                        { id: "audio", label: st("tab.audio") },
                       ] as const
                     ).map((t) => (
                       <button
@@ -1718,7 +1725,7 @@ export function ConvertPdfPage() {
                       {activeJob.summary?.deep_study?.recommended && !activeJob.summary.deep_study.applied ? (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
                           <span>
-                            <strong>Estudio profundo recomendado:</strong> {activeJob.summary.deep_study.reason} (~
+                            <strong>{st("files.deepStudyTitle")}</strong> {activeJob.summary.deep_study.reason} (~
                             {Math.max(1, Math.round(activeJob.summary.deep_study.estimated_seconds / 60))} min).
                           </span>
                           <button
@@ -1727,7 +1734,7 @@ export function ConvertPdfPage() {
                             onClick={() => void handleLaunchDeepStudy(activeJob.job_id)}
                             className="rounded-lg bg-amber-700 px-3 py-1 font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
                           >
-                            {deepStudyBusy ? "Lanzando…" : "Ejecutar estudio profundo"}
+                            {deepStudyBusy ? st("files.deepStudyLaunching") : st("files.deepStudyLaunch")}
                           </button>
                         </div>
                       ) : null}
@@ -1735,14 +1742,14 @@ export function ConvertPdfPage() {
                       {/* Fila 1: Original */}
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                          Partitura original
+                          {st("files.original")}
                         </span>
                         <button
                           type="button"
                           onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, false)}
                           className="rounded-lg bg-osap-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-95"
                         >
-                          Abrir en editor ↗
+                          {st("files.openEditor")}
                         </button>
                         <button
                           type="button"
@@ -1756,7 +1763,7 @@ export function ConvertPdfPage() {
                           }
                           className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                         >
-                          Descargar .musicxml
+                          {st("files.downloadXml")}
                         </button>
                         <button
                           type="button"
@@ -1770,22 +1777,22 @@ export function ConvertPdfPage() {
                           }
                           className="rounded-lg border border-osap-border bg-osap-bg px-3 py-1.5 text-xs font-semibold text-osap-ink hover:border-osap-accent"
                         >
-                          Descargar .pdf
+                          {st("files.downloadPdf")}
                         </button>
                       </div>
 
                       {/* Fila 2: Entera (sin saltos) */}
                       <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2.5">
                         <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-indigo-800">
-                          Entera (sin saltos)
+                          {st("files.unrolled")}
                         </span>
                         <button
                           type="button"
                           onClick={() => openInMuseEncore(activeJob.job_id, activeJob.filename, activeJob.view_token, true)}
-                          title="Despliega repeticiones, casillas 1ª/2ª y D.C./D.S. en una partitura lineal de principio a fin"
+                          title={st("files.unrolledTitle")}
                           className="rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
                         >
-                          Abrir en editor ↗
+                          {st("files.openEditor")}
                         </button>
                         <button
                           type="button"
@@ -1799,7 +1806,7 @@ export function ConvertPdfPage() {
                           }
                           className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
                         >
-                          Descargar .musicxml
+                          {st("files.downloadXml")}
                         </button>
                         <button
                           type="button"
@@ -1813,7 +1820,7 @@ export function ConvertPdfPage() {
                           }
                           className="rounded-lg border border-indigo-300 bg-osap-bg px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:border-indigo-600"
                         >
-                          Descargar .pdf
+                          {st("files.downloadPdf")}
                         </button>
                       </div>
 
@@ -1821,7 +1828,7 @@ export function ConvertPdfPage() {
                       {!isDirectXmlImport || user ? (
                         <div className="flex flex-wrap items-center gap-2 border-t border-osap-border/60 pt-2.5">
                           <span className="w-36 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-osap-muted">
-                            Revisión y archivo
+                            {st("files.reviewAndSave")}
                           </span>
                           {!isDirectXmlImport ? (
                             <button
@@ -1842,7 +1849,7 @@ export function ConvertPdfPage() {
                               }}
                               className="rounded-lg border border-osap-accent px-3 py-1.5 text-xs font-semibold text-osap-accent hover:bg-osap-accent-soft"
                             >
-                              Comparador visual y corrector ↗
+                              {st("files.visualDiff")}
                             </button>
                           ) : null}
                           {user ? (
@@ -1854,17 +1861,17 @@ export function ConvertPdfPage() {
                                 className="rounded-lg border border-sky-600 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60"
                               >
                                 {activeJob.summary?.saved_private
-                                  ? "✓ Guardado en mi área"
+                                  ? st("files.savedPrivate")
                                   : savePrivateBusy
-                                    ? "Guardando…"
-                                    : "Guardar en mi área"}
+                                    ? st("files.savingPrivate")
+                                    : st("files.savePrivate")}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openContributePanel(activeJob)}
                                 className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                               >
-                                Aportar a OSAP
+                                {st("files.contribute")}
                               </button>
                             </>
                           ) : null}
@@ -2012,11 +2019,11 @@ export function ConvertPdfPage() {
 
                       {!user ? (
                         <p className="text-[11px] text-osap-muted">
-                          Sin sesión puedes editar en MuseEncore, adaptar, escuchar pistas y descargar.{" "}
+                          {st("files.anonHint1")}{" "}
                           <Link to="/cuenta" className="font-semibold text-osap-accent underline">
-                            Inicia sesión
+                            {st("files.anonSignIn")}
                           </Link>{" "}
-                          para guardar tu historial en la nube y aportar al catálogo.
+                          {st("files.anonHint2")}
                         </p>
                       ) : null}
                     </div>
@@ -2027,8 +2034,7 @@ export function ConvertPdfPage() {
                     <div className="space-y-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-osap-muted">
-                          Revisión musical de <strong>{activeJob.filename}</strong> (ritmo, tesituras por cuerda,
-                          armonía sobre voces activas y coherencia de letra, respetando silencios).
+                          {st("review.intro", { file: activeJob.filename })}
                         </p>
                         <label className="flex items-center gap-1.5 text-osap-ink">
                           <input
@@ -2036,12 +2042,12 @@ export function ConvertPdfPage() {
                             checked={reviewClassical}
                             onChange={(e) => setReviewClassical(e.target.checked)}
                           />
-                          Contrapunto clásico (5ªs / 8ªs paralelas)
+                          {st("review.classical")}
                         </label>
                       </div>
 
                       {reviewLoading ? (
-                        <p className="text-osap-muted">Analizando ritmo, tesituras y conducción de voces…</p>
+                        <p className="text-osap-muted">{st("review.loading")}</p>
                       ) : reviewError ? (
                         <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-red-700">
                           {reviewError}
@@ -2052,7 +2058,7 @@ export function ConvertPdfPage() {
                           <div className="grid gap-2.5 rounded-lg border border-osap-border bg-osap-bg/60 p-3 sm:grid-cols-2">
                             <div className="space-y-1">
                               <p className="font-semibold text-osap-ink">
-                                Salud musical:{" "}
+                                {st("review.health")}{" "}
                                 <span
                                   className={
                                     reviewData.health_score >= 85
@@ -2066,13 +2072,13 @@ export function ConvertPdfPage() {
                                 </span>
                               </p>
                               <p className="text-osap-muted">
-                                Tonalidad: <strong>{reviewData.key}</strong> · Compás:{" "}
-                                <strong>{reviewData.meter}</strong> · Tempo: <strong>{reviewData.bpm} bpm</strong> ·
-                                Duración aprox.: <strong>{Math.floor(reviewData.duration_s / 60)}:{String(Math.round(reviewData.duration_s % 60)).padStart(2, "0")}</strong>
+                                {st("review.key")} <strong>{reviewData.key}</strong> · {st("review.meter")}{" "}
+                                <strong>{reviewData.meter}</strong> · {st("review.tempo")} <strong>{reviewData.bpm} bpm</strong> ·{" "}
+                                {st("review.duration")} <strong>{Math.floor(reviewData.duration_s / 60)}:{String(Math.round(reviewData.duration_s % 60)).padStart(2, "0")}</strong>
                               </p>
                             </div>
                             <div className="space-y-1">
-                              <p className="font-semibold text-osap-ink">Tesitura real por voz</p>
+                              <p className="font-semibold text-osap-ink">{st("review.ranges")}</p>
                               <div className="flex flex-wrap gap-1.5">
                                 {reviewData.parts.map((p) => (
                                   <span
@@ -2122,16 +2128,16 @@ export function ConvertPdfPage() {
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div>
                                     <p className="font-semibold text-osap-ink">
-                                      Mapa de confianza por compás (3 ejes)
+                                      {st("review.confMapTitle")}
                                     </p>
                                     <p className="text-[11px] text-osap-muted">
-                                      🟢 {confidenceMap.counts.green} OK · 🟡 {confidenceMap.counts.yellow} revisar · 🔴{" "}
-                                      {confidenceMap.counts.red} probable error
+                                      🟢 {confidenceMap.counts.green} OK · 🟡 {confidenceMap.counts.yellow} · 🔴{" "}
+                                      {confidenceMap.counts.red}
                                       {"  |  "}
                                       {confidenceMap.axes_summary.optical.available
-                                        ? `Óptico 🔴${confidenceMap.axes_summary.optical.red} · `
+                                        ? `${st("review.optical")} 🔴${confidenceMap.axes_summary.optical.red} · `
                                         : ""}
-                                      Rítmico 🔴{confidenceMap.axes_summary.rhythm.red} · Armónico 🔴
+                                      {st("review.rhythmAxis")} 🔴{confidenceMap.axes_summary.rhythm.red} · {st("review.harmonicAxis")} 🔴
                                       {confidenceMap.axes_summary.harmonic.red}
                                     </p>
                                   </div>
@@ -2149,12 +2155,14 @@ export function ConvertPdfPage() {
                                         onClick={() => jumpSuspicious(1)}
                                         className="rounded-md bg-purple-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-purple-700"
                                       >
-                                        Siguiente compás sospechoso ({currentIdx >= 0 ? `${currentIdx + 1}/${suspiciousList.length}` : suspiciousList.length}) →
+                                        {st("review.nextSuspicious", {
+                                          pos: currentIdx >= 0 ? `${currentIdx + 1}/${suspiciousList.length}` : suspiciousList.length,
+                                        })}
                                       </button>
                                     </div>
                                   ) : (
                                     <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                                      ✓ Todos los compases en verde
+                                      {st("review.allGreen")}
                                     </span>
                                   )}
                                 </div>
@@ -2171,7 +2179,7 @@ export function ConvertPdfPage() {
                                           : "border border-osap-border bg-osap-bg text-osap-muted hover:text-osap-ink"
                                       }`}
                                     >
-                                      Todas las cuerdas
+                                      {st("review.allVoices")}
                                     </button>
                                     {confidenceMap.parts.map((p) => (
                                       <button
@@ -2392,10 +2400,10 @@ export function ConvertPdfPage() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             {(
                               [
-                                { id: "all", label: `Todos (${reviewData.counts.total})` },
-                                { id: "error", label: `Errores (${reviewData.counts.errors})` },
-                                { id: "warning", label: `Avisos (${reviewData.counts.warnings})` },
-                                { id: "suggestion", label: `Sugerencias (${reviewData.counts.suggestions})` },
+                                { id: "all", label: st("review.filterAll", { n: reviewData.counts.total }) },
+                                { id: "error", label: st("review.filterErrors", { n: reviewData.counts.errors }) },
+                                { id: "warning", label: st("review.filterWarnings", { n: reviewData.counts.warnings }) },
+                                { id: "suggestion", label: st("review.filterSuggestions", { n: reviewData.counts.suggestions }) },
                               ] as const
                             ).map((f) => (
                               <button
@@ -2422,7 +2430,7 @@ export function ConvertPdfPage() {
                             if (visible.length === 0) {
                               return (
                                 <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900">
-                                  ✓ No se han detectado incidencias en esta categoría.
+                                  {st("review.noFindings")}
                                 </p>
                               );
                             }
@@ -2484,7 +2492,7 @@ export function ConvertPdfPage() {
                                 : "text-osap-muted hover:text-osap-ink"
                             }`}
                           >
-                            ✨ Taller creativo coral (2–6 voces)
+                            {st("arrange.tabCreative")}
                           </button>
                           <button
                             type="button"
@@ -2495,7 +2503,7 @@ export function ConvertPdfPage() {
                                 : "text-osap-muted hover:text-osap-ink"
                             }`}
                           >
-                            🎻 Otras formaciones (cámara / orquesta / piano)
+                            {st("arrange.tabClassic")}
                           </button>
                         </div>
                       </div>
@@ -2544,14 +2552,13 @@ export function ConvertPdfPage() {
                       ) : (
                     <form onSubmit={(e) => void handleArrange(e)} className="space-y-3.5 text-xs">
                       <p className="text-osap-muted">
-                        Adapta <strong>{activeJob.filename}</strong> a otra formación (SATB, cámara, orquesta o piano)
-                        y/o transpón la tonalidad en 2–5 segundos sin consumir cuota OMR.
+                        {st("arrange.classicIntro", { file: activeJob.filename })}
                       </p>
 
                       <div className="grid gap-3 sm:grid-cols-3">
                         <div className="sm:col-span-2">
                           <label className="block font-medium text-osap-ink" htmlFor="omr-arrange-preset">
-                            Formación destino
+                            {st("arrange.presetLabel")}
                           </label>
                           <select
                             id="omr-arrange-preset"
@@ -2710,7 +2717,7 @@ export function ConvertPdfPage() {
                           disabled={arranging}
                           className="rounded-lg bg-osap-accent px-4 py-1.5 font-semibold text-white hover:opacity-95 disabled:opacity-50"
                         >
-                          {arranging ? "Generando adaptación…" : "Generar adaptación y añadir a recientes"}
+                          {arranging ? st("arrange.generating") : st("arrange.submit")}
                         </button>
                       </div>
                     </form>
@@ -2722,9 +2729,7 @@ export function ConvertPdfPage() {
                   {studioTab === "audio" ? (
                     <div className="space-y-3 text-xs">
                       <p className="text-osap-muted">
-                        Genera pistas limpias de ensayo coral (FluidSynth · 44,1 kHz) para{" "}
-                        <strong>{activeJob.filename}</strong> en modo <em>Tutti</em>, <em>Voz destacada</em> o{" "}
-                        <em>Solo</em>.
+                        {st("audio.intro", { file: activeJob.filename })}
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
                         <select
@@ -2732,9 +2737,9 @@ export function ConvertPdfPage() {
                           onChange={(e) => setAudioMode(e.target.value as "tutti" | "focus" | "solo")}
                           className="rounded-lg border border-purple-300 bg-white px-2.5 py-1.5 text-xs"
                         >
-                          <option value="tutti">Tutti (todas las voces)</option>
-                          <option value="focus">Voz destacada + coro de fondo</option>
-                          <option value="solo">Solo una voz</option>
+                          <option value="tutti">{st("audio.modeTutti")}</option>
+                          <option value="focus">{st("audio.modeFocus")}</option>
+                          <option value="solo">{st("audio.modeSolo")}</option>
                         </select>
                         {audioMode !== "tutti" ? (
                           <select
@@ -2755,7 +2760,7 @@ export function ConvertPdfPage() {
                             checked={audioUnrolled}
                             onChange={(e) => setAudioUnrolled(e.target.checked)}
                           />
-                          Entera (sin saltos)
+                          {st("audio.unrolled")}
                         </label>
                       </div>
 
@@ -2769,10 +2774,10 @@ export function ConvertPdfPage() {
                           {audioLoading ? (
                             <>
                               <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                              Generando… ({audioElapsed}s)
+                              {st("audio.generating", { s: audioElapsed })}
                             </>
                           ) : (
-                            "▶ Generar y escuchar"
+                            st("audio.play")
                           )}
                         </button>
                         {audioLoading && audioAbort ? (
@@ -2781,7 +2786,7 @@ export function ConvertPdfPage() {
                             onClick={() => audioAbort.abort()}
                             className="rounded-lg border border-red-300 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50"
                           >
-                            Cancelar
+                            {st("audio.cancel")}
                           </button>
                         ) : null}
                         <button
@@ -2796,38 +2801,36 @@ export function ConvertPdfPage() {
                           }
                           className="rounded-lg border border-purple-400 bg-white px-3 py-1.5 font-semibold text-purple-900 hover:bg-purple-100 disabled:opacity-50"
                         >
-                          Descargar MP3
+                          {st("audio.downloadMp3")}
                         </button>
                         <button
                           type="button"
                           disabled={audioLoading || videoBusy !== null}
                           onClick={() => void handleDownloadVideo(activeJob, "single")}
-                          title="Genera un vídeo MP4 HD con todas las voces visibles, la voz elegida resaltada y cursor sincronizado"
                           className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-600 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60"
                         >
                           {videoBusy === "single" ? (
                             <>
                               <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" />
-                              Vídeo MP4… ({videoElapsed}s)
+                              {st("audio.videoMp4Busy", { s: videoElapsed })}
                             </>
                           ) : (
-                            "🎬 Vídeo MP4"
+                            st("audio.videoMp4")
                           )}
                         </button>
                         <button
                           type="button"
                           disabled={audioLoading || videoBusy !== null}
                           onClick={() => void handleDownloadVideo(activeJob, "pack")}
-                          title="Genera un archivo ZIP con un vídeo MP4 por cada cuerda (voz destacada + coro) y Tutti"
                           className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-900 hover:bg-emerald-100 disabled:cursor-wait disabled:opacity-60"
                         >
                           {videoBusy === "pack" ? (
                             <>
                               <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-emerald-300 border-t-emerald-700" />
-                              Pack ZIP voces… ({videoElapsed}s)
+                              {st("audio.videoPackBusy", { s: videoElapsed })}
                             </>
                           ) : (
-                            "📦 Pack ZIP (todas las voces)"
+                            st("audio.videoPack")
                           )}
                         </button>
                       </div>
@@ -2837,8 +2840,8 @@ export function ConvertPdfPage() {
                           <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" />
                           <span>
                             {videoBusy === "pack"
-                              ? `Generando pack ZIP con los vídeos MP4 de todas las voces + Tutti… ${videoElapsed}s transcurridos.`
-                              : `Generando vídeo MP4 HD sincronizado… ${videoElapsed}s transcurridos.`}
+                              ? st("audio.videoPackMsg", { s: videoElapsed })
+                              : st("audio.videoSingleMsg", { s: videoElapsed })}
                           </span>
                         </div>
                       ) : null}
@@ -2846,7 +2849,7 @@ export function ConvertPdfPage() {
                       {audioLoading ? (
                         <div className="flex items-center gap-2 rounded-md border border-purple-300 bg-purple-50/70 px-3 py-2 text-purple-900">
                           <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-purple-300 border-t-purple-700" />
-                          <span>Generando pista coral… {audioElapsed}s transcurridos.</span>
+                          <span>{st("audio.audioBusyMsg", { s: audioElapsed })}</span>
                         </div>
                       ) : null}
                       {audioError ? (
@@ -2867,7 +2870,7 @@ export function ConvertPdfPage() {
                               checked={showSyncScore}
                               onChange={(e) => setShowSyncScore(e.target.checked)}
                             />
-                            Ver partitura sincronizada
+                            {st("audio.showSyncScore")}
                           </label>
                           {showSyncScore ? (
                             <div className="flex flex-wrap items-center gap-2">
@@ -2881,7 +2884,7 @@ export function ConvertPdfPage() {
                                       : "text-osap-muted hover:text-osap-ink"
                                   }`}
                                 >
-                                  Continuo (←)
+                                  {st("audio.layoutRibbon")}
                                 </button>
                                 <button
                                   type="button"
@@ -2892,7 +2895,7 @@ export function ConvertPdfPage() {
                                       : "text-osap-muted hover:text-osap-ink"
                                   }`}
                                 >
-                                  Páginas
+                                  {st("audio.layoutPages")}
                                 </button>
                               </div>
                               {scoreSvg && scoreSvg.measures.length > 0 ? (
@@ -2914,7 +2917,7 @@ export function ConvertPdfPage() {
                                         }
                                       }
                                     }}
-                                    placeholder="Compás…"
+                                    placeholder={st("audio.jumpPlaceholder")}
                                     className="w-20 rounded border border-osap-border bg-osap-bg px-2 py-0.5 text-[11px] text-osap-ink"
                                   />
                                   <button
@@ -2929,7 +2932,7 @@ export function ConvertPdfPage() {
                                     }}
                                     className="rounded border border-osap-border bg-osap-bg px-2 py-0.5 font-semibold text-osap-ink hover:border-purple-500"
                                   >
-                                    Ir
+                                    {st("audio.jumpGo")}
                                   </button>
                                 </div>
                               ) : null}
@@ -2937,17 +2940,17 @@ export function ConvertPdfPage() {
                           ) : null}
                           {currentMeasureNum ? (
                             <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-900">
-                              Compás {currentMeasureNum}
+                              {st("review.measure")} {currentMeasureNum}
                             </span>
                           ) : scoreSvg ? (
                             <span className="text-[11px] text-osap-muted">
-                              Pulsa cualquier compás para saltar a ese punto del audio
+                              {st("audio.clickHint")}
                             </span>
                           ) : null}
                         </div>
                         {showSyncScore ? (
                           scoreSvgLoading ? (
-                            <p className="text-osap-muted">Renderizando partitura…</p>
+                            <p className="text-osap-muted">{st("audio.renderingScore")}</p>
                           ) : scoreSvg ? (
                             (scoreSvg.layout ?? scoreLayout) === "ribbon" ? (
                               <div className="relative rounded-lg border border-osap-border bg-white">
@@ -3011,10 +3014,10 @@ export function ConvertPdfPage() {
         <section className="rounded-xl border border-osap-border bg-osap-surface px-4 py-3 shadow-sm">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="font-display text-xs font-semibold uppercase tracking-wide text-osap-muted">
-              Partituras recientes ({jobs.length})
+              {st("recents.title", { n: jobs.length })}
             </h2>
             <span className="text-[11px] text-osap-muted">
-              Pulsa cualquiera para abrir todas sus herramientas en el taller
+              {st("recents.hint")}
             </span>
           </div>
           <div className="flex gap-2.5 overflow-x-auto pb-1">
@@ -3032,8 +3035,8 @@ export function ConvertPdfPage() {
                   <button
                     type="button"
                     onClick={() => removeJobFromRecents(j.job_id)}
-                    title="Quitar de recientes"
-                    aria-label={`Quitar ${j.filename} de recientes`}
+                    title={st("recents.removeTitle")}
+                    aria-label={`${st("recents.removeTitle")}: ${j.filename}`}
                     className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-xs font-bold text-osap-muted hover:bg-red-100 hover:text-red-700"
                   >
                     ×
@@ -3047,8 +3050,8 @@ export function ConvertPdfPage() {
                       {j.filename}
                     </p>
                     <p className="mt-0.5 text-[11px] text-osap-muted">
-                      {j.source_kind === "musicxml_import" ? "MusicXML" : `PDF (${j.pages_spec || "todas"})`} ·{" "}
-                      {j.status === "ready" ? "Lista" : j.status}
+                      {j.source_kind === "musicxml_import" ? "MusicXML" : `PDF (${j.pages_spec || st("recents.allPages")})`} ·{" "}
+                      {j.status === "ready" ? st("job.ready") : j.status}
                     </p>
                     {jobNotes[j.job_id] ? (
                       <p className="mt-1 line-clamp-2 rounded bg-osap-surface px-1.5 py-0.5 text-[11px] italic text-osap-ink/85">
@@ -3063,21 +3066,21 @@ export function ConvertPdfPage() {
                         onClick={() => selectJobInStudio(j, "files")}
                         className="rounded bg-osap-accent px-2 py-0.5 text-[11px] font-semibold text-white hover:opacity-95"
                       >
-                        Abrir
+                        {st("recents.open")}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectJobInStudio(j, "arrange")}
                         className="rounded border border-osap-border bg-osap-surface px-2 py-0.5 text-[11px] font-medium text-osap-ink hover:border-osap-accent"
                       >
-                        Adaptar
+                        {st("recents.arrange")}
                       </button>
                       <button
                         type="button"
                         onClick={() => selectJobInStudio(j, "audio")}
                         className="rounded border border-purple-300 bg-purple-50 px-2 py-0.5 text-[11px] font-medium text-purple-900 hover:bg-purple-100"
                       >
-                        ♫ Audio
+                        {st("recents.audio")}
                       </button>
                       <button
                         type="button"
