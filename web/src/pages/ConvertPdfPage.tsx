@@ -1095,6 +1095,8 @@ export function ConvertPdfPage() {
       if (job.view_token) p.set("vt", job.view_token);
       let url = "";
       let outName = "";
+      const publicAuthor = (user?.nickname || user?.name || "").trim();
+      if (publicAuthor) p.set("author_name", publicAuthor);
       if (kind === "single") {
         p.set("mode", audioMode);
         if (audioMode !== "tutti") p.set("part_index", String(audioPartIdx));

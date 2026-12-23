@@ -1100,6 +1100,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         unrolled: bool = Query(default=False),
         bpm: float | None = Query(default=None, ge=30.0, le=220.0),
         layout: str = Query(default="ribbon"),
+        author_name: str | None = Query(default=None),
         vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:
@@ -1115,6 +1116,8 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
             params["part_index"] = part_index
         if bpm is not None:
             params["bpm"] = bpm
+        if author_name and author_name.strip():
+            params["author_name"] = author_name.strip()[:80]
         try:
             r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/video", params=params, timeout=480)
         except requests.RequestException:
@@ -1145,6 +1148,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         unrolled: bool = Query(default=False),
         bpm: float | None = Query(default=None, ge=30.0, le=220.0),
         include_tutti: bool = Query(default=True),
+        author_name: str | None = Query(default=None),
         vt: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
     ) -> Response | ErrorEnvelope:
@@ -1161,6 +1165,8 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         }
         if bpm is not None:
             params["bpm"] = bpm
+        if author_name and author_name.strip():
+            params["author_name"] = author_name.strip()[:80]
         try:
             r = requests.get(f"{_OMR_SERVICE_URL}/v1/jobs/{job_id}/videos-pack", params=params, timeout=600)
         except requests.RequestException:
