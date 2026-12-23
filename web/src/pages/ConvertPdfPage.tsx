@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHero } from "../components/PageHero";
+import { ChorusPublishPanel, getChorusBaseUrl } from "../components/ChorusPublishPanel";
 import { CreativeArrangerPanel, type CreativeProposal } from "../components/CreativeArrangerPanel";
 import { useStudioI18n } from "../i18n/studioTranslations";
 import { useAuth } from "../state/auth";
@@ -285,6 +286,10 @@ export function ConvertPdfPage() {
   const catalogPdfUrl = params.get("pdf") ?? "";
   const catalogWorkId = params.get("work_id") ?? "";
   const catalogTitle = params.get("title") ?? "";
+  const chorusSpaceParam = params.get("chorus_space");
+  const chorusGroupParam = params.get("chorus_group");
+  const chorusNameParam = params.get("chorus_name");
+  const [chorusPublishOpen, setChorusPublishOpen] = useState(false);
 
   const { st } = useStudioI18n();
   const user = useAuth((s) => s.user);
@@ -1341,6 +1346,38 @@ export function ConvertPdfPage() {
         </div>
       </PageHero>
 
+      {/* Invitación a directores / grupos para trabajar en Chorus (o indicador si ya viene de Chorus) */}
+      {chorusNameParam ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-300 bg-teal-50/70 px-4 py-2 text-xs text-teal-950">
+          <span className="font-semibold">
+            🎼 {st("chorus.connectedBadge", { name: chorusNameParam })}
+          </span>
+          <a
+            href={`${getChorusBaseUrl()}/#dashboard-repertorio`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-teal-800 underline hover:text-teal-950"
+          >
+            {st("chorus.openChorus")}
+          </a>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50/50 px-4 py-2.5 text-xs">
+          <div className="min-w-0 flex-1">
+            <span className="font-semibold text-teal-950">🎼 {st("chorus.bannerTitle")}</span>{" "}
+            <span className="text-teal-900/90">{st("chorus.bannerBody")}</span>
+          </div>
+          <a
+            href={getChorusBaseUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 rounded-lg bg-teal-800 px-3 py-1.5 font-semibold text-white hover:bg-teal-900"
+          >
+            {st("chorus.bannerCta")}
+          </a>
+        </div>
+      )}
+
       {/* Selector de punto de partida */}
       <div className="inline-flex rounded-xl border border-osap-border bg-osap-surface p-1 text-xs font-semibold shadow-sm">
         <button
@@ -1868,6 +1905,13 @@ export function ConvertPdfPage() {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => setChorusPublishOpen((v) => !v)}
+                                className="rounded-lg border border-teal-700 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+                              >
+                                📤 {st("chorus.publishBtn")}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => openContributePanel(activeJob)}
                                 className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                               >
@@ -1876,6 +1920,17 @@ export function ConvertPdfPage() {
                             </>
                           ) : null}
                         </div>
+                      ) : null}
+
+                      {user && chorusPublishOpen ? (
+                        <ChorusPublishPanel
+                          jobId={activeJob.job_id}
+                          filename={activeJob.filename}
+                          viewToken={activeJob.view_token}
+                          preferredSpaceId={chorusSpaceParam}
+                          preferredGroupId={chorusGroupParam}
+                          onClose={() => setChorusPublishOpen(false)}
+                        />
                       ) : null}
 
                       {user && contribOpen ? (
