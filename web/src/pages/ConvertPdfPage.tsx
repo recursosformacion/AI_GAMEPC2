@@ -423,7 +423,7 @@ export function ConvertPdfPage() {
     (jobId: string) => {
       setJobs((prev) => {
         const next = prev.filter((j) => j.job_id !== jobId);
-        if (!token) writeLocalJobs(next);
+        writeLocalJobs(next);
         setActiveJob((cur) => (cur?.job_id === jobId ? (next[0] ?? null) : cur));
         return next;
       });
@@ -434,8 +434,14 @@ export function ConvertPdfPage() {
         writeLocalNotes(next);
         return next;
       });
+      if (token) {
+        void fetch(`/api/v1/omr/jobs/${encodeURIComponent(jobId)}`, {
+          method: "DELETE",
+          headers: authHeaders(token),
+        }).catch(() => {});
+      }
     },
-    [],
+    [token],
   );
 
   const selectJobInStudio = useCallback(

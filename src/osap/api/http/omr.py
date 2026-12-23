@@ -1208,6 +1208,28 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         updated = store.update_job(job_id, summary=summary)
         return ctx.ok(_with_view_token(updated or job))
 
+    @router.delete(
+        "/api/v1/omr/jobs/{job_id}",
+        tags=["OMR"],
+        summary="Elimina una conversión OMR del historial de recientes del usuario",
+        response_model=None,
+    )
+    def omr_delete_job(
+        job_id: str,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ) -> SuccessEnvelope[object] | ErrorEnvelope:
+        user_id, is_admin = _shared._current_identity(ctx, authorization)
+        if not user_id:
+            return ctx.fail(401, response, "UNAUTHORIZED", "Inicia sesión para eliminar conversiones de tu historial.")
+        job = store.get_job(job_id)
+        if job is None:
+            return ctx.ok({"deleted": False, "job_id": job_id})
+        if not is_admin and job["user_id"] and job["user_id"] != user_id:
+            return ctx.fail(403, response, "FORBIDDEN", "No tienes acceso a esta conversión.")
+        deleted = store.delete_job(job_id)
+        return ctx.ok({"deleted": deleted, "job_id": job_id})
+
     @router.get(
         "/api/v1/omr/jobs/{job_id}/measure",
         tags=["OMR"],

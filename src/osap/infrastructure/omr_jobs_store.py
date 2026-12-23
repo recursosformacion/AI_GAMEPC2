@@ -366,6 +366,12 @@ class OmrJobsStore:
             row = conn.execute("SELECT * FROM omr_jobs WHERE id = ?", (job_id,)).fetchone()
             return self._row_to_dict(row) if row else None
 
+    def delete_job(self, job_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM omr_jobs WHERE id = ?", (job_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
     def list_jobs(
         self,
         *,
