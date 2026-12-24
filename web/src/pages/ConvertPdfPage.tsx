@@ -220,7 +220,7 @@ function isMusicXmlFilename(name: string): boolean {
 }
 
 function stripScoreExt(name: string): string {
-  return name.replace(/\.(pdf|musicxml|xml|mxl)$/i, "") || "partitura";
+  return name.replace(/\.(pdf|jpe?g|png|webp|tiff?|musicxml|xml|mxl)$/i, "") || "partitura";
 }
 
 function readLocalJobs(): OmrJob[] {
@@ -1463,7 +1463,7 @@ export function ConvertPdfPage() {
             <input
               id="omr-unified-file"
               type="file"
-              accept=".pdf,.musicxml,.xml,.mxl,application/pdf,application/vnd.recordare.musicxml+xml"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,.tif,.tiff,.musicxml,.xml,.mxl,application/pdf,image/jpeg,image/png,image/webp,image/tiff,application/vnd.recordare.musicxml+xml"
               onChange={(e) => void onFileSelected(e.target.files?.[0] ?? null)}
               className="sr-only"
             />

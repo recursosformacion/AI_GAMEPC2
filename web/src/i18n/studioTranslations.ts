@@ -33,7 +33,7 @@ const es = {
   "upload.changeFile": "Cambiar archivo…",
   "upload.chooseFile": "Elegir PDF o MusicXML…",
   "upload.remove": "Quitar",
-  "upload.accepts": "Acepta .pdf, .musicxml, .xml y .mxl",
+  "upload.accepts": "Acepta .pdf, .jpg, .png, .musicxml, .xml y .mxl",
   "upload.estimate": "{pages} págs. · aprox. {min}–{max} min",
   "upload.warnLong":
     "Partitura larga: puedes probar primero con 1-3 páginas en Ajustes avanzados.",
@@ -306,7 +306,7 @@ const ca: Record<StudioKey, string> = {
   "upload.changeFile": "Canviar fitxer…",
   "upload.chooseFile": "Triar PDF o MusicXML…",
   "upload.remove": "Treure",
-  "upload.accepts": "Accepta .pdf, .musicxml, .xml i .mxl",
+  "upload.accepts": "Accepta .pdf, .jpg, .png, .musicxml, .xml i .mxl",
   "upload.estimate": "{pages} pàgs. · aprox. {min}–{max} min",
   "upload.warnLong":
     "Partitura llarga: pots provar primer amb 1-3 pàgines a Ajustos avançats.",
@@ -559,7 +559,7 @@ const en: Record<StudioKey, string> = {
   "upload.changeFile": "Change file…",
   "upload.chooseFile": "Choose PDF or MusicXML…",
   "upload.remove": "Remove",
-  "upload.accepts": "Accepts .pdf, .musicxml, .xml and .mxl",
+  "upload.accepts": "Accepts .pdf, .jpg, .png, .musicxml, .xml and .mxl",
   "upload.estimate": "{pages} pp. · approx. {min}–{max} min",
   "upload.warnLong":
     "Long score: you can test pages 1-3 first under Advanced settings.",
@@ -811,7 +811,7 @@ const fr: Record<StudioKey, string> = {
   "upload.changeFile": "Changer de fichier…",
   "upload.chooseFile": "Choisir un PDF ou MusicXML…",
   "upload.remove": "Retirer",
-  "upload.accepts": "Accepte .pdf, .musicxml, .xml et .mxl",
+  "upload.accepts": "Accepte .pdf, .jpg, .png, .musicxml, .xml et .mxl",
   "upload.estimate": "{pages} p. · env. {min}–{max} min",
   "upload.warnLong":
     "Partition longue : vous pouvez tester d'abord les pages 1-3 dans les Paramètres avancés.",
@@ -1063,7 +1063,7 @@ const de: Record<StudioKey, string> = {
   "upload.changeFile": "Datei ändern…",
   "upload.chooseFile": "PDF oder MusicXML wählen…",
   "upload.remove": "Entfernen",
-  "upload.accepts": "Akzeptiert .pdf, .musicxml, .xml und .mxl",
+  "upload.accepts": "Akzeptiert .pdf, .jpg, .png, .musicxml, .xml und .mxl",
   "upload.estimate": "{pages} S. · ca. {min}–{max} Min.",
   "upload.warnLong":
     "Lange Partitur: Sie können zuerst Seiten 1-3 unter Erweiterte Einstellungen testen.",

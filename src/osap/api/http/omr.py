@@ -57,6 +57,24 @@ _ALLOWED_SOURCE_DOMAINS = (
 )
 
 
+def _detect_omr_media_type(data: bytes) -> str | None:
+    """Detecta si el archivo es un PDF o una imagen soportada (JPG/PNG/WebP/TIFF)."""
+    if not data:
+        return None
+    if data[:5].startswith(b"%PDF-"):
+        return "application/pdf"
+    if len(data) >= 12:
+        if data[:3] == b"\xff\xd8\xff":
+            return "image/jpeg"
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            return "image/png"
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return "image/webp"
+        if data[:4] in (b"II*\x00", b"MM\x00*"):
+            return "image/tiff"
+    return None
+
+
 def _omr_view_secret() -> bytes:
     env_secret = os.getenv("OSAP_OMR_VIEW_SECRET", "").strip()
     if len(env_secret) >= 32:
@@ -387,7 +405,7 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
     @router.post(
         "/api/v1/omr/estimate",
         tags=["OMR"],
-        summary="Estima páginas y duración aproximada de un PDF antes de convertirlo",
+        summary="Estima páginas y duración aproximada de un PDF o imagen antes de convertirlo",
         response_model=None,
     )
     async def omr_estimate(
@@ -395,11 +413,17 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         response: Response,
     ) -> SuccessEnvelope[object] | ErrorEnvelope:
         data = await file.read()
-        if not data or not data[:5].startswith(b"%PDF-"):
-            return ctx.fail(422, response, "INVALID_PDF", "El fichero no parece un PDF válido.")
+        media_type = _detect_omr_media_type(data)
+        if media_type is None:
+            return ctx.fail(
+                422,
+                response,
+                "INVALID_PDF",
+                "El fichero no parece un PDF ni una imagen JPG/PNG válida.",
+            )
         if len(data) > _MAX_PDF_BYTES:
-            return ctx.fail(413, response, "FILE_TOO_LARGE", "El PDF supera el máximo permitido (40 MB).")
-        pages = _count_pdf_pages(data)
+            return ctx.fail(413, response, "FILE_TOO_LARGE", "El archivo supera el máximo permitido (40 MB).")
+        pages = _count_pdf_pages(data) if media_type == "application/pdf" else 1
         return ctx.ok({"filename": file.filename or "partitura.pdf", **_estimate_duration(pages)})
 
     @router.post(
@@ -473,17 +497,23 @@ def build_omr_router(ctx: HttpContext) -> APIRouter:
         else:
             return ctx.fail(422, response, "MISSING_PDF", "Debes subir un fichero PDF o indicar source_url.")
 
-        if not pdf_bytes or not pdf_bytes[:5].startswith(b"%PDF-"):
-            return ctx.fail(422, response, "INVALID_PDF", "El fichero recibido no es un PDF válido.")
+        media_type = _detect_omr_media_type(pdf_bytes)
+        if media_type is None:
+            return ctx.fail(
+                422,
+                response,
+                "INVALID_PDF",
+                "El fichero recibido no es un PDF ni una imagen JPG/PNG válida.",
+            )
         if len(pdf_bytes) > _MAX_PDF_BYTES:
-            return ctx.fail(413, response, "FILE_TOO_LARGE", "El PDF supera el máximo permitido (40 MB).")
+            return ctx.fail(413, response, "FILE_TOO_LARGE", "El archivo supera el máximo permitido (40 MB).")
 
-        est = _estimate_duration(_count_pdf_pages(pdf_bytes))
+        est = _estimate_duration(_count_pdf_pages(pdf_bytes) if media_type == "application/pdf" else 1)
 
         try:
             up_omr = requests.post(
                 f"{_OMR_SERVICE_URL}/v1/jobs",
-                files={"file": (filename, pdf_bytes, "application/pdf")},
+                files={"file": (filename, pdf_bytes, media_type)},
                 data={
                     "pages": pages or "",
                     "bars_per_system": str(bars_per_system),
